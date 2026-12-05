@@ -2422,6 +2422,23 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
     static decimal Dec(object o) { return o == null || o == DBNull.Value ? 0m : Math.Round(Convert.ToDecimal(o), 3); }
 
     // Diagnostico de stock (so leitura): ficha do artigo, stock por armazem e quantidades em dossiers abertos.
+    // /cliente NO [ESTAB]: todos os campos preenchidos da ficha do cliente (só leitura)
+    public List<string> VerCliente(long no, int estab)
+    {
+        List<string> l = new List<string>();
+        using (SqlConnection cn = Abrir())
+        using (SqlCommand c = new SqlCommand("SELECT TOP 1 * FROM cl WITH (NOLOCK) WHERE no = @n AND estab = @e", cn))
+        {
+            c.Parameters.AddWithValue("@n", no); c.Parameters.AddWithValue("@e", estab);
+            using (SqlDataReader r = c.ExecuteReader())
+            {
+                if (!r.Read()) { l.Add("(cliente " + no + "/" + estab + " nao encontrado)"); return l; }
+                for (int i = 0; i < r.FieldCount; i++) { string v = Valor(r[i]); if (v != "") l.Add("  " + r.GetName(i) + " = " + v); }
+            }
+        }
+        return l;
+    }
+
     public List<string> VerArtigo(string referencia)
     {
         List<string> l = new List<string>();
@@ -4415,6 +4432,14 @@ static class Programa
                 PhcSql sql = m.Fonte as PhcSql;
                 if (sql == null) { Console.WriteLine("So funciona com o SQL do PHC."); return 1; }
                 foreach (string v in sql.VerDossier(int.Parse(args[1]), args.Length >= 3 ? long.Parse(args[2]) : 0)) Console.WriteLine(v);
+                Console.WriteLine("Nada foi enviado.");
+                return 0;
+            }
+            if (cmd == "/cliente" && args.Length >= 2)
+            {
+                PhcSql sql = m.Fonte as PhcSql;
+                if (sql == null) { Console.WriteLine("So funciona com o SQL do PHC."); return 1; }
+                foreach (string v in sql.VerCliente(Numero(args[1]), args.Length >= 3 ? (int)Numero(args[2]) : 0)) Console.WriteLine(v);
                 Console.WriteLine("Nada foi enviado.");
                 return 0;
             }
