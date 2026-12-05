@@ -28,6 +28,8 @@ Comandos (numa linha de comandos, na pasta do programa)
   PontePHC.exe /sincronizar       faz uma sincronizacao agora (respeita Simular)
   PontePHC.exe /recomecar         volta a enviar todos os clientes na proxima vez
   PontePHC.exe /senha SqlSenha    grava a senha do SQL, cifrada
+  PontePHC.exe /fo-modelo [SERIE] (Fase 5, so leitura) analisa os ultimos 300 documentos da serie
+                                  (114 por omissao) e grava modelo_SERIE.txt: colunas iguais, que variam e vazias
 
 O que o programa escreve
   logs\PontePHC_AAAAMM.log   registo de tudo o que faz

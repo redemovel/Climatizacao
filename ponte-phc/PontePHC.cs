@@ -1130,6 +1130,89 @@ class EscritaTeste
         return d;
     }
 
+    // /fo-modelo SERIE: só leitura na base de produção. Analisa os documentos recentes da série (cabeçalho, linhas de
+    // material, de serviço e sem referência, bo2, bo3, bot, bi2, boma) e diz, coluna a coluna, o que é sempre igual
+    // (copia-se do modelo), o que varia (tem de vir da plataforma) e o que está sempre vazio. Base para a escrita da Fase 5.
+    public List<string> Modelo(int ndos, int quantos)
+    {
+        List<string> o = new List<string>();
+        using (SqlConnection p = Abrir(false))
+        {
+            string bos = "SELECT TOP " + quantos + " bostamp FROM bo WHERE ndos = " + ndos + " ORDER BY boano DESC, obrano DESC";
+            o.Add("Modelo da serie " + ndos + " em " + BaseLeitura + " (ultimos " + quantos + " documentos). Nada e alterado.");
+            Analisar(p, o, "bo", "SELECT * FROM bo WHERE bostamp IN (" + bos + ")");
+            Analisar(p, o, "bo2", "SELECT * FROM bo2 WHERE bo2stamp IN (" + bos + ")");
+            Analisar(p, o, "bo3", "SELECT * FROM bo3 WHERE bo3stamp IN (" + bos + ")");
+            Analisar(p, o, "bot", "SELECT * FROM bot WHERE bostamp IN (" + bos + ")");
+            string li = "SELECT TOP 400 * FROM bi WHERE bostamp IN (" + bos + ") AND ";
+            long nw = Contar(p, "SELECT COUNT(*) FROM bi WHERE bostamp IN (" + bos + ") AND bistamp LIKE 'NW%'");
+            string so = nw >= 20 ? " AND bistamp LIKE 'NW%'" : "";
+            o.Add("");
+            o.Add("Linhas: " + (nw >= 20 ? "so as feitas pela NetWorker (" + nw + ")" : "todas (poucas da NetWorker: " + nw + ")"));
+            Analisar(p, o, "bi material", li + "stns = 0 AND ref <> ''" + so + " ORDER BY obrano DESC");
+            Analisar(p, o, "bi servico", li + "stns = 1 AND ref <> ''" + so + " ORDER BY obrano DESC");
+            Analisar(p, o, "bi sem referencia", li + "ref = ''" + " ORDER BY obrano DESC");
+            Analisar(p, o, "bi2", "SELECT TOP 400 * FROM bi2 WHERE bi2stamp IN (SELECT bistamp FROM bi WHERE bostamp IN (" + bos + "))");
+            Analisar(p, o, "boma", "SELECT TOP 400 * FROM boma WHERE bostamp IN (" + bos + ")");
+        }
+        return o;
+    }
+
+    static string Texto(object v)
+    {
+        if (v == null || v is DBNull) return "";
+        if (v is DateTime) { DateTime d = (DateTime)v; return d.Year <= 1900 ? "" : (d.TimeOfDay.Ticks == 0 ? d.ToString("yyyy-MM-dd") : d.ToString("yyyy-MM-dd HH:mm:ss")); }
+        if (v is bool) return (bool)v ? "1" : "";
+        if (v is decimal || v is double || v is float || v is int || v is long || v is short || v is byte)
+        {
+            decimal n = Convert.ToDecimal(v);
+            return n == 0 ? "" : n.ToString("0.######", CultureInfo.InvariantCulture);
+        }
+        if (v is byte[]) return ((byte[])v).Length == 0 ? "" : "(binario)";
+        string s = Convert.ToString(v).Trim().Replace("\r", " ").Replace("\n", " ");
+        return s.Length > 60 ? s.Substring(0, 60) + "…" : s;
+    }
+
+    static void Analisar(SqlConnection cn, List<string> o, string titulo, string sql)
+    {
+        DataTable d = new DataTable();
+        try
+        {
+            using (SqlCommand c = new SqlCommand(sql, cn))
+            {
+                c.CommandTimeout = 180;
+                using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(d);
+            }
+        }
+        catch (Exception e) { o.Add(""); o.Add("== " + titulo + ": erro " + e.Message); return; }
+        o.Add("");
+        o.Add("== " + titulo + " (" + d.Rows.Count + " registos)");
+        if (d.Rows.Count == 0) return;
+        List<string> vazias = new List<string>(), constantes = new List<string>(), variam = new List<string>();
+        foreach (DataColumn dc in d.Columns)
+        {
+            Dictionary<string, int> freq = new Dictionary<string, int>();
+            int cheios = 0;
+            foreach (DataRow r in d.Rows)
+            {
+                string t = Texto(r[dc]);
+                if (t != "") cheios++;
+                int n; freq.TryGetValue(t, out n); freq[t] = n + 1;
+            }
+            string col = dc.ColumnName.ToLowerInvariant();
+            if (cheios == 0) { vazias.Add(col); continue; }
+            if (freq.Count == 1) { constantes.Add("  = " + col + " = " + new List<string>(freq.Keys)[0]); continue; }
+            List<KeyValuePair<string, int>> l = new List<KeyValuePair<string, int>>(freq);
+            l.Sort((x, y) => y.Value.CompareTo(x.Value));
+            List<string> ex = new List<string>();
+            for (int i = 0; i < l.Count && ex.Count < 3; i++) ex.Add((l[i].Key == "" ? "(vazio)" : l[i].Key) + " ×" + l[i].Value);
+            variam.Add("  ~ " + col + ": " + freq.Count + " valores, preenchido " + cheios + "/" + d.Rows.Count + " · " + string.Join(" | ", ex.ToArray()));
+        }
+        o.Add("Sempre iguais (" + constantes.Count + "):"); o.AddRange(constantes);
+        o.Add("Variam (" + variam.Count + "):"); o.AddRange(variam);
+        o.Add("Sempre vazias/zero (" + vazias.Count + "): " + string.Join(", ", vazias.ToArray()));
+    }
+
     // /teste-clonar SERIE NUMERO [ANO]: copia um documento real (de producao) para a base de testes, com novos stamps e
     // o numero seguinte da serie, para confirmar que o PHC abre e trata bem um documento gravado por programa.
     public List<string> Clonar(int ndos, long obrano, int ano)
@@ -3938,6 +4021,15 @@ static class Programa
             if (cmd == "/teste-preparar")
             {
                 foreach (string v in new EscritaTeste(cfg).Preparar()) Console.WriteLine(v);
+                return 0;
+            }
+            if (cmd == "/fo-modelo")
+            {
+                int serie = args.Length >= 2 ? (int)Numero(args[1]) : 114;
+                List<string> r = new EscritaTeste(cfg).Modelo(serie, 300);
+                string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "modelo_" + serie + ".txt");
+                File.WriteAllLines(f, r.ToArray(), Encoding.UTF8);
+                Console.WriteLine("Gravado em " + f + " (" + r.Count + " linhas). Nada foi alterado no PHC.");
                 return 0;
             }
             if (cmd == "/reservas-fo")
