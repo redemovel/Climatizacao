@@ -1984,7 +1984,8 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
         return "cl.no, cl.estab, cl.nome, cl.ncont, " +
             Opcional("morada") + " AS morada, " + Opcional("local") + " AS local, " + Opcional("codpost") + " AS codpost, " +
             Opcional("telefone") + " AS telefone, " + Opcional("tlmvl") + " AS tlmvl, " + Opcional("email") + " AS email, " +
-            Opcional("contacto") + " AS contacto, " + (colunas.Contains("inactivo") ? "cl.inactivo" : "0") + " AS inactivo, " +
+            Opcional("contacto") + " AS contacto, " + Opcional("c3tacto") + " AS c3tacto, " + Opcional("c3tele") + " AS c3tele, " + Opcional("c3email") + " AS c3email, " +
+            (colunas.Contains("inactivo") ? "cl.inactivo" : "0") + " AS inactivo, " +
             "cl.usrdata, cl.usrhora";
     }
 
@@ -2767,6 +2768,14 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
         x.Morada = S(r, "morada"); x.Local = S(r, "local"); x.CodPost = S(r, "codpost");
         x.Telefone = S(r, "telefone"); if (x.Telefone == "") x.Telefone = S(r, "tlmvl");
         x.Email = S(r, "email"); x.Contacto = S(r, "contacto");
+        // «Contacto Climatização» da ficha (3.º contacto: c3tacto / c3tele / c3email) tem prioridade quando preenchido
+        if (S(r, "c3tacto") != "")
+        {
+            x.Contacto = S(r, "c3tacto");
+            if (S(r, "c3tele") != "") x.Telefone = S(r, "c3tele");
+            foreach (string e3 in S(r, "c3email").Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                if (e3.Contains("@")) { x.Email = e3.Trim(); break; }
+        }
         x.Inativo = r["inactivo"] != DBNull.Value && Convert.ToBoolean(r["inactivo"]);
         x.Data = r["usrdata"] == DBNull.Value ? new DateTime(1900, 1, 1) : Convert.ToDateTime(r["usrdata"]).Date;
         x.Hora = S(r, "usrhora");
