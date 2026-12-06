@@ -1382,7 +1382,7 @@ partial class EscritaTeste
     const decimal PTE = 200.482m;
 
     // ---- valores do Firestore (REST) em tipos simples
-    static object FS(object v)
+    internal static object FS(object v)
     {
         Dictionary<string, object> d = v as Dictionary<string, object>;
         if (d == null) return null;
@@ -4504,6 +4504,34 @@ static class Programa
             {
                 Console.WriteLine(m.TestarFirebase());
                 Console.WriteLine("Ligacao segura, certificado da Google e chave de servico OK. Nada foi enviado.");
+                return 0;
+            }
+            if (cmd == "/reenviar-artigos")
+            {
+                // esquece o que já foi enviado e volta a enviar todos os artigos do armazém AC (com custo e PVP)
+                foreach (string fx in new[] { "estado_artigos.txt", "estado_artigos_enviados.txt" })
+                {
+                    string px = Path.Combine(cfg.Pasta, fx);
+                    if (File.Exists(px)) File.Delete(px);
+                }
+                m.Preparar();
+                int na2 = m.CicloArtigos();
+                Console.WriteLine(na2 + " artigos enviados (stock, custo e PVP).");
+                return m.UltimoErro == "" ? 0 : 2;
+            }
+            if (cmd == "/artigo-app" && args.Length >= 2)
+            {
+                // o que está no Firebase para esta referência (artigo e privado/custo), só leitura
+                Firestore fsa = new Firestore(cfg);
+                string ida = Motor.IdArtigo(string.Join(" ", args, 1, args.Length - 1));
+                foreach (string sub in new[] { ida, ida + "/privado/custo" })
+                {
+                    Dictionary<string, Dictionary<string, object>> r = fsa.LerVarios("artigos", new List<string> { sub });
+                    Console.WriteLine("--- artigos/" + sub);
+                    if (!r.ContainsKey(sub)) { Console.WriteLine("  (nao existe)"); continue; }
+                    foreach (KeyValuePair<string, object> kv in r[sub]) { object vx = EscritaTeste.FS(kv.Value); Console.WriteLine("  " + kv.Key + " = " + (vx is decimal ? ((decimal)vx).ToString(CultureInfo.InvariantCulture) : Convert.ToString(vx))); }
+                }
+                Console.WriteLine("Nada foi enviado.");
                 return 0;
             }
             if (cmd == "/sincronizar")
