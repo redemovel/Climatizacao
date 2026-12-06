@@ -1179,6 +1179,16 @@ partial class EscritaTeste
             Analisar(p, o, "bi sem referencia", li + "ref = ''" + " ORDER BY obrano DESC");
             Analisar(p, o, "bi2", "SELECT TOP 400 * FROM bi2 WHERE bi2stamp IN (SELECT bistamp FROM bi WHERE bostamp IN (" + bos + "))");
             Analisar(p, o, "boma", "SELECT TOP 400 * FROM boma WHERE bostamp IN (" + bos + ")");
+            if (ndos == 115)
+            {
+                // Registo de Material AC: movimentos de stock, referências criadas (RMACaa-n-l), stock por armazém e equipamentos (MA)
+                string bis = "SELECT bistamp FROM bi WHERE bostamp IN (" + bos + ")";
+                Analisar(p, o, "sl (movimentos de stock das linhas)", "SELECT TOP 400 * FROM sl WHERE bistamp IN (" + bis + ")");
+                Analisar(p, o, "st (referencias RMAC criadas)", "SELECT TOP 300 * FROM st WHERE ref LIKE 'RMAC[0-9][0-9]-%' ORDER BY ousrdata DESC");
+                Analisar(p, o, "sa (stock das referencias RMAC)", "SELECT TOP 300 * FROM sa WHERE ref IN (SELECT TOP 300 ref FROM st WHERE ref LIKE 'RMAC[0-9][0-9]-%' ORDER BY ousrdata DESC)");
+                Analisar(p, o, "ma (equipamentos com n.º de serie das linhas)", "SELECT TOP 300 * FROM ma WHERE ref IN (SELECT ref FROM bi WHERE bostamp IN (" + bos + ")) ORDER BY ousrdata DESC");
+                Analisar(p, o, "fl (fornecedores dos registos)", "SELECT TOP 100 * FROM fl WHERE no IN (SELECT no FROM bo WHERE bostamp IN (" + bos + "))");
+            }
         }
         return o;
     }
@@ -1826,7 +1836,8 @@ partial class EscritaTeste
             {
                 int boano = x.Criada.Year;
                 long obrano;
-                using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) + 1 FROM bo WITH (UPDLOCK, HOLDLOCK) WHERE ndos = 114 AND boano = @a", t, tx))
+                // a série 114 não recomeça no início do ano: número = maior de sempre + 1
+                using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) + 1 FROM bo WITH (UPDLOCK, HOLDLOCK) WHERE ndos = 114", t, tx))
                 { c.Parameters.AddWithValue("@a", boano); obrano = Convert.ToInt64(c.ExecuteScalar()); }
                 CopiarMestre(t, tx, "cl", "no = @a AND estab = @b", x.No, x.Estab);
                 string bostamp = NovoStamp();
@@ -2091,7 +2102,9 @@ partial class EscritaTeste
                 }));
                 fora.AddRange(Gravar(t, tx, "bo2", new Dictionary<string, object>
                 {
-                    { "bo2stamp", bostamp }, { "versaochave", 1 }, { "tiposaft", "GT" }, { "idserie", "BO" }, { "carga", "N / Morada" }, { "descar", cl["nome"] },
+                    { "bo2stamp", bostamp }, { "versaochave", 1 }, { "tiposaft", "GT" }, { "idserie", "BO" },
+                    // «Local de carga»: texto da tabela de moradas do PHC (o GuiasAT vai lá buscar a morada que comunica à AT)
+                    { "carga", cfg.Get("LocalCarga111", "N / Morada") }, { "descar", cl["nome"] },
                     { "xpdviatura", viatura }, { "xpddata", saida.Date }, { "xpdhora", HoraMin(saida) }, { "assinatura", bostamp },
                     // segunda proteção: na base de testes a guia já leva um «código AT» falso, para nenhum programa a tentar comunicar
                     { "atcodeid", "TESTE" },
