@@ -1164,6 +1164,13 @@ teste('n.º de série: procurar pelo n.º de um equipamento em armazém (PHC/MA)
     await page.waitForSelector('input[data-sl="0"][data-sk="0"]');
     igual(await page.inputValue('input[data-sl="0"][data-sk="0"]'), 'K777888', 'n.º de série preenchido');
     assert((await page.textContent('#gLinhas, .guia-linhas, body')).includes('FTXP35'), 'artigo do n.º de série');
+    // lista dos n.º em armazém: K777888 já escolhido, K777889 para tocar
+    await page.waitForSelector('[data-chip="K777889"]');
+    igual(await contar(page, '[data-chip="K777888"]'), 0, 'o já escolhido não aparece');
+    await page.click('[data-chip="K777889"]');
+    await page.waitForSelector('input[data-sl="0"][data-sk="1"]');
+    igual(await page.inputValue('input[data-sl="0"][data-sk="1"]'), 'K777889', 'segundo n.º escolhido da lista');
+    igual(await page.inputValue('[data-q="0"]'), '2', 'quantidade passou a 2');
     await semOverflow(page, 'guia por n.º de série ' + vp.width);
     await captura(page, 'guia-serie-' + vp.width);
     semErros(page); await ctx.close();
@@ -1178,6 +1185,12 @@ teste('n.º de série: procurar pelo n.º de um equipamento em armazém (PHC/MA)
   await page.waitForSelector('input[data-serie="0"]');
   igual(await page.inputValue('#mRef'), 'FTXP35', 'artigo escolhido');
   igual(await page.inputValue('input[data-serie="0"]'), 'K777888', 'série preenchida');
+  await page.waitForSelector('#mChips [data-chip="K777889"]');
+  await page.click('#mChips [data-chip="K777889"]');
+  await page.waitForSelector('input[data-serie="1"]');
+  igual(await page.inputValue('input[data-serie="1"]'), 'K777889', 'segunda série da lista');
+  igual(await page.inputValue('#mQtd'), '2', 'quantidade 2');
+  await captura(page, 'folha-series-lista-375');
   semErros(page); await ctx.close();
 });
 

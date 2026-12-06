@@ -399,6 +399,27 @@ async function procurarSerie(texto) {
   return r.uso || r.equip ? r : null;
 }
 
+// N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
+// Uma consulta por artigo e por página (fica em memória).
+const _seriesArmazem = {};
+function seriesEmArmazem(artigoId) {
+  if (!artigoId) return Promise.resolve([]);
+  if (!_seriesArmazem[artigoId]) {
+    _seriesArmazem[artigoId] = getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80)))
+      .then((s) => s.docs.map((d) => d.data().serie).filter(Boolean).sort())
+      .catch(() => []);
+  }
+  return _seriesArmazem[artigoId];
+}
+// Botões com os n.º de série em armazém que ainda não foram escolhidos.
+function htmlChipsSeries(lista, usados, atributo) {
+  const ja = new Set((usados || []).map((x) => idSerie(x)));
+  const livres = lista.filter((x) => !ja.has(idSerie(x)));
+  if (!lista.length) return '<span class="muted">Sem n.º de série deste artigo em armazém (PHC).</span>';
+  if (!livres.length) return '<span class="muted">Todos os n.º de série em armazém já foram escolhidos.</span>';
+  return `<span class="muted">Em armazém (toque para escolher):</span> ${livres.map((x) => `<button type="button" class="serie-chip" ${atributo}="${esc(x)}">${esc(x)}</button>`).join('')}`;
+}
+
 // Ao faturar/anular uma folha, o material dela deixa de estar reservado na plataforma.
 function movLibertarFolha(f) {
   const mov = {};

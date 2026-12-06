@@ -238,7 +238,8 @@ async function formNova(folhaId) {
     $('#gLinhas').innerHTML = linhas.length ? `<table class="tabela-guia"><thead><tr><th>Artigo</th><th class="n">Qtd.</th><th></th></tr></thead><tbody>
       ${linhas.map((l, i) => `<tr><td><b>${esc(l.a.ref)}</b><br>${esc(l.a.design)}<br><span class="muted">disponível ${esc(fmtQtd(disponivel(l.a)))} ${esc(l.a.unidade || '')}</span>
           ${l.a.comSerie ? `<div class="series-campos" style="margin-top:6px">${Array.from({ length: Math.max(0, Math.min(50, Math.floor(l.qtd || 0))) }, (_, k) =>
-            `<input data-sl="${i}" data-sk="${k}" autocomplete="off" placeholder="N.º de série ${k + 1} *" value="${esc((l.series || [])[k] || '')}">`).join('') || '<span class="muted">Com n.º de série: indique a quantidade.</span>'}</div>` : ''}</td>
+            `<input data-sl="${i}" data-sk="${k}" autocomplete="off" placeholder="N.º de série ${k + 1} *" value="${esc((l.series || [])[k] || '')}">`).join('') || '<span class="muted">Com n.º de série: indique a quantidade.</span>'}</div>
+          <div class="series-chips" data-chips="${i}"></div>` : ''}</td>
         <td class="n"><input type="number" inputmode="decimal" min="0" step="${l.a.comSerie ? '1' : 'any'}" value="${l.qtd || ''}" data-q="${i}" style="width:86px"></td>
         <td><button type="button" class="lixo" data-x="${i}" aria-label="Tirar">✕</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">Ainda sem material.</p>';
@@ -248,6 +249,23 @@ async function formNova(folhaId) {
     });
     $$('[data-sl]').forEach((inp) => inp.oninput = () => { const l = linhas[+inp.dataset.sl]; (l.series = l.series || [])[+inp.dataset.sk] = inp.value; });
     $$('[data-x]').forEach((b) => b.onclick = () => { linhas.splice(+b.dataset.x, 1); desenharLinhas(); });
+    // n.º de série em armazém: tocar num preenche o primeiro campo vazio (ou acrescenta uma unidade)
+    $$('[data-chips]').forEach(async (box) => {
+      const i = +box.dataset.chips;
+      const l = linhas[i];
+      const lista = await seriesEmArmazem(l.a.id);
+      if (!box.isConnected) return;
+      const usados = linhas.filter((x) => x.a.id === l.a.id).flatMap((x) => x.series || []);
+      box.innerHTML = htmlChipsSeries(lista, usados, 'data-chip');
+      $$('[data-chip]', box).forEach((b) => b.onclick = () => {
+        const n = Math.floor(l.qtd || 0);
+        l.series = l.series || [];
+        let k = Array.from({ length: n }, (_, j) => j).find((j) => !String(l.series[j] || '').trim());
+        if (k === undefined) { k = n; l.qtd = n + 1; }
+        l.series[k] = b.dataset.chip;
+        desenharLinhas();
+      });
+    });
   };
   desenharLinhas();
   const procurar = () => comBotao($('#gProcBtn'), async () => {

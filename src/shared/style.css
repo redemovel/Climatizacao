@@ -291,3 +291,8 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .tab-rent th, .tab-rent td { padding: 5px 4px; border-bottom: 1px solid var(--linha); text-align: left; }
 .tab-rent .num { text-align: right; white-space: nowrap; }
 .tab-rent tr.tot td { font-weight: 700; border-bottom: 0; }
+
+/* n.º de série em armazém para escolher */
+.series-chips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.serie-chip { border: 1px solid var(--azul); background: var(--azul-claro); color: var(--azul-esc); border-radius: 999px; padding: 6px 10px; min-height: 34px; font: inherit; font-weight: 600; cursor: pointer; }
+.serie-chip:active { background: var(--azul); color: #fff; }

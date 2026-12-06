@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 11:23 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:05 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -309,6 +309,11 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .tab-rent .num { text-align: right; white-space: nowrap; }
 .tab-rent tr.tot td { font-weight: 700; border-bottom: 0; }
 
+/* n.º de série em armazém para escolher */
+.series-chips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.serie-chip { border: 1px solid var(--azul); background: var(--azul-claro); color: var(--azul-esc); border-radius: 999px; padding: 6px 10px; min-height: 34px; font: inherit; font-weight: 600; cursor: pointer; }
+.serie-chip:active { background: var(--azul); color: #fff; }
+
 </style>
 </head>
 <body class="env-dev pagina-guias">
@@ -351,7 +356,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 11:23 UTC';
+const BUILD = '2026-12-06 12:05 UTC';
 const PAGINA = 'guias';
 
 const FIREBASE_CONFIG = {
@@ -737,6 +742,27 @@ async function procurarSerie(texto) {
     try { const a = await getDoc(doc(db, 'artigos', r.equip.artigoId)); if (a.exists()) r.artigo = { id: a.id, ...a.data() }; } catch (e) { /* sem artigo */ }
   }
   return r.uso || r.equip ? r : null;
+}
+
+// N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
+// Uma consulta por artigo e por página (fica em memória).
+const _seriesArmazem = {};
+function seriesEmArmazem(artigoId) {
+  if (!artigoId) return Promise.resolve([]);
+  if (!_seriesArmazem[artigoId]) {
+    _seriesArmazem[artigoId] = getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80)))
+      .then((s) => s.docs.map((d) => d.data().serie).filter(Boolean).sort())
+      .catch(() => []);
+  }
+  return _seriesArmazem[artigoId];
+}
+// Botões com os n.º de série em armazém que ainda não foram escolhidos.
+function htmlChipsSeries(lista, usados, atributo) {
+  const ja = new Set((usados || []).map((x) => idSerie(x)));
+  const livres = lista.filter((x) => !ja.has(idSerie(x)));
+  if (!lista.length) return '<span class="muted">Sem n.º de série deste artigo em armazém (PHC).</span>';
+  if (!livres.length) return '<span class="muted">Todos os n.º de série em armazém já foram escolhidos.</span>';
+  return `<span class="muted">Em armazém (toque para escolher):</span> ${livres.map((x) => `<button type="button" class="serie-chip" ${atributo}="${esc(x)}">${esc(x)}</button>`).join('')}`;
 }
 
 // Ao faturar/anular uma folha, o material dela deixa de estar reservado na plataforma.
@@ -1134,7 +1160,8 @@ async function formNova(folhaId) {
     $('#gLinhas').innerHTML = linhas.length ? `<table class="tabela-guia"><thead><tr><th>Artigo</th><th class="n">Qtd.</th><th></th></tr></thead><tbody>
       ${linhas.map((l, i) => `<tr><td><b>${esc(l.a.ref)}</b><br>${esc(l.a.design)}<br><span class="muted">disponível ${esc(fmtQtd(disponivel(l.a)))} ${esc(l.a.unidade || '')}</span>
           ${l.a.comSerie ? `<div class="series-campos" style="margin-top:6px">${Array.from({ length: Math.max(0, Math.min(50, Math.floor(l.qtd || 0))) }, (_, k) =>
-            `<input data-sl="${i}" data-sk="${k}" autocomplete="off" placeholder="N.º de série ${k + 1} *" value="${esc((l.series || [])[k] || '')}">`).join('') || '<span class="muted">Com n.º de série: indique a quantidade.</span>'}</div>` : ''}</td>
+            `<input data-sl="${i}" data-sk="${k}" autocomplete="off" placeholder="N.º de série ${k + 1} *" value="${esc((l.series || [])[k] || '')}">`).join('') || '<span class="muted">Com n.º de série: indique a quantidade.</span>'}</div>
+          <div class="series-chips" data-chips="${i}"></div>` : ''}</td>
         <td class="n"><input type="number" inputmode="decimal" min="0" step="${l.a.comSerie ? '1' : 'any'}" value="${l.qtd || ''}" data-q="${i}" style="width:86px"></td>
         <td><button type="button" class="lixo" data-x="${i}" aria-label="Tirar">✕</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">Ainda sem material.</p>';
@@ -1144,6 +1171,23 @@ async function formNova(folhaId) {
     });
     $$('[data-sl]').forEach((inp) => inp.oninput = () => { const l = linhas[+inp.dataset.sl]; (l.series = l.series || [])[+inp.dataset.sk] = inp.value; });
     $$('[data-x]').forEach((b) => b.onclick = () => { linhas.splice(+b.dataset.x, 1); desenharLinhas(); });
+    // n.º de série em armazém: tocar num preenche o primeiro campo vazio (ou acrescenta uma unidade)
+    $$('[data-chips]').forEach(async (box) => {
+      const i = +box.dataset.chips;
+      const l = linhas[i];
+      const lista = await seriesEmArmazem(l.a.id);
+      if (!box.isConnected) return;
+      const usados = linhas.filter((x) => x.a.id === l.a.id).flatMap((x) => x.series || []);
+      box.innerHTML = htmlChipsSeries(lista, usados, 'data-chip');
+      $$('[data-chip]', box).forEach((b) => b.onclick = () => {
+        const n = Math.floor(l.qtd || 0);
+        l.series = l.series || [];
+        let k = Array.from({ length: n }, (_, j) => j).find((j) => !String(l.series[j] || '').trim());
+        if (k === undefined) { k = n; l.qtd = n + 1; }
+        l.series[k] = b.dataset.chip;
+        desenharLinhas();
+      });
+    });
   };
   desenharLinhas();
   const procurar = () => comBotao($('#gProcBtn'), async () => {

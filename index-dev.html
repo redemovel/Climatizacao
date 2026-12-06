@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 11:23 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:05 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -309,6 +309,11 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .tab-rent .num { text-align: right; white-space: nowrap; }
 .tab-rent tr.tot td { font-weight: 700; border-bottom: 0; }
 
+/* n.º de série em armazém para escolher */
+.series-chips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.serie-chip { border: 1px solid var(--azul); background: var(--azul-claro); color: var(--azul-esc); border-radius: 999px; padding: 6px 10px; min-height: 34px; font: inherit; font-weight: 600; cursor: pointer; }
+.serie-chip:active { background: var(--azul); color: #fff; }
+
 </style>
 </head>
 <body class="env-dev pagina-index">
@@ -338,7 +343,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 11:23 UTC';
+const BUILD = '2026-12-06 12:05 UTC';
 const PAGINA = 'index';
 
 const FIREBASE_CONFIG = {
@@ -724,6 +729,27 @@ async function procurarSerie(texto) {
     try { const a = await getDoc(doc(db, 'artigos', r.equip.artigoId)); if (a.exists()) r.artigo = { id: a.id, ...a.data() }; } catch (e) { /* sem artigo */ }
   }
   return r.uso || r.equip ? r : null;
+}
+
+// N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
+// Uma consulta por artigo e por página (fica em memória).
+const _seriesArmazem = {};
+function seriesEmArmazem(artigoId) {
+  if (!artigoId) return Promise.resolve([]);
+  if (!_seriesArmazem[artigoId]) {
+    _seriesArmazem[artigoId] = getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80)))
+      .then((s) => s.docs.map((d) => d.data().serie).filter(Boolean).sort())
+      .catch(() => []);
+  }
+  return _seriesArmazem[artigoId];
+}
+// Botões com os n.º de série em armazém que ainda não foram escolhidos.
+function htmlChipsSeries(lista, usados, atributo) {
+  const ja = new Set((usados || []).map((x) => idSerie(x)));
+  const livres = lista.filter((x) => !ja.has(idSerie(x)));
+  if (!lista.length) return '<span class="muted">Sem n.º de série deste artigo em armazém (PHC).</span>';
+  if (!livres.length) return '<span class="muted">Todos os n.º de série em armazém já foram escolhidos.</span>';
+  return `<span class="muted">Em armazém (toque para escolher):</span> ${livres.map((x) => `<button type="button" class="serie-chip" ${atributo}="${esc(x)}">${esc(x)}</button>`).join('')}`;
 }
 
 // Ao faturar/anular uma folha, o material dela deixa de estar reservado na plataforma.

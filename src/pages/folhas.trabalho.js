@@ -244,6 +244,7 @@ function formMaterial() {
       <label class="campo"><span>Unidade</span><select id="mUn">${unidadesMaterial().map((u) => `<option>${u}</option>`).join('')}</select></label>
     </div>
     <div id="mSeries" class="series-campos"></div>
+    <div id="mChips" class="series-chips"></div>
     <div class="msg-erro" id="mErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="mGuardar">Guardar</button></div>`);
   // equipamentos: um n.º de série por unidade
@@ -254,6 +255,27 @@ function formMaterial() {
     const atuais = $$('input[data-serie]', c).map((i) => i.value);
     box.innerHTML = n ? Array.from({ length: n }, (_, i) => `<input data-serie="${i}" autocomplete="off" placeholder="N.º de série ${i + 1} *" value="${esc(atuais[i] || seriesIniciais[i] || '')}">`).join('')
       : '<p class="muted" style="margin:0">Equipamento com n.º de série: indique a quantidade (em unidades).</p>';
+    $$('input[data-serie]', c).forEach((inp) => inp.oninput = desenharChips);
+    desenharChips();
+  };
+  // n.º de série em armazém do artigo escolhido: tocar num preenche o primeiro campo vazio (ou acrescenta uma unidade)
+  const desenharChips = async () => {
+    const box = $('#mChips', c);
+    if (!artigo || !artigo.comSerie) { box.innerHTML = ''; return; }
+    const a0 = artigo;
+    const lista = await seriesEmArmazem(a0.id);
+    if (artigo !== a0) return;
+    box.innerHTML = htmlChipsSeries(lista, $$('input[data-serie]', c).map((i) => i.value), 'data-chip');
+    $$('[data-chip]', box).forEach((b) => b.onclick = () => {
+      let vazio = $$('input[data-serie]', c).find((i) => !i.value.trim());
+      if (!vazio) {
+        $('#mQtd', c).value = (Math.floor(Number(String($('#mQtd', c).value).replace(',', '.')) || 0)) + 1;
+        desenharSeries();
+        vazio = $$('input[data-serie]', c).find((i) => !i.value.trim());
+      }
+      if (vazio) vazio.value = b.dataset.chip;
+      desenharChips();
+    });
   };
   $('#mQtd', c).oninput = desenharSeries;
   const escolher = (a, serie) => {
