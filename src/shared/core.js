@@ -455,6 +455,8 @@ async function pedirSincronizacao(btn, aoConcluir) {
 
 // ---------- Folhas de obra: criação (partilhada pela página Folhas e pela geração dos contratos) ----------
 // Prefixos para a pesquisa (n.º, cliente, NIF, avaria) — iguais aos que a PontePHC grava nas folhas do PHC.
+// N.º da folha para mostrar: só o sequencial («FO-2026-0005» → «FO 5»); guardado continua com o ano (único e pesquisável).
+function nFO(numero) { return String(numero || '').replace(/^FO-\d{4}-0*(\d+)$/, 'FO $1'); }
 function tokensFolha(numero, clienteNome, nif, descricao) {
   const n = String(numero || '');
   return tokensPesquisa(n, n.split('-').pop().replace(/^0+/, ''), clienteNome, String(nif || '').replace(/\D/g, ''), descricao).slice(0, 400);

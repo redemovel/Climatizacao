@@ -96,7 +96,7 @@ function renderLista(msgVazio = 'Não há folhas de obra com estes filtros.') {
       <select id="loteEstado" style="flex:1 1 140px"><option value="Concluída">Fechar como Concluída</option><option value="Faturada">Fechar como Faturada</option><option value="Anulada">Anular</option></select>
       <button class="btn btn-peq btn-primario" id="btnLote">Aplicar</button></div>` : '') + lista.map((f) => `
     <a class="lista-item ${classeEstado(f.estado).replace('estado-', 'b-')}" href="${pagina('folhas', { id: f.id })}" data-id="${esc(f.id)}">
-      <div class="li-topo"><span class="li-titulo ${lote ? 'sel-lote' : ''}">${lote ? `<input type="checkbox" data-sel="${esc(f.id)}" ${selecionadas.has(f.id) ? 'checked' : ''} aria-label="Selecionar">` : ''}${esc(f.numero || '')} · ${esc(f.clienteNome || '')}</span>${badgeEstado(f.estado)}</div>
+      <div class="li-topo"><span class="li-titulo ${lote ? 'sel-lote' : ''}">${lote ? `<input type="checkbox" data-sel="${esc(f.id)}" ${selecionadas.has(f.id) ? 'checked' : ''} aria-label="Selecionar">` : ''}${esc(nFO(f.numero) || '')} · ${esc(f.clienteNome || '')}</span>${badgeEstado(f.estado)}</div>
       <div class="li-sub">${esc(f.localidade || f.morada || '')}</div>
       <div class="li-meta"><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span>
         <span>${esc(fmtDataHora(f.dataPrevista))}</span>${staff ? `<span>· ${esc(f.tecnicoNome || '')}</span>` : ''}</div>
@@ -226,7 +226,7 @@ function renderDetalhe() {
   $('#vDetalhe').innerHTML = `
     ${botaoVoltar()}
     <div class="cartao">
-      <div class="det-cab"><div><h1 id="detNumero">${esc(f.numero)}</h1><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span></div>
+      <div class="det-cab"><div><h1 id="detNumero">${esc(nFO(f.numero))}</h1><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span></div>
         <div style="text-align:right">${badgeEstado(f.estado)}${staff ? '<br><button class="btn btn-peq" id="btnEditar" style="margin-top:8px">Editar</button>' : ''}</div></div>
       <dl class="dl">
         <div><dt>Cliente</dt><dd>${esc(f.clienteNome)}${f.clienteNif ? `<br><span class="muted">NIF ${esc(f.clienteNif)}</span>` : ''}</dd></div>

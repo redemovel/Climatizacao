@@ -39,7 +39,7 @@ async function carregarLista(mais = false) {
       <a class="lista-item ${classeEstado(g.estado).replace('estado-', 'b-')}" href="${pagina('guias', { id: g.id })}" data-id="${esc(g.id)}">
         <div class="li-topo"><span class="li-titulo">${esc(nomeGuia(g))} · ${esc(g.clienteNome)}</span>${badgeEstado(g.estado)}</div>
         <div class="li-sub">${esc(g.viatura)} · ${esc(fmtDataHora(g.dataSaida))} · ${esc(g.tecnicoNome || '')}</div>
-        <div class="li-meta">${(g.linhas || []).length} artigos${g.folhaNumero ? ' · ' + esc(g.folhaNumero) : ''}${(g.linhas || []).some((l) => saldo(l) > 0) && g.estado === 'Comunicada' ? ' · com material por gastar' : ''}</div>
+        <div class="li-meta">${(g.linhas || []).length} artigos${g.folhaNumero ? ' · ' + esc(nFO(g.folhaNumero)) : ''}${(g.linhas || []).some((l) => saldo(l) > 0) && g.estado === 'Comunicada' ? ' · com material por gastar' : ''}</div>
       </a>`).join('') : '<div class="vazio">Sem guias.</div>';
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
@@ -100,13 +100,13 @@ function renderDetalhe() {
 ${esc(moradaCarga())}
 <span class="muted">${esc(fmtDiaSemana(paraData(g.dataSaida)))}, ${esc(fmtHora(g.dataSaida))}</span></dd></div>
         <div><dt>Técnico</dt><dd>${esc(g.tecnicoNome || '—')}</dd></div>
-        ${g.folhaId ? `<div><dt>Folha de obra prevista</dt><dd><a href="${pagina('folhas', { id: g.folhaId })}">${esc(g.folhaNumero || 'abrir')}</a></dd></div>` : ''}
+        ${g.folhaId ? `<div><dt>Folha de obra prevista</dt><dd><a href="${pagina('folhas', { id: g.folhaId })}">${esc(nFO(g.folhaNumero) || 'abrir')}</a></dd></div>` : ''}
       </dl>
     </div>
     <div class="cartao">
       <h3 style="margin-top:0">Material</h3>
       <table class="tabela-guia" id="linhasGuia"><thead><tr><th>Artigo</th><th class="n">Levou</th><th class="n">Gasto</th><th class="n">${g.estado === 'Fechada' ? 'Devolvido' : 'Por gastar'}</th></tr></thead><tbody>
-        ${(g.linhas || []).map((l) => `<tr><td><b>${esc(l.ref)}</b><br>${esc(l.design)}${(l.series || []).length ? `<br>${l.series.map((x) => `<span class="serie-tag" style="${(l.seriesUsadas || []).includes(x) ? 'text-decoration:line-through' : ''}">${esc(x)}</span>`).join('')}` : ''}${(l.consumos || []).length ? `<br><span class="muted">${l.consumos.map((c) => `${esc(c.numero)}: ${esc(fmtQtd(c.qtd))}`).join(' · ')}</span>` : ''}</td>
+        ${(g.linhas || []).map((l) => `<tr><td><b>${esc(l.ref)}</b><br>${esc(l.design)}${(l.series || []).length ? `<br>${l.series.map((x) => `<span class="serie-tag" style="${(l.seriesUsadas || []).includes(x) ? 'text-decoration:line-through' : ''}">${esc(x)}</span>`).join('')}` : ''}${(l.consumos || []).length ? `<br><span class="muted">${l.consumos.map((c) => `${esc(nFO(c.numero))}: ${esc(fmtQtd(c.qtd))}`).join(' · ')}</span>` : ''}</td>
           <td class="n">${esc(fmtQtd(l.qtd))} ${esc(l.unidade || '')}</td><td class="n">${esc(fmtQtd(l.consumido || 0))}</td>
           <td class="n">${esc(fmtQtd(g.estado === 'Fechada' ? (l.devolvido || 0) : saldo(l)))}</td></tr>`).join('')}
       </tbody></table>
@@ -202,7 +202,7 @@ async function formNova(folhaId) {
       <h1 style="margin-top:0">Nova guia de transporte</h1>
       <p class="muted" style="margin-top:0">Fica «Por comunicar»: só pode sair depois de ter código AT.</p>
       <div class="campo"><span>Cliente (destinatário) *</span><div id="gCliente"></div></div>
-      ${folha ? `<p class="muted">Folha de obra: <b>${esc(folha.numero)}</b></p>` : ''}
+      ${folha ? `<p class="muted">Folha de obra: <b>${esc(nFO(folha.numero))}</b></p>` : ''}
       ${staff ? `<label class="campo"><span>Técnico *</span><select id="gTec"><option value="">—</option>${tecs.map((t) => `<option value="${esc(t.uid)}" ${folha && folha.tecnicoUid === t.uid ? 'selected' : ''}>${esc(t.nome)}</option>`).join('')}</select></label>` : ''}
       <label class="campo"><span>Viatura (matrícula) *</span>${viaturas.length
         ? `<select id="gViatura"><option value="">—</option>${viaturas.map((v) => `<option>${esc(v)}</option>`).join('')}</select>`
@@ -277,7 +277,7 @@ async function formNova(folhaId) {
     // n.º de série de um equipamento em armazém: acrescenta logo a linha do artigo com esse n.º
     if (t.length >= 3 && !/\s/.test(t)) {
       const r = await procurarSerie(t).catch(() => null);
-      if (r && r.uso) { $('#gRes').innerHTML = `<p class="aviso-concl">O n.º de série ${esc(r.uso.serie)} já está ${r.uso.estado === 'guia' ? 'na guia ' + esc(r.uso.guiaNumero || '(por comunicar)') : 'aplicado na ' + esc(r.uso.folhaNumero || 'outra folha')}.</p>`; return; }
+      if (r && r.uso) { $('#gRes').innerHTML = `<p class="aviso-concl">O n.º de série ${esc(r.uso.serie)} já está ${r.uso.estado === 'guia' ? 'na guia ' + esc(r.uso.guiaNumero || '(por comunicar)') : 'aplicado na ' + esc(nFO(r.uso.folhaNumero) || 'outra folha')}.</p>`; return; }
       if (r && r.artigo) {
         let lin = linhas.find((x) => x.a.id === r.artigo.id);
         if (!lin) { lin = { a: r.artigo, qtd: 0, series: [] }; linhas.push(lin); }
@@ -342,7 +342,7 @@ async function formNova(folhaId) {
             const x = await tx.get(doc(db, 'series', idSerie(sr)));
             if (x.exists()) {
               const i = x.data();
-              throw Object.assign(new Error(i.estado === 'folha' ? `O n.º de série ${sr} já foi aplicado na ${i.folhaNumero}.` : `O n.º de série ${sr} já está noutra guia aberta.`), { code: 'stock' });
+              throw Object.assign(new Error(i.estado === 'folha' ? `O n.º de série ${sr} já foi aplicado na ${nFO(i.folhaNumero)}.` : `O n.º de série ${sr} já está noutra guia aberta.`), { code: 'stock' });
             }
           }
           for (const l of linhas) for (const sr of l.series) tx.set(doc(db, 'series', idSerie(sr)), { serie: sr, artigoId: l.a.id, ref: l.a.ref, estado: 'guia', guiaId: ref.id, guiaNumero: '', folhaId: '', folhaNumero: '', atualizadoEm: serverTimestamp(), uid: sessao.uid });

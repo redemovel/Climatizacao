@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:16 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 18:06 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -358,7 +358,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 12:16 UTC';
+const BUILD = '2026-12-06 18:06 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -802,6 +802,8 @@ async function pedirSincronizacao(btn, aoConcluir) {
 
 // ---------- Folhas de obra: criação (partilhada pela página Folhas e pela geração dos contratos) ----------
 // Prefixos para a pesquisa (n.º, cliente, NIF, avaria) — iguais aos que a PontePHC grava nas folhas do PHC.
+// N.º da folha para mostrar: só o sequencial («FO-2026-0005» → «FO 5»); guardado continua com o ano (único e pesquisável).
+function nFO(numero) { return String(numero || '').replace(/^FO-\d{4}-0*(\d+)$/, 'FO $1'); }
 function tokensFolha(numero, clienteNome, nif, descricao) {
   const n = String(numero || '');
   return tokensPesquisa(n, n.split('-').pop().replace(/^0+/, ''), clienteNome, String(nif || '').replace(/\D/g, ''), descricao).slice(0, 400);
@@ -1024,7 +1026,7 @@ function renderLista(msgVazio = 'Não há folhas de obra com estes filtros.') {
       <select id="loteEstado" style="flex:1 1 140px"><option value="Concluída">Fechar como Concluída</option><option value="Faturada">Fechar como Faturada</option><option value="Anulada">Anular</option></select>
       <button class="btn btn-peq btn-primario" id="btnLote">Aplicar</button></div>` : '') + lista.map((f) => `
     <a class="lista-item ${classeEstado(f.estado).replace('estado-', 'b-')}" href="${pagina('folhas', { id: f.id })}" data-id="${esc(f.id)}">
-      <div class="li-topo"><span class="li-titulo ${lote ? 'sel-lote' : ''}">${lote ? `<input type="checkbox" data-sel="${esc(f.id)}" ${selecionadas.has(f.id) ? 'checked' : ''} aria-label="Selecionar">` : ''}${esc(f.numero || '')} · ${esc(f.clienteNome || '')}</span>${badgeEstado(f.estado)}</div>
+      <div class="li-topo"><span class="li-titulo ${lote ? 'sel-lote' : ''}">${lote ? `<input type="checkbox" data-sel="${esc(f.id)}" ${selecionadas.has(f.id) ? 'checked' : ''} aria-label="Selecionar">` : ''}${esc(nFO(f.numero) || '')} · ${esc(f.clienteNome || '')}</span>${badgeEstado(f.estado)}</div>
       <div class="li-sub">${esc(f.localidade || f.morada || '')}</div>
       <div class="li-meta"><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span>
         <span>${esc(fmtDataHora(f.dataPrevista))}</span>${staff ? `<span>· ${esc(f.tecnicoNome || '')}</span>` : ''}</div>
@@ -1154,7 +1156,7 @@ function renderDetalhe() {
   $('#vDetalhe').innerHTML = `
     ${botaoVoltar()}
     <div class="cartao">
-      <div class="det-cab"><div><h1 id="detNumero">${esc(f.numero)}</h1><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span></div>
+      <div class="det-cab"><div><h1 id="detNumero">${esc(nFO(f.numero))}</h1><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span></div>
         <div style="text-align:right">${badgeEstado(f.estado)}${staff ? '<br><button class="btn btn-peq" id="btnEditar" style="margin-top:8px">Editar</button>' : ''}</div></div>
       <dl class="dl">
         <div><dt>Cliente</dt><dd>${esc(f.clienteNome)}${f.clienteNif ? `<br><span class="muted">NIF ${esc(f.clienteNif)}</span>` : ''}</dd></div>
@@ -1556,7 +1558,7 @@ function avisoAgendamentoHtml(f, reagendar) {
   const e = esc;
   const quando = f.dataPrevista ? `${fmtDiaSemana(paraData(f.dataPrevista))}, às ${fmtHora(f.dataPrevista)}` : '';
   return `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:680px;margin:0 auto">
-  ${cabecalhoEmail((reagendar ? 'Intervenção reagendada' : 'Intervenção agendada') + ' · ' + f.numero)}
+  ${cabecalhoEmail((reagendar ? 'Intervenção reagendada' : 'Intervenção agendada') + ' · ' + nFO(f.numero))}
   <div style="padding:16px 18px;font-size:14px">
   <p style="margin:0 0 12px">Informamos que a intervenção ${reagendar ? 'foi reagendada' : 'está agendada'} para <b>${e(quando)}</b> (hora prevista de chegada).</p>
   <table style="font-family:Arial,Helvetica,sans-serif;border-collapse:collapse;font-size:14px">
@@ -1574,9 +1576,9 @@ function dadosEmailAgendamento(f, para, reagendar = false) {
   const quando = f.dataPrevista ? `${fmtDiaSemana(paraData(f.dataPrevista))}, às ${fmtHora(f.dataPrevista)}` : '';
   return {
     tipo: 'agendamento', estado: 'Pendente', para: para.trim(), folhaId: f.id, folhaNumero: f.numero,
-    assunto: `${reagendar ? 'Intervenção reagendada' : 'Intervenção agendada'} ${f.numero} — ${quando} — Arpuro Climatização`,
+    assunto: `${reagendar ? 'Intervenção reagendada' : 'Intervenção agendada'} ${nFO(f.numero)} — ${quando} — Arpuro Climatização`,
     html: avisoAgendamentoHtml(f, reagendar),
-    texto: `Arpuro Climatização — ${reagendar ? 'intervenção reagendada' : 'intervenção agendada'} ${f.numero}\n\nData prevista: ${quando}\nCliente: ${f.clienteNome}\nTécnico: ${f.tecnicoNome || ''}\n${f.descricao ? 'Trabalho: ' + f.descricao + '\n' : ''}\nSe esta data não for conveniente, responda a este email.`,
+    texto: `Arpuro Climatização — ${reagendar ? 'intervenção reagendada' : 'intervenção agendada'} ${nFO(f.numero)}\n\nData prevista: ${quando}\nCliente: ${f.clienteNome}\nTécnico: ${f.tecnicoNome || ''}\n${f.descricao ? 'Trabalho: ' + f.descricao + '\n' : ''}\nSe esta data não for conveniente, responda a este email.`,
     assinaturaPng: '', criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp(),
   };
 }
@@ -1890,7 +1892,7 @@ function formMaterial() {
           const x = r.uso;
           $('#mRes', c).innerHTML = x.estado === 'guia'
             ? `<p class="aviso-concl">O n.º de série ${esc(x.serie)} está na guia ${esc(x.guiaNumero || '(por comunicar)')}. Use «Importar da guia».</p>`
-            : `<p class="aviso-concl">O n.º de série ${esc(x.serie)} já foi aplicado na ${esc(x.folhaNumero || 'outra folha')}.</p>`;
+            : `<p class="aviso-concl">O n.º de série ${esc(x.serie)} já foi aplicado na ${esc(nFO(x.folhaNumero) || 'outra folha')}.</p>`;
           return;
         }
         if (r && r.artigo) { escolher(r.artigo, r.serie); toast(`N.º de série ${r.serie}: ${r.artigo.ref} (em armazém).`, 'ok'); return; }
@@ -2165,7 +2167,7 @@ function relatorioHtml(f, assinaturaSrc) {
   const th = 'style="font-family:Arial,Helvetica,sans-serif;text-align:left;padding:6px 4px;border-bottom:1px solid #cbd5e1;font-size:13px;color:#475569"';
   const td = 'style="font-family:Arial,Helvetica,sans-serif;padding:6px 4px;border-bottom:1px solid #e2e8f0;font-size:14px;vertical-align:top"';
   return `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:680px;margin:0 auto">
-  ${cabecalhoEmail('Relatório de intervenção · ' + f.numero)}
+  ${cabecalhoEmail('Relatório de intervenção · ' + nFO(f.numero))}
   <div style="padding:16px 18px">
   <p style="margin:0 0 12px;padding:8px 10px;background:#fef9c3;border-radius:6px;font-size:13px;color:#713f12"><b>Documento informativo, para conferência.</b>
     Os tempos e os materiais aqui indicados são provisórios e podem ser ajustados na conferência final, antes da faturação. Este documento não substitui a fatura.</p>
@@ -2191,7 +2193,7 @@ function relatorioHtml(f, assinaturaSrc) {
   </div></div>`;
 }
 function relatorioTexto(f) {
-  const l = [`Arpuro Climatização — Relatório de intervenção ${f.numero}`, '', `Cliente: ${f.clienteNome}`, `Técnico: ${f.tecnicoNome || ''}`, ''];
+  const l = [`Arpuro Climatização — Relatório de intervenção ${nFO(f.numero)}`, '', `Cliente: ${f.clienteNome}`, `Técnico: ${f.tecnicoNome || ''}`, ''];
   if (f.descricao) l.push('Trabalho solicitado:', f.descricao, '');
   l.push('Trabalho realizado:', f.relatorio || '—', '');
   for (const t of f.tempos || []) l.push(`Tempo: ${fmtData(t.data)} ${t.inicio || ''}–${t.fim || ''} · ${equipaTexto(t)} · ${fmtHoras(t.horas)}`);
@@ -2204,7 +2206,7 @@ function relatorioTexto(f) {
 function dadosEmailRelatorio(f, para) {
   return {
     tipo: 'relatorio', estado: 'Pendente', para: para.trim(), folhaId: f.id, folhaNumero: f.numero,
-    assunto: `Relatório de intervenção ${f.numero} — Arpuro Climatização`,
+    assunto: `Relatório de intervenção ${nFO(f.numero)} — Arpuro Climatização`,
     html: relatorioHtml(f, 'cid:assinatura'), texto: relatorioTexto(f),
     assinaturaPng: f.assinatura && !f.assinatura.ausente ? (f.assinatura.imagem || '') : '',
     criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp(),

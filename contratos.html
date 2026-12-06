@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:16 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 18:06 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -357,7 +357,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 12:16 UTC';
+const BUILD = '2026-12-06 18:06 UTC';
 const PAGINA = 'contratos';
 
 const FIREBASE_CONFIG = {
@@ -801,6 +801,8 @@ async function pedirSincronizacao(btn, aoConcluir) {
 
 // ---------- Folhas de obra: criação (partilhada pela página Folhas e pela geração dos contratos) ----------
 // Prefixos para a pesquisa (n.º, cliente, NIF, avaria) — iguais aos que a PontePHC grava nas folhas do PHC.
+// N.º da folha para mostrar: só o sequencial («FO-2026-0005» → «FO 5»); guardado continua com o ano (único e pesquisável).
+function nFO(numero) { return String(numero || '').replace(/^FO-\d{4}-0*(\d+)$/, 'FO $1'); }
 function tokensFolha(numero, clienteNome, nif, descricao) {
   const n = String(numero || '');
   return tokensPesquisa(n, n.split('-').pop().replace(/^0+/, ''), clienteNome, String(nif || '').replace(/\D/g, ''), descricao).slice(0, 400);
@@ -954,7 +956,7 @@ async function verGeracao(forcar = false) {
     box.classList.remove('oculto');
     box.innerHTML = `<b>${feitas.length} folha${feitas.length > 1 ? 's' : ''} de manutenção gerada${feitas.length > 1 ? 's' : ''}</b>
       <p class="muted" style="margin:4px 0 0">Ficam «Por agendar» com a data e o técnico sugeridos: confirme em Folhas › «Agendar».</p>
-      <p style="margin:6px 0 0">${feitas.map((f) => `<a href="${pagina('folhas', { id: f.id })}">${esc(f.numero)}</a>`).join(' · ')}</p>`;
+      <p style="margin:6px 0 0">${feitas.map((f) => `<a href="${pagina('folhas', { id: f.id })}">${esc(nFO(f.numero))}</a>`).join(' · ')}</p>`;
     carregarLista();
   } else if (forcar) toast('Não há visitas por gerar.', 'ok');
 }
@@ -1052,7 +1054,7 @@ function renderDetalhe() {
     ${(c.tarefas || []).length ? `<div class="cartao"><h3 style="margin-top:0">Tarefas de cada visita</h3><ul class="hist">${c.tarefas.map((t) => `<li><span>☐ ${esc(t)}</span></li>`).join('')}</ul></div>` : ''}
     <div class="cartao">
       <h3 style="margin-top:0">Folhas geradas</h3>
-      ${(c.folhas || []).length ? `<ul class="hist" id="folhasContrato">${c.folhas.map((f) => `<li><a href="${pagina('folhas', { id: f.folhaId })}"><b>${esc(f.numero)}</b></a><span>${esc(fmtData(f.data))}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Ainda nenhuma.</p>'}
+      ${(c.folhas || []).length ? `<ul class="hist" id="folhasContrato">${c.folhas.map((f) => `<li><a href="${pagina('folhas', { id: f.folhaId })}"><b>${esc(nFO(f.numero))}</b></a><span>${esc(fmtData(f.data))}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Ainda nenhuma.</p>'}
       ${c.estado === 'Ativo' ? '<div class="acoes"><button class="btn" id="btnGerarJa">Gerar já a folha da próxima visita</button></div>' : ''}
     </div>
     <div class="cartao estados-acoes">

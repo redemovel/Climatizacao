@@ -102,7 +102,7 @@ function cartao(f, comData = false) {
       <div class="ag-corpo">
         <div class="li-topo"><span class="li-titulo">${esc(f.clienteNome)}</span>${badgeEstado(f.estado)}</div>
         <div class="li-sub">${esc([f.morada, f.localidade].filter(Boolean).join(', ') || 'Sem morada')}</div>
-        <div class="li-meta"><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span><span>${esc(f.numero || '')}</span>${f.duracaoPrevista ? `<span>· ${esc(String(f.duracaoPrevista).replace('.', ','))} h</span>` : ''}
+        <div class="li-meta"><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span><span>${esc(nFO(f.numero) || '')}</span>${f.duracaoPrevista ? `<span>· ${esc(String(f.duracaoPrevista).replace('.', ','))} h</span>` : ''}
           ${staff ? `<span>· ${esc(f.tecnicoNome || '')}</span>` : ''}</div>
         ${f.descricao ? `<div class="li-sub">${esc(f.descricao.length > 120 ? f.descricao.slice(0, 120) + '…' : f.descricao)}</div>` : ''}
         ${(tel || mapa) ? `<div class="ag-acoes">

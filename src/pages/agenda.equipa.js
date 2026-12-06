@@ -38,7 +38,7 @@ async function renderEquipa() {
       const h = Math.max(24, Math.min(altura - top, duracaoDe(f) * EQ_PX) - 2);
       const est = classeEstado(f.estado).replace('estado-', 'b-');
       return `<div class="eq-bloco ${est}" data-id="${esc(f.id)}" draggable="true" style="top:${top}px;height:${h}px;left:calc(${(100 / nf) * faixa}% + 2px);width:calc(${100 / nf}% - 4px)"
-        title="${esc(f.numero + ' · ' + f.clienteNome)}">
+        title="${esc(nFO(f.numero) + ' · ' + f.clienteNome)}">
         <b>${esc(fmtHora(f.dataPrevista))}</b> ${esc(f.clienteNome)}<br><span>${esc(f.localidade || '')} · ${esc(fmtHorasD(duracaoDe(f)))}${f.duracaoPrevista ? '' : ' (est.)'}</span>
         <button class="eq-mover" data-mover="${esc(f.id)}" aria-label="Mover">⇄</button></div>`;
     }).join('');
@@ -64,7 +64,7 @@ async function carregarPorAgendar() {
     if (!box) return;
     box.innerHTML = `<h3 style="margin-top:0">Por agendar <span class="muted">${eqPorAgendar.length}${eqPorAgendar.length === 20 ? '+' : ''}</span></h3>` + (eqPorAgendar.length
       ? eqPorAgendar.map((f) => `<div class="eq-pa lista-item b-por-agendar" draggable="true" data-pa="${esc(f.id)}">
-          <div><b>${esc(f.numero)}</b> · ${esc(f.clienteNome)}<div class="muted">${esc(TIPO_NOME[f.tipo] || f.tipo)} · ${esc(f.localidade || '')}${f.dataPrevista ? ' · sugerido ' + esc(fmtData(f.dataPrevista)) : ''}${f.tecnicoNome ? ' · ' + esc(f.tecnicoNome) : ''}</div></div>
+          <div><b>${esc(nFO(f.numero))}</b> · ${esc(f.clienteNome)}<div class="muted">${esc(TIPO_NOME[f.tipo] || f.tipo)} · ${esc(f.localidade || '')}${f.dataPrevista ? ' · sugerido ' + esc(fmtData(f.dataPrevista)) : ''}${f.tecnicoNome ? ' · ' + esc(f.tecnicoNome) : ''}</div></div>
           <button class="btn btn-peq btn-primario" data-agendar="${esc(f.id)}">Agendar</button></div>`).join('')
       : '<p class="muted" style="margin:0">Nada por agendar.</p>');
   } catch (e) { const b = $('#eqPorAgendar'); if (b) b.innerHTML = `<p class="msg-erro">${esc(erroFirebase(e))}</p>`; }
@@ -137,7 +137,7 @@ async function moverFolha(f, { tecUid, quando }) {
       try {
         await gravarMovimento(f, { uid, nome, quando: d, duracao, avisoPara: sem ? '' : para });
         fecharModal();
-        toast(`${f.numero} ${agendar ? 'agendada' : 'movida'} para ${fmtDiaSemana(d)}, ${fmtHora(Timestamp.fromDate(d))}${sem ? '' : ' · aviso a enviar para ' + para}.`, 'ok', 5000);
+        toast(`${nFO(f.numero)} ${agendar ? 'agendada' : 'movida'} para ${fmtDiaSemana(d)}, ${fmtHora(Timestamp.fromDate(d))}${sem ? '' : ' · aviso a enviar para ' + para}.`, 'ok', 5000);
         if (agendar) eqPorAgendar = null;
         carregar();
       } catch (e) { erro(erroFirebase(e)); }
@@ -150,7 +150,7 @@ async function gravarMovimento(f, { uid, nome, quando, duracao, avisoPara }) {
   await runTransaction(db, async (tx) => {
     const s = await tx.get(ref);
     const d = s.data();
-    if (!['Por agendar', 'Agendada'].includes(d.estado)) throw Object.assign(new Error(`${f.numero} já está «${d.estado}»: abra a folha para a alterar.`), { code: 'estado' });
+    if (!['Por agendar', 'Agendada'].includes(d.estado)) throw Object.assign(new Error(`${nFO(f.numero)} já está «${d.estado}»: abra a folha para a alterar.`), { code: 'estado' });
     const alt = { dataPrevista: Timestamp.fromDate(quando), tecnicoUid: uid, tecnicoNome: nome, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
     if (duracao) alt.duracaoPrevista = duracao;
     if (d.estado === 'Por agendar') {

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:16 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 18:06 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -353,7 +353,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 12:16 UTC';
+const BUILD = '2026-12-06 18:06 UTC';
 const PAGINA = 'clientes';
 
 const FIREBASE_CONFIG = {
@@ -797,6 +797,8 @@ async function pedirSincronizacao(btn, aoConcluir) {
 
 // ---------- Folhas de obra: criação (partilhada pela página Folhas e pela geração dos contratos) ----------
 // Prefixos para a pesquisa (n.º, cliente, NIF, avaria) — iguais aos que a PontePHC grava nas folhas do PHC.
+// N.º da folha para mostrar: só o sequencial («FO-2026-0005» → «FO 5»); guardado continua com o ano (único e pesquisável).
+function nFO(numero) { return String(numero || '').replace(/^FO-\d{4}-0*(\d+)$/, 'FO $1'); }
 function tokensFolha(numero, clienteNome, nif, descricao) {
   const n = String(numero || '');
   return tokensPesquisa(n, n.split('-').pop().replace(/^0+/, ''), clienteNome, String(nif || '').replace(/\D/g, ''), descricao).slice(0, 400);
@@ -1070,7 +1072,7 @@ async function carregarFolhasCliente(mais = false) {
     cursorFolhas = snap.docs[snap.docs.length - 1] || cursorFolhas;
     const html = snap.docs.map((d) => { const f = d.data(); return `
       <a class="lista-item ${classeEstado(f.estado).replace('estado-', 'b-')}" href="${pagina('folhas', { id: d.id })}">
-        <div class="li-topo"><span class="li-titulo">${esc(f.numero)}</span>${badgeEstado(f.estado)}</div>
+        <div class="li-topo"><span class="li-titulo">${esc(nFO(f.numero))}</span>${badgeEstado(f.estado)}</div>
         <div class="li-meta"><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span><span>${esc(fmtDataHora(f.dataPrevista))}</span><span>· ${esc(f.tecnicoNome || '')}</span></div>
         ${f.descricao ? `<div class="li-desc">${esc(f.descricao)}</div>` : ''}
       </a>`; }).join('');

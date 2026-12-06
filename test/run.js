@@ -655,7 +655,7 @@ teste('folhas backoffice: filtros, paginação e pesquisa por número', async ()
   await page.fill('#pNum', '3');
   await page.click('#fPesq button');
   await page.waitForFunction(() => document.querySelectorAll('#lista .lista-item').length === 1);
-  assert((await page.textContent('#lista')).includes('-0003'), 'encontrou FO-…-0003');
+  assert((await page.textContent('#lista')).includes('FO 3 '), 'encontrou a FO 3 (n.º sem o ano)');
   await semOverflow(page, 'folhas backoffice');
   semErros(page); await ctx.close();
 });
@@ -686,7 +686,7 @@ teste('folhas backoffice: cria folha (cliente, tipo, técnico, data) com número
   await page.click('#ffGuardar');
   await page.waitForSelector('#detNumero');
   const num = await page.textContent('#detNumero');
-  igual(num, `FO-${new Date().getFullYear()}-0029`, 'número sequencial');
+  igual(num, 'FO 29', 'número sequencial (sem o ano)');
   const id = new URL(page.url()).searchParams.get('id');
   const f = await fake(page, (id) => window.__fake.doc('folhas/' + id), id);
   igual(f.estado, 'Por agendar', 'estado inicial: Por agendar mesmo com técnico e data');

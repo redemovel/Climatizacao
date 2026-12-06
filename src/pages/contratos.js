@@ -27,7 +27,7 @@ async function verGeracao(forcar = false) {
     box.classList.remove('oculto');
     box.innerHTML = `<b>${feitas.length} folha${feitas.length > 1 ? 's' : ''} de manutenção gerada${feitas.length > 1 ? 's' : ''}</b>
       <p class="muted" style="margin:4px 0 0">Ficam «Por agendar» com a data e o técnico sugeridos: confirme em Folhas › «Agendar».</p>
-      <p style="margin:6px 0 0">${feitas.map((f) => `<a href="${pagina('folhas', { id: f.id })}">${esc(f.numero)}</a>`).join(' · ')}</p>`;
+      <p style="margin:6px 0 0">${feitas.map((f) => `<a href="${pagina('folhas', { id: f.id })}">${esc(nFO(f.numero))}</a>`).join(' · ')}</p>`;
     carregarLista();
   } else if (forcar) toast('Não há visitas por gerar.', 'ok');
 }
@@ -125,7 +125,7 @@ function renderDetalhe() {
     ${(c.tarefas || []).length ? `<div class="cartao"><h3 style="margin-top:0">Tarefas de cada visita</h3><ul class="hist">${c.tarefas.map((t) => `<li><span>☐ ${esc(t)}</span></li>`).join('')}</ul></div>` : ''}
     <div class="cartao">
       <h3 style="margin-top:0">Folhas geradas</h3>
-      ${(c.folhas || []).length ? `<ul class="hist" id="folhasContrato">${c.folhas.map((f) => `<li><a href="${pagina('folhas', { id: f.folhaId })}"><b>${esc(f.numero)}</b></a><span>${esc(fmtData(f.data))}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Ainda nenhuma.</p>'}
+      ${(c.folhas || []).length ? `<ul class="hist" id="folhasContrato">${c.folhas.map((f) => `<li><a href="${pagina('folhas', { id: f.folhaId })}"><b>${esc(nFO(f.numero))}</b></a><span>${esc(fmtData(f.data))}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Ainda nenhuma.</p>'}
       ${c.estado === 'Ativo' ? '<div class="acoes"><button class="btn" id="btnGerarJa">Gerar já a folha da próxima visita</button></div>' : ''}
     </div>
     <div class="cartao estados-acoes">

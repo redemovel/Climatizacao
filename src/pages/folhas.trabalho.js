@@ -306,7 +306,7 @@ function formMaterial() {
           const x = r.uso;
           $('#mRes', c).innerHTML = x.estado === 'guia'
             ? `<p class="aviso-concl">O n.º de série ${esc(x.serie)} está na guia ${esc(x.guiaNumero || '(por comunicar)')}. Use «Importar da guia».</p>`
-            : `<p class="aviso-concl">O n.º de série ${esc(x.serie)} já foi aplicado na ${esc(x.folhaNumero || 'outra folha')}.</p>`;
+            : `<p class="aviso-concl">O n.º de série ${esc(x.serie)} já foi aplicado na ${esc(nFO(x.folhaNumero) || 'outra folha')}.</p>`;
           return;
         }
         if (r && r.artigo) { escolher(r.artigo, r.serie); toast(`N.º de série ${r.serie}: ${r.artigo.ref} (em armazém).`, 'ok'); return; }
@@ -581,7 +581,7 @@ function relatorioHtml(f, assinaturaSrc) {
   const th = 'style="font-family:Arial,Helvetica,sans-serif;text-align:left;padding:6px 4px;border-bottom:1px solid #cbd5e1;font-size:13px;color:#475569"';
   const td = 'style="font-family:Arial,Helvetica,sans-serif;padding:6px 4px;border-bottom:1px solid #e2e8f0;font-size:14px;vertical-align:top"';
   return `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:680px;margin:0 auto">
-  ${cabecalhoEmail('Relatório de intervenção · ' + f.numero)}
+  ${cabecalhoEmail('Relatório de intervenção · ' + nFO(f.numero))}
   <div style="padding:16px 18px">
   <p style="margin:0 0 12px;padding:8px 10px;background:#fef9c3;border-radius:6px;font-size:13px;color:#713f12"><b>Documento informativo, para conferência.</b>
     Os tempos e os materiais aqui indicados são provisórios e podem ser ajustados na conferência final, antes da faturação. Este documento não substitui a fatura.</p>
@@ -607,7 +607,7 @@ function relatorioHtml(f, assinaturaSrc) {
   </div></div>`;
 }
 function relatorioTexto(f) {
-  const l = [`Arpuro Climatização — Relatório de intervenção ${f.numero}`, '', `Cliente: ${f.clienteNome}`, `Técnico: ${f.tecnicoNome || ''}`, ''];
+  const l = [`Arpuro Climatização — Relatório de intervenção ${nFO(f.numero)}`, '', `Cliente: ${f.clienteNome}`, `Técnico: ${f.tecnicoNome || ''}`, ''];
   if (f.descricao) l.push('Trabalho solicitado:', f.descricao, '');
   l.push('Trabalho realizado:', f.relatorio || '—', '');
   for (const t of f.tempos || []) l.push(`Tempo: ${fmtData(t.data)} ${t.inicio || ''}–${t.fim || ''} · ${equipaTexto(t)} · ${fmtHoras(t.horas)}`);
@@ -620,7 +620,7 @@ function relatorioTexto(f) {
 function dadosEmailRelatorio(f, para) {
   return {
     tipo: 'relatorio', estado: 'Pendente', para: para.trim(), folhaId: f.id, folhaNumero: f.numero,
-    assunto: `Relatório de intervenção ${f.numero} — Arpuro Climatização`,
+    assunto: `Relatório de intervenção ${nFO(f.numero)} — Arpuro Climatização`,
     html: relatorioHtml(f, 'cid:assinatura'), texto: relatorioTexto(f),
     assinaturaPng: f.assinatura && !f.assinatura.ausente ? (f.assinatura.imagem || '') : '',
     criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp(),

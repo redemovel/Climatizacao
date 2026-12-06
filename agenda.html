@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:16 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 18:06 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -356,7 +356,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 12:16 UTC';
+const BUILD = '2026-12-06 18:06 UTC';
 const PAGINA = 'agenda';
 
 const FIREBASE_CONFIG = {
@@ -800,6 +800,8 @@ async function pedirSincronizacao(btn, aoConcluir) {
 
 // ---------- Folhas de obra: criação (partilhada pela página Folhas e pela geração dos contratos) ----------
 // Prefixos para a pesquisa (n.º, cliente, NIF, avaria) — iguais aos que a PontePHC grava nas folhas do PHC.
+// N.º da folha para mostrar: só o sequencial («FO-2026-0005» → «FO 5»); guardado continua com o ano (único e pesquisável).
+function nFO(numero) { return String(numero || '').replace(/^FO-\d{4}-0*(\d+)$/, 'FO $1'); }
 function tokensFolha(numero, clienteNome, nif, descricao) {
   const n = String(numero || '');
   return tokensPesquisa(n, n.split('-').pop().replace(/^0+/, ''), clienteNome, String(nif || '').replace(/\D/g, ''), descricao).slice(0, 400);
@@ -1028,7 +1030,7 @@ function cartao(f, comData = false) {
       <div class="ag-corpo">
         <div class="li-topo"><span class="li-titulo">${esc(f.clienteNome)}</span>${badgeEstado(f.estado)}</div>
         <div class="li-sub">${esc([f.morada, f.localidade].filter(Boolean).join(', ') || 'Sem morada')}</div>
-        <div class="li-meta"><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span><span>${esc(f.numero || '')}</span>${f.duracaoPrevista ? `<span>· ${esc(String(f.duracaoPrevista).replace('.', ','))} h</span>` : ''}
+        <div class="li-meta"><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span><span>${esc(nFO(f.numero) || '')}</span>${f.duracaoPrevista ? `<span>· ${esc(String(f.duracaoPrevista).replace('.', ','))} h</span>` : ''}
           ${staff ? `<span>· ${esc(f.tecnicoNome || '')}</span>` : ''}</div>
         ${f.descricao ? `<div class="li-sub">${esc(f.descricao.length > 120 ? f.descricao.slice(0, 120) + '…' : f.descricao)}</div>` : ''}
         ${(tel || mapa) ? `<div class="ag-acoes">
@@ -1124,7 +1126,7 @@ async function renderEquipa() {
       const h = Math.max(24, Math.min(altura - top, duracaoDe(f) * EQ_PX) - 2);
       const est = classeEstado(f.estado).replace('estado-', 'b-');
       return `<div class="eq-bloco ${est}" data-id="${esc(f.id)}" draggable="true" style="top:${top}px;height:${h}px;left:calc(${(100 / nf) * faixa}% + 2px);width:calc(${100 / nf}% - 4px)"
-        title="${esc(f.numero + ' · ' + f.clienteNome)}">
+        title="${esc(nFO(f.numero) + ' · ' + f.clienteNome)}">
         <b>${esc(fmtHora(f.dataPrevista))}</b> ${esc(f.clienteNome)}<br><span>${esc(f.localidade || '')} · ${esc(fmtHorasD(duracaoDe(f)))}${f.duracaoPrevista ? '' : ' (est.)'}</span>
         <button class="eq-mover" data-mover="${esc(f.id)}" aria-label="Mover">⇄</button></div>`;
     }).join('');
@@ -1150,7 +1152,7 @@ async function carregarPorAgendar() {
     if (!box) return;
     box.innerHTML = `<h3 style="margin-top:0">Por agendar <span class="muted">${eqPorAgendar.length}${eqPorAgendar.length === 20 ? '+' : ''}</span></h3>` + (eqPorAgendar.length
       ? eqPorAgendar.map((f) => `<div class="eq-pa lista-item b-por-agendar" draggable="true" data-pa="${esc(f.id)}">
-          <div><b>${esc(f.numero)}</b> · ${esc(f.clienteNome)}<div class="muted">${esc(TIPO_NOME[f.tipo] || f.tipo)} · ${esc(f.localidade || '')}${f.dataPrevista ? ' · sugerido ' + esc(fmtData(f.dataPrevista)) : ''}${f.tecnicoNome ? ' · ' + esc(f.tecnicoNome) : ''}</div></div>
+          <div><b>${esc(nFO(f.numero))}</b> · ${esc(f.clienteNome)}<div class="muted">${esc(TIPO_NOME[f.tipo] || f.tipo)} · ${esc(f.localidade || '')}${f.dataPrevista ? ' · sugerido ' + esc(fmtData(f.dataPrevista)) : ''}${f.tecnicoNome ? ' · ' + esc(f.tecnicoNome) : ''}</div></div>
           <button class="btn btn-peq btn-primario" data-agendar="${esc(f.id)}">Agendar</button></div>`).join('')
       : '<p class="muted" style="margin:0">Nada por agendar.</p>');
   } catch (e) { const b = $('#eqPorAgendar'); if (b) b.innerHTML = `<p class="msg-erro">${esc(erroFirebase(e))}</p>`; }
@@ -1223,7 +1225,7 @@ async function moverFolha(f, { tecUid, quando }) {
       try {
         await gravarMovimento(f, { uid, nome, quando: d, duracao, avisoPara: sem ? '' : para });
         fecharModal();
-        toast(`${f.numero} ${agendar ? 'agendada' : 'movida'} para ${fmtDiaSemana(d)}, ${fmtHora(Timestamp.fromDate(d))}${sem ? '' : ' · aviso a enviar para ' + para}.`, 'ok', 5000);
+        toast(`${nFO(f.numero)} ${agendar ? 'agendada' : 'movida'} para ${fmtDiaSemana(d)}, ${fmtHora(Timestamp.fromDate(d))}${sem ? '' : ' · aviso a enviar para ' + para}.`, 'ok', 5000);
         if (agendar) eqPorAgendar = null;
         carregar();
       } catch (e) { erro(erroFirebase(e)); }
@@ -1236,7 +1238,7 @@ async function gravarMovimento(f, { uid, nome, quando, duracao, avisoPara }) {
   await runTransaction(db, async (tx) => {
     const s = await tx.get(ref);
     const d = s.data();
-    if (!['Por agendar', 'Agendada'].includes(d.estado)) throw Object.assign(new Error(`${f.numero} já está «${d.estado}»: abra a folha para a alterar.`), { code: 'estado' });
+    if (!['Por agendar', 'Agendada'].includes(d.estado)) throw Object.assign(new Error(`${nFO(f.numero)} já está «${d.estado}»: abra a folha para a alterar.`), { code: 'estado' });
     const alt = { dataPrevista: Timestamp.fromDate(quando), tecnicoUid: uid, tecnicoNome: nome, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
     if (duracao) alt.duracaoPrevista = duracao;
     if (d.estado === 'Por agendar') {
@@ -1280,7 +1282,7 @@ function avisoAgendamentoHtml(f, reagendar) {
   const e = esc;
   const quando = f.dataPrevista ? `${fmtDiaSemana(paraData(f.dataPrevista))}, às ${fmtHora(f.dataPrevista)}` : '';
   return `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:680px;margin:0 auto">
-  ${cabecalhoEmail((reagendar ? 'Intervenção reagendada' : 'Intervenção agendada') + ' · ' + f.numero)}
+  ${cabecalhoEmail((reagendar ? 'Intervenção reagendada' : 'Intervenção agendada') + ' · ' + nFO(f.numero))}
   <div style="padding:16px 18px;font-size:14px">
   <p style="margin:0 0 12px">Informamos que a intervenção ${reagendar ? 'foi reagendada' : 'está agendada'} para <b>${e(quando)}</b> (hora prevista de chegada).</p>
   <table style="font-family:Arial,Helvetica,sans-serif;border-collapse:collapse;font-size:14px">
@@ -1298,9 +1300,9 @@ function dadosEmailAgendamento(f, para, reagendar = false) {
   const quando = f.dataPrevista ? `${fmtDiaSemana(paraData(f.dataPrevista))}, às ${fmtHora(f.dataPrevista)}` : '';
   return {
     tipo: 'agendamento', estado: 'Pendente', para: para.trim(), folhaId: f.id, folhaNumero: f.numero,
-    assunto: `${reagendar ? 'Intervenção reagendada' : 'Intervenção agendada'} ${f.numero} — ${quando} — Arpuro Climatização`,
+    assunto: `${reagendar ? 'Intervenção reagendada' : 'Intervenção agendada'} ${nFO(f.numero)} — ${quando} — Arpuro Climatização`,
     html: avisoAgendamentoHtml(f, reagendar),
-    texto: `Arpuro Climatização — ${reagendar ? 'intervenção reagendada' : 'intervenção agendada'} ${f.numero}\n\nData prevista: ${quando}\nCliente: ${f.clienteNome}\nTécnico: ${f.tecnicoNome || ''}\n${f.descricao ? 'Trabalho: ' + f.descricao + '\n' : ''}\nSe esta data não for conveniente, responda a este email.`,
+    texto: `Arpuro Climatização — ${reagendar ? 'intervenção reagendada' : 'intervenção agendada'} ${nFO(f.numero)}\n\nData prevista: ${quando}\nCliente: ${f.clienteNome}\nTécnico: ${f.tecnicoNome || ''}\n${f.descricao ? 'Trabalho: ' + f.descricao + '\n' : ''}\nSe esta data não for conveniente, responda a este email.`,
     assinaturaPng: '', criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp(),
   };
 }

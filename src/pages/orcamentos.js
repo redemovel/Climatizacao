@@ -47,7 +47,7 @@ async function carregarLista(mais = false) {
       <a class="lista-item" href="${pagina('orcamentos', { id: o.id })}" data-id="${esc(o.id)}">
         <div class="li-topo"><span class="li-titulo">${esc(o.numero)} · ${esc(o.clienteNome)}</span>${badgeOrc(o).replace(' id="detEstado"', '')}</div>
         <div class="li-sub">${esc(o.assunto || '')}</div>
-        <div class="li-meta"><b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> c/IVA${o.folhaNumero ? ' · ' + esc(o.folhaNumero) : ''}
+        <div class="li-meta"><b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> c/IVA${o.folhaNumero ? ' · ' + esc(nFO(o.folhaNumero)) : ''}
           ${o.estado === 'Enviado' ? ` · ${o.vistoEm ? 'visto ' + esc(fmtDataHora(o.vistoEm)) : 'ainda não visto'}` : ''}
           ${o.envio && o.envio.estado === 'Erro' ? ' · <span class="txt-erro">email não enviado</span>' : ''}</div>
       </a>`).join('') : '<div class="vazio">Nada neste estado.</div>';
@@ -83,7 +83,7 @@ async function listarPedidos() {
   try {
     const l = await lerPedidos();
     $('#lista').innerHTML = '<p class="muted" style="margin-top:0">Folhas pendentes à espera de orçamento (pedido do técnico ou do backoffice).</p>' + (l.length ? l.map((f) => `
-      <div class="lista-item b-pendente"><div class="li-topo"><a class="li-titulo" href="${pagina('folhas', { id: f.id })}">${esc(f.numero)} · ${esc(f.clienteNome)}</a>
+      <div class="lista-item b-pendente"><div class="li-topo"><a class="li-titulo" href="${pagina('folhas', { id: f.id })}">${esc(nFO(f.numero))} · ${esc(f.clienteNome)}</a>
         <button class="btn btn-peq btn-primario" data-pedido="${esc(f.id)}">Criar orçamento</button></div>
         <div class="li-sub">${esc(f.descricao || '')}</div>
         ${f.pendencia.nota ? `<div class="li-meta">Nota: ${esc(f.pendencia.nota)} — ${esc(f.pendencia.nome || '')}</div>` : ''}</div>`).join('') : '<div class="vazio">Sem pedidos de orçamento.</div>');
@@ -142,7 +142,7 @@ function renderDetalhe() {
         <div><dt>Total</dt><dd><b>${esc(eurP(t.total))}</b> <span class="muted">(${esc(eurP(t.base))} + IVA)</span>
           ${m ? `<br><span class="muted" id="detMargem">Custo ${esc(eurP(m.custo))} · margem ${esc(eurP(m.margem))} (${esc(m.pct.toFixed(0))}%)</span>` : ''}</dd></div>
         <div><dt>Validade</dt><dd>${esc(o.validade ? fmtData(o.validade) : '—')}</dd></div>
-        ${o.folhaId ? `<div><dt>Folha de obra</dt><dd><a href="${pagina('folhas', { id: o.folhaId })}" id="detFolha">${esc(o.folhaNumero)}</a></dd></div>` : ''}
+        ${o.folhaId ? `<div><dt>Folha de obra</dt><dd><a href="${pagina('folhas', { id: o.folhaId })}" id="detFolha">${esc(nFO(o.folhaNumero))}</a></dd></div>` : ''}
         ${o.envio ? `<div><dt>Email</dt><dd>${o.envio.estado === 'Enviado' ? `Enviado para ${esc(o.envio.para)} em ${esc(fmtDataHora(o.envio.em))}` : o.envio.estado === 'Erro' ? `<span class="txt-erro">Não enviado: ${esc(o.envio.erro || '')}</span>` : esc(o.envio.estado)}</dd></div>`
           : o.enviadoPara ? `<div><dt>Email</dt><dd>A enviar para ${esc(o.enviadoPara)}…</dd></div>` : ''}
         ${o.estado === 'Enviado' ? `<div><dt>Cliente abriu</dt><dd>${o.vistoEm ? esc(fmtDataHora(o.vistoEm)) : 'Ainda não'}</dd></div>` : ''}
@@ -191,7 +191,7 @@ async function abrirEditor(o, folhaPedido = null) {
   const validadeDias = o && o.validadeDias ? o.validadeDias : 30;
   const c = abrirModal(ed ? 'Editar ' + o.numero : 'Novo orçamento', `
     <div class="campo"><span>Cliente *</span><div id="oCli"></div></div>
-    ${folha ? `<p class="muted" style="margin:-4px 0 10px">Ligado à folha <b>${esc(folha.numero)}</b></p>` : ''}
+    ${folha ? `<p class="muted" style="margin:-4px 0 10px">Ligado à folha <b>${esc(nFO(folha.numero))}</b></p>` : ''}
     <label class="campo"><span>Assunto *</span><input id="oAssunto" maxlength="200" value="${esc((o && o.assunto) || (folhaPedido ? 'Reparação: ' + (folhaPedido.descricao || '').split('\n')[0].slice(0, 150) : ''))}"></label>
     <label class="campo"><span>Introdução (opcional)</span><textarea id="oIntro" placeholder="Ex.: Na sequência da visita técnica, apresentamos a nossa proposta para…">${esc((o && o.introducao) || '')}</textarea></label>
     <div class="campo"><span>Linhas</span><div id="oLinhas"></div>

@@ -51,7 +51,7 @@ function linhaFolha(f, botoes) {
   const v = valores && valores[f.id] != null ? ` · <b>${esc(eur(valores[f.id]))}</b>` : '';
   const dias = f.estado === 'Aguarda NE' ? ` · <span class="${diasDesde(f.estadoAlteradoEm) > 15 ? 'txt-erro' : ''}">há ${diasDesde(f.estadoAlteradoEm)} dias</span>` : '';
   return `<div class="fat-linha" data-f="${esc(f.id)}">
-    <div class="fat-txt"><a href="${pagina('folhas', { id: f.id })}"><b>${esc(f.numero)}</b></a> <span class="tipo">${esc(f.tipo === 'AT' ? 'Assistência' : f.tipo)}</span>
+    <div class="fat-txt"><a href="${pagina('folhas', { id: f.id })}"><b>${esc(nFO(f.numero))}</b></a> <span class="tipo">${esc(f.tipo === 'AT' ? 'Assistência' : f.tipo)}</span>
       <div class="muted">${esc(f.dataPrevista ? fmtData(f.dataPrevista) : '—')} · ${esc(f.tecnicoNome || '—')}${dias}${v}${f.ne ? ` · NE ${esc(f.ne.numero)}` : ''}</div>
       ${f.descricao ? `<div class="fat-desc">${esc(f.descricao.split('\n')[0])}</div>` : ''}</div>
     <div class="fat-bts">${botoes(f)}</div>
@@ -115,7 +115,7 @@ async function mudar(lista, novo, extra, msg) {
       await runTransaction(db, async (tx) => {
         const s = await tx.get(ref);
         const d = s.data();
-        if (d.estado !== f.estado) throw Object.assign(new Error(`${f.numero} foi alterada entretanto. Atualize a página.`), { code: 'alterada' });
+        if (d.estado !== f.estado) throw Object.assign(new Error(`${nFO(f.numero)} foi alterada entretanto. Atualize a página.`), { code: 'alterada' });
         let aplicar = null;
         if (novo === 'Faturada') {
           const mov = movLibertarFolha(d);
@@ -134,7 +134,7 @@ async function mudar(lista, novo, extra, msg) {
 }
 
 function faturar(f, btn) {
-  const c = abrirModal('Marcar como faturada', `<p style="margin-top:0">${esc(f.numero)} · ${esc(f.clienteNome)}</p>
+  const c = abrirModal('Marcar como faturada', `<p style="margin-top:0">${esc(nFO(f.numero))} · ${esc(f.clienteNome)}</p>
     <label class="campo"><span>N.º da fatura (opcional)</span><input id="fNum" autocomplete="off" placeholder="Ex.: FT 2026/123"></label>
     ${f.origem === 'phc' ? '<p class="muted">Esta folha vem do PHC: passa a «Faturada» sozinha quando faturar o dossier no PHC.</p>' : ''}
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="fOk">Faturada</button></div>`);
@@ -151,7 +151,7 @@ function registarNE(lista) {
       <label class="campo"><span>N.º da NE *</span><input id="neNum" autocomplete="off"></label>
       <label class="campo"><span>Data</span><input type="date" id="neData" value="${isoLocal(new Date())}"></label>
     </div>
-    <div class="campo"><span>Folhas abrangidas</span>${lista.map((f) => `<label class="interruptor" style="display:flex;margin:6px 0"><input type="checkbox" data-ne="${esc(f.id)}" checked> ${esc(f.numero)} — ${esc((f.descricao || '').split('\n')[0].slice(0, 60))}</label>`).join('')}</div>
+    <div class="campo"><span>Folhas abrangidas</span>${lista.map((f) => `<label class="interruptor" style="display:flex;margin:6px 0"><input type="checkbox" data-ne="${esc(f.id)}" checked> ${esc(nFO(f.numero))} — ${esc((f.descricao || '').split('\n')[0].slice(0, 60))}</label>`).join('')}</div>
     <div class="msg-erro" id="neErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="neOk">Registar</button></div>`);
   $('#neOk', c).onclick = () => {
