@@ -1,0 +1,1584 @@
+<!DOCTYPE html>
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 19:29 UTC -->
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#008689">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Climatização">
+<link rel="icon" type="image/png" sizes="32x32" href="img/icone-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="img/icone-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="img/app-180.png?v=3">
+<link rel="manifest" href="manifest.webmanifest?v=3">
+<title>Máquinas (gases fluorados) · Arpuro Climatização</title>
+<style>
+/* ===== style.css — partilhado (mobile-first) ===== */
+:root {
+  --azul: #008689; --azul-esc: #00646a; --azul-claro: #e0f3f3;
+  --texto: #1b2530; --texto-2: #5b6775; --linha: #dde3ea; --fundo: #f4f6f9; --branco: #fff;
+  --verde: #1f8a4c; --ambar: #b7791f; --laranja: #c2410c; --vermelho: #b42318; --cinza: #6b7280; --roxo: #6d28d9;
+  --raio: 12px; --sombra: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  --nav-h: 64px; --topo-h: 52px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--texto); background: var(--fundo); }
+body.com-modal { overflow: hidden; }
+a { color: var(--azul); }
+h1 { font-size: 1.25rem; margin: 0 0 12px; }
+h2 { font-size: 1.1rem; margin: 0; }
+h3 { font-size: 1rem; margin: 16px 0 8px; }
+.oculto { display: none !important; }
+.muted { color: var(--texto-2); font-size: .9rem; }
+
+/* --- Topo --- */
+#topo { position: sticky; top: 0; z-index: 20; height: var(--topo-h); display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--azul); color: #fff; }
+#topo:empty { display: none; }
+.marca { color: #fff; font-weight: 700; text-decoration: none; font-size: 1.05rem; flex: 1; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+.marca img { width: 28px; height: 28px; }
+.tag-dev { background: #facc15; color: #000; border-radius: 4px; padding: 1px 6px; font-size: .7rem; vertical-align: middle; }
+.env-dev #topo { background: #7c3aed; }
+.utilizador { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.u-nome { font-weight: 600; font-size: .9rem; }
+.u-perfil { font-size: .72rem; opacity: .85; }
+.btn-sair { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 8px; padding: 8px 10px; font-size: .85rem; cursor: pointer; }
+
+/* --- Menu inferior (telemóvel) / lateral superior (desktop) --- */
+#nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; background: var(--branco); border-top: 1px solid var(--linha); padding-bottom: var(--safe-b); }
+#nav:empty { display: none; }
+#nav { overflow-x: auto; scrollbar-width: none; }
+#nav::-webkit-scrollbar { display: none; }
+#nav a { flex: 1 0 auto; min-width: 56px; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: var(--nav-h); text-decoration: none; color: var(--texto-2); font-size: .72rem; }
+#nav a svg { width: 24px; height: 24px; fill: currentColor; }
+#nav a.ativo { color: var(--azul); font-weight: 600; }
+main { padding: 14px 12px calc(var(--nav-h) + var(--safe-b) + 20px); max-width: 1100px; margin: 0 auto; }
+
+@media (min-width: 900px) {
+  #nav { top: var(--topo-h); bottom: auto; justify-content: center; border-top: 0; border-bottom: 1px solid var(--linha); padding: 0; }
+  #nav a { flex: 0 0 auto; flex-direction: row; gap: 8px; height: 46px; padding: 0 18px; font-size: .95rem; }
+  #nav a.ativo { box-shadow: inset 0 -3px 0 var(--azul); }
+  main { padding: 64px 20px 40px; }
+}
+
+/* --- Botões e formulários --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--linha); background: var(--branco); color: var(--texto); font-size: .95rem; font-weight: 600; cursor: pointer; text-decoration: none; }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn-primario { background: var(--azul); border-color: var(--azul); color: #fff; }
+.btn-perigo { background: var(--vermelho); border-color: var(--vermelho); color: #fff; }
+.btn-sec { background: var(--azul-claro); border-color: transparent; color: var(--azul-esc); }
+.btn-bloco { width: 100%; }
+.btn-peq { min-height: 36px; padding: 0 12px; font-size: .85rem; }
+.btn-icone { border: 0; background: transparent; font-size: 1.2rem; width: 40px; height: 40px; cursor: pointer; color: var(--texto-2); }
+.a-carregar { position: relative; color: transparent !important; }
+.a-carregar::after { content: ""; position: absolute; width: 18px; height: 18px; border: 2px solid currentColor; border-color: #999 transparent #999 transparent; border-radius: 50%; animation: rodar .8s linear infinite; }
+@keyframes rodar { to { transform: rotate(360deg); } }
+.acoes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 16px; }
+.acoes .btn { flex: 1 1 auto; }
+
+.campo { display: block; margin-bottom: 12px; }
+.campo > span { display: block; font-size: .85rem; font-weight: 600; color: var(--texto-2); margin-bottom: 4px; }
+input, select, textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 10px; background: var(--branco); color: var(--texto); min-height: 44px; }
+textarea { min-height: 90px; resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outline-offset: -1px; border-color: var(--azul); }
+.campo-erro input, .campo-erro select { border-color: var(--vermelho); }
+.msg-erro { color: var(--vermelho); font-size: .85rem; margin-top: 4px; }
+.linha2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chips label { flex: 1 1 auto; }
+.chips input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chips span { display: flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 12px; border: 1px solid var(--linha); border-radius: 999px; background: var(--branco); font-size: .9rem; cursor: pointer; }
+.chips input:checked + span { background: var(--azul); border-color: var(--azul); color: #fff; }
+
+/* --- Barra de ferramentas --- */
+.barra { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.barra > * { flex: 1 1 140px; }
+.barra .btn { flex: 0 0 auto; }
+.titulo-pag { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.titulo-pag > div { display: flex; gap: 8px; flex-wrap: wrap; }
+.titulo-pag h1 { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--linha); border-radius: 10px; overflow: hidden; background: var(--branco); }
+.seg button { border: 0; background: transparent; min-height: 40px; padding: 0 14px; font: inherit; font-size: .9rem; cursor: pointer; color: var(--texto-2); }
+.seg button.ativo { background: var(--azul); color: #fff; font-weight: 600; }
+
+/* --- Cartões e listas --- */
+.cartao { background: var(--branco); border-radius: var(--raio); box-shadow: var(--sombra); padding: 14px; margin-bottom: 10px; }
+.lista-item { display: block; background: var(--branco); border-radius: var(--raio); box-shadow: var(--sombra); padding: 12px 14px; margin-bottom: 8px; color: inherit; text-decoration: none; cursor: pointer; border-left: 4px solid transparent; }
+.lista-item:active { background: #f8fafc; }
+.li-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.li-titulo { font-weight: 700; }
+.li-sub { color: var(--texto-2); font-size: .9rem; margin-top: 2px; overflow-wrap: anywhere; }
+.li-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: .82rem; color: var(--texto-2); align-items: center; }
+.li-desc { margin-top: 6px; font-size: .9rem; color: var(--texto); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.vazio { text-align: center; color: var(--texto-2); padding: 28px 12px; }
+.mais { display: flex; justify-content: center; margin: 12px 0; }
+
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; background: #eef2f6; color: var(--texto-2); }
+.estado-agendada { background: #e0efff; color: #0b4f8a; }
+.estado-em-curso { background: #fff4d6; color: #8a5a00; }
+.estado-por-agendar { background: #f1f5f9; color: #475569; }
+.estado-pendente, .estado-pendente-material { background: #ffe8dc; color: var(--laranja); }
+.estado-revista { background: #e0f2f1; color: #00695c; }
+.estado-aguarda-ne { background: #fef3c7; color: #92400e; }
+.estado-anulada { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
+.estado-concluida { background: #dcf5e6; color: var(--verde); }
+.estado-faturada { background: #ede9fe; color: var(--roxo); }
+.lista-item.b-agendada { border-left-color: #3b82f6; }
+.lista-item.b-em-curso { border-left-color: #f59e0b; }
+.lista-item.b-por-agendar { border-left-color: #94a3b8; }
+.lista-item.b-pendente, .lista-item.b-pendente-material { border-left-color: #ea580c; }
+.lista-item.b-revista { border-left-color: #0d9488; }
+.lista-item.b-aguarda-ne { border-left-color: #d97706; }
+.lista-item.b-anulada { border-left-color: #cbd5e1; opacity: .75; }
+.sel-lote { display: flex; align-items: center; gap: 10px; }
+.sel-lote input { width: 22px; height: 22px; min-height: 0; flex: 0 0 auto; }
+.barra-lote { position: sticky; top: var(--topo-h); z-index: 5; background: #fff7ed; border: 1px solid #fed7aa; border-radius: var(--raio); padding: 10px; margin-bottom: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.interruptor { display: inline-flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--texto-2); }
+.interruptor input { width: 20px; height: 20px; min-height: 0; }
+.lista-item.b-concluida { border-left-color: #22c55e; }
+.lista-item.b-faturada { border-left-color: #8b5cf6; }
+.tipo { font-size: .75rem; font-weight: 600; color: var(--azul-esc); background: var(--azul-claro); border-radius: 6px; padding: 1px 6px; }
+
+/* --- Detalhe --- */
+.det-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.det-cab h1 { margin: 0; }
+.dl { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 12px 0 0; }
+.dl div { min-width: 0; }
+.dl dt { font-size: .78rem; color: var(--texto-2); font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+.dl dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (min-width: 600px) { .dl { grid-template-columns: 1fr 1fr; } }
+.acoes-rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.estados-acoes { display: grid; gap: 8px; }
+.pendencia { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.pendencia b { color: var(--laranja); }
+.hist { list-style: none; padding: 0; margin: 0; }
+.hist li { padding: 8px 0; border-bottom: 1px solid var(--linha); font-size: .9rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.hist li:last-child { border-bottom: 0; }
+.voltar { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; text-decoration: none; font-weight: 600; background: none; border: 0; color: var(--azul); font-size: .95rem; padding: 6px 0; cursor: pointer; }
+
+/* --- Agenda --- */
+.agenda-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.agenda-nav .periodo { flex: 1; text-align: center; font-weight: 700; }
+.dia-cab { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 2px 6px; font-weight: 700; }
+.dia-cab.hoje { color: var(--azul); }
+.hora { font-weight: 800; font-size: 1.05rem; min-width: 52px; }
+.ag-item { display: flex; gap: 10px; }
+.ag-corpo { flex: 1; min-width: 0; }
+.ag-acoes { display: flex; gap: 8px; margin-top: 8px; }
+.ag-acoes .btn { flex: 1; }
+.hora-data { display: block; font-size: .72rem; font-weight: 600; color: var(--laranja); }
+.atrasos { background: #fff7ed; border: 1px solid #fed7aa; border-radius: var(--raio); padding: 8px 8px 0; margin-bottom: 12px; }
+.atrasos summary { cursor: pointer; font-weight: 700; color: var(--laranja); padding: 4px 6px 8px; display: flex; gap: 8px; align-items: center; list-style: none; }
+.atrasos summary::-webkit-details-marker { display: none; }
+.atrasos summary::before { content: "▸"; transition: transform .15s; }
+.atrasos[open] summary::before { transform: rotate(90deg); }
+
+/* --- Modal (folha inferior no telemóvel) --- */
+.modal-fundo { position: fixed; inset: 0; z-index: 50; background: rgba(15,23,42,.45); display: flex; align-items: flex-end; justify-content: center; }
+.modal { background: var(--branco); width: 100%; max-width: 560px; max-height: 92vh; border-radius: 16px 16px 0 0; display: flex; flex-direction: column; }
+.modal-topo { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 6px 16px; border-bottom: 1px solid var(--linha); }
+.modal-corpo { padding: 14px 16px calc(16px + var(--safe-b)); overflow-y: auto; }
+@media (min-width: 600px) { .modal-fundo { align-items: center; } .modal { border-radius: 16px; } }
+.resultados { max-height: 240px; overflow-y: auto; border: 1px solid var(--linha); border-radius: 10px; margin-top: 6px; }
+.resultados button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--linha); background: var(--branco); padding: 10px 12px; font: inherit; cursor: pointer; }
+.resultados button:last-child { border-bottom: 0; }
+.cliente-escolhido { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--azul-claro); border-radius: 10px; padding: 10px 12px; }
+
+/* --- Toast --- */
+#toasts { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + var(--safe-b) + 12px); z-index: 60; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.toast { background: #1f2937; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .9rem; box-shadow: 0 4px 12px rgba(0,0,0,.2); max-width: 520px; }
+.toast-erro { background: var(--vermelho); }
+.toast-ok { background: var(--verde); }
+
+/* --- Login --- */
+.login { max-width: 380px; margin: 8vh auto 0; }
+.login .logo { text-align: center; margin-bottom: 20px; }
+.login .logo img { width: 220px; max-width: 70%; height: auto; display: block; margin: 0 auto 6px; }
+.login .logo b { display: block; font-size: 1.35rem; color: var(--azul); letter-spacing: .02em; }
+.login .logo small { color: var(--texto-2); }
+.uid { font-family: ui-monospace, Menlo, Consolas, monospace; background: #f1f5f9; padding: 8px; border-radius: 8px; word-break: break-all; user-select: all; display: block; margin: 8px 0; }
+.rodape-versao { text-align: center; font-size: .72rem; color: #9aa4b2; margin-top: 24px; }
+
+/* Fase 2: trabalho no local */
+.cab-cartao { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cab-cartao h3 { margin: 0; }
+.lixo { background: none; border: 0; color: #b91c1c; font-size: 1rem; min-height: 0; padding: 4px 6px; cursor: pointer; }
+.tarefas { display: grid; gap: 6px; }
+.tarefa { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--linha); border-radius: var(--raio); }
+.tarefa input { width: 22px; height: 22px; min-height: 0; flex: 0 0 auto; }
+.grelha-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quadro-ass { width: 100%; height: auto; aspect-ratio: 5 / 2; border: 1px dashed #94a3b8; border-radius: var(--raio); background: #fff; touch-action: none; display: block; }
+.quadro-ass.desativado { opacity: .35; pointer-events: none; }
+.assinatura { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--linha); }
+.assinatura img { max-width: 300px; width: 100%; border: 1px solid var(--linha); border-radius: var(--raio); background: #fff; }
+.aviso-concl { background: #fef3c7; color: #92400e; padding: 8px 10px; border-radius: var(--raio); margin: 0 0 10px; }
+.valor-mo { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--linha); }
+.equipa { font-weight: 600; }
+.acoes-mat { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.lista-artigos { display: grid; gap: 6px; margin-bottom: 10px; max-height: 260px; overflow-y: auto; }
+.artigo-op { text-align: left; background: #fff; border: 1px solid var(--linha); border-radius: var(--raio); padding: 8px 10px; font: inherit; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; cursor: pointer; }
+.artigo-op .disp { margin-left: auto; color: #047857; font-weight: 600; white-space: nowrap; }
+.artigo-op .disp.zero { color: #b91c1c; }
+.stock-info { background: #ecfdf5; border-radius: var(--raio); padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.linha-imp { display: grid; grid-template-columns: 1fr 96px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.linha-imp input { min-width: 0; }
+.tabela-guia { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.tabela-guia th, .tabela-guia td { padding: 6px 4px; border-bottom: 1px solid var(--linha); text-align: left; vertical-align: top; }
+.tabela-guia td.n, .tabela-guia th.n { text-align: right; white-space: nowrap; }
+.aviso-at { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: var(--raio); padding: 10px; margin: 0 0 10px; }
+.ok-at { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; border-radius: var(--raio); padding: 10px; margin: 0 0 10px; }
+.estado-por-comunicar { background: #fee2e2; color: #991b1b; }
+.estado-comunicada { background: #dcfce7; color: #166534; }
+.estado-fechada { background: #e2e8f0; color: #334155; }
+.lista-item.b-por-comunicar { border-left-color: #dc2626; }
+.lista-item.b-comunicada { border-left-color: #16a34a; }
+.lista-item.b-fechada { border-left-color: #94a3b8; }
+@media print { #topo, #nav, .voltar, .acoes, .estados-acoes, .btn { display: none !important; } body { background: #fff; } .cartao { box-shadow: none; border: 0; } }
+.tempos { list-style: none; margin: 0; padding: 0; }
+.tempos li { padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.t-cab { display: flex; gap: 10px; align-items: center; }
+.t-cab .t-h { margin-left: auto; }
+.t-eq { font-size: .92rem; margin-top: 2px; }
+.desc-destaque dd { font-weight: 600; font-size: 1.05rem; background: #f0fdfa; border-left: 4px solid var(--azul); padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; }
+.series-campos { display: grid; gap: 6px; margin: 0 0 10px; }
+.serie-tag { display: inline-block; background: #eef2ff; color: #3730a3; border-radius: 6px; padding: 1px 6px; margin: 2px 4px 0 0; font-size: .85rem; font-family: monospace; }
+#vRelatorio { position: fixed; inset: 0; z-index: 60; background: #fff; overflow-y: auto; padding: 0 0 24px; }
+#vRelatorio .rel-barra { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--linha); display: flex; gap: 8px; padding: 10px 12px; }
+#vRelatorio .rel-corpo { padding: 12px; }
+@media print { body.a-imprimir > *:not(#vRelatorio) { display: none !important; } body.a-imprimir #vRelatorio { position: static; } body.a-imprimir .rel-barra { display: none !important; } }
+
+/* Contratos */
+.equip-linha { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--linha); border-radius: 10px; margin-bottom: 6px; }
+.equip-linha .grelha-2 { gap: 6px; }
+
+/* Faturação */
+.separadores { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 12px; border-bottom: 1px solid var(--linha); }
+.separadores button { flex: 0 0 auto; background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 10px; font: inherit; font-size: .9rem; color: var(--texto-2); cursor: pointer; min-height: 44px; }
+.separadores button b { background: var(--fundo); border-radius: 10px; padding: 0 7px; margin-left: 2px; font-size: .8rem; }
+.separadores button.ativo { color: var(--azul); border-bottom-color: var(--azul); font-weight: 600; }
+.fat-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+.fat-linha { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--linha); }
+.fat-txt { min-width: 0; }
+.fat-desc { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; }
+.fat-bts { flex: 0 0 auto; }
+.txt-erro { color: #b91c1c; font-weight: 600; }
+
+/* Agenda — vista Equipa */
+.eq-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; background: var(--branco); border: 1px solid var(--linha); border-radius: 12px; }
+.eq-grade { display: flex; min-width: max-content; }
+.eq-horas { flex: 0 0 40px; position: sticky; left: 0; background: var(--branco); z-index: 2; border-right: 1px solid var(--linha); }
+.eq-horas span { position: absolute; right: 4px; font-size: .72rem; color: var(--texto-2); transform: translateY(-50%); }
+.eq-horas span:first-child { transform: none; }
+.eq-coluna { flex: 1 0 140px; border-right: 1px solid var(--linha); }
+.eq-cab { height: 46px; padding: 4px 6px; border-bottom: 1px solid var(--linha); display: flex; flex-direction: column; justify-content: center; font-size: .82rem; line-height: 1.2; overflow: hidden; }
+.eq-cab b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eq-corpo { position: relative; background-image: linear-gradient(to bottom, var(--linha) 1px, transparent 1px); }
+.eq-bloco { position: absolute; background: var(--azul-claro); border-left: 4px solid #3b82f6; border-radius: 6px; padding: 2px 22px 2px 5px; font-size: .74rem; line-height: 1.25; overflow: hidden; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.eq-bloco span { color: var(--texto-2); }
+.eq-bloco.b-agendada { border-left-color: #3b82f6; } .eq-bloco.b-em-curso { border-left-color: #f59e0b; background: #fff7e6; }
+.eq-bloco.b-pendente { border-left-color: #ea580c; background: #fff1e6; } .eq-bloco.b-concluida { border-left-color: #22c55e; background: #eefbf3; }
+.eq-bloco.b-por-agendar { border-left-color: #94a3b8; background: #f1f5f9; }
+.eq-mover { position: absolute; top: 1px; right: 1px; width: 20px; height: 20px; border: 0; border-radius: 4px; background: rgba(255,255,255,.8); cursor: pointer; font-size: .75rem; padding: 0; }
+.eq-pa { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: grab; }
+
+/* Proposta (página pública) */
+body.pagina-proposta #topo, body.pagina-proposta #nav { display: none; }
+body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
+.prop-acoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 4px 0 12px; }
+.prop-folha { background: #fff; border: 1px solid var(--linha); border-radius: 10px; overflow-x: auto; margin-bottom: 12px; }
+.prop-estado { background: #f1f5f9; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; text-align: center; }
+.prop-estado.ok { background: #e7f7ee; color: #14532d; }
+@media print {
+  body.pagina-proposta { background: #fff; }
+  .nao-imprimir, #toasts { display: none !important; }
+  .prop-folha { border: 0; }
+}
+
+/* Orçamentos */
+.modal.modal-largo { max-width: 760px; }
+.orc-linha { border: 1px solid var(--linha); border-radius: 10px; padding: 8px; margin-bottom: 6px; display: grid; gap: 6px; }
+.orc-num { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.orc-num label { font-size: .72rem; color: var(--texto-2); display: flex; flex-direction: column; gap: 2px; }
+.orc-num input { min-height: 38px; padding: 4px 6px; }
+@media (max-width: 480px) { .orc-num { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Rentabilidade */
+.tab-rent { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.tab-rent th, .tab-rent td { padding: 5px 4px; border-bottom: 1px solid var(--linha); text-align: left; }
+.tab-rent .num { text-align: right; white-space: nowrap; }
+.tab-rent tr.tot td { font-weight: 700; border-bottom: 0; }
+
+/* n.º de série em armazém para escolher */
+.series-chips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.serie-chip { border: 1px solid var(--azul); background: var(--azul-claro); color: var(--azul-esc); border-radius: 999px; padding: 6px 10px; min-height: 34px; font: inherit; font-weight: 600; cursor: pointer; }
+.serie-chip:active { background: var(--azul); color: #fff; }
+
+/* compras de material (registo de material AC) */
+.linha-proc { display: flex; gap: 8px; }
+.linha-proc input { flex: 1; min-width: 0; }
+.rm-linha { border-top: 1px solid var(--linha); padding: 10px 0; }
+.rm-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+.grelha-3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 520px) { .grelha-3 { grid-template-columns: 1fr 1fr; } }
+.tag-nova { display: inline-block; font-size: .72rem; background: #fff4e5; color: #8a4b00; border-radius: 999px; padding: 1px 8px; }
+.estado-por-gravar { background: #fff4e5; color: #8a4b00; }
+.estado-gravado { background: var(--azul-claro); color: var(--azul-esc); }
+.lista-item.b-por-gravar { border-left-color: #f0a020; }
+.lista-item.b-gravado { border-left-color: var(--azul); }
+.aguarda-phc { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: var(--raio); padding: 10px; margin: 0 0 10px; }
+.aguarda-phc.ok { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.contagem-tempo { font-variant-numeric: tabular-nums; font-size: 1.1em; }
+.maq-periodo { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; background: #e0f2f1; color: #00585a; }
+.maq-periodo.atrasada { background: #fee2e2; color: #991b1b; }
+.maq-periodo.isenta { background: #f1f5f9; color: #475569; }
+.check-grelha { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 6px 0 10px; }
+.check-grelha label { display: flex; gap: 10px; align-items: center; justify-content: flex-start; text-align: left; padding: 8px 10px; border: 1px solid var(--linha); border-radius: var(--raio); }
+.check-grelha input { width: 22px; height: 22px; min-height: 0; flex: 0 0 auto; margin: 0; }
+@media (min-width: 600px) { .check-grelha { grid-template-columns: 1fr 1fr; } }
+.marcador-aipor { display: inline-block; padding: 8px 12px; border: 2px dashed var(--primaria, #008689); border-radius: var(--raio); font-weight: 600; text-decoration: none; }
+.estado-por-lancar { background: #fff4e5; color: #8a4b00; }
+.estado-lancada { background: #ecfdf5; color: #065f46; }
+
+</style>
+</head>
+<body class="env-prod pagina-maquinas">
+<header id="topo"></header>
+<main id="main">
+<!-- titulo: Máquinas (gases fluorados) -->
+<section id="vLista">
+  <div class="titulo-pag">
+    <h1 id="tituloLista">Máquinas</h1>
+    <button class="btn btn-primario oculto" id="btnNova">+ Nova máquina</button>
+  </div>
+  <p class="muted" style="margin-top:-6px" id="subLista">Equipamentos com gases fluorados: verificação de fugas e intervenções (fichas da AIPOR).</p>
+  <div id="contexto"></div>
+  <div class="barra" id="barra">
+    <select id="fModo" aria-label="Ver"></select>
+    <div class="linha-proc" id="procWrap"><input id="fTexto" placeholder="Cliente, marca, modelo ou n.º de série" autocomplete="off"><button class="btn" id="btnProcurar">Procurar</button></div>
+  </div>
+  <div id="lista"><div class="vazio">A carregar…</div></div>
+  <div class="mais oculto" id="maisWrap"><button class="btn" id="btnMais">Carregar mais</button></div>
+</section>
+<section id="vDetalhe" class="oculto"></section>
+
+</main>
+<nav id="nav" aria-label="Menu principal"></nav>
+<div id="toasts" aria-live="polite"></div>
+<script type="module">
+// ===== core.js — código partilhado por todas as páginas (inserido pelo build.js) =====
+import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+  sendPasswordResetEmail, createUserWithEmailAndPassword,
+} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
+  limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch,
+} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+
+const ENV = 'prod';          // 'prod' ou 'dev'
+const BUILD = '2026-12-06 19:29 UTC';
+const PAGINA = 'maquinas';
+
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDFAu5HWTkNOMX79TGbk14HJ-37wywVUyA',
+  authDomain: 'climatizacao-c482a.firebaseapp.com',
+  projectId: 'climatizacao-c482a',
+  storageBucket: 'climatizacao-c482a.firebasestorage.app',
+  messagingSenderId: '31045556625',
+  appId: '1:31045556625:web:a03ccd9fe4d2b141542230',
+};
+
+const fbApp = initializeApp(FIREBASE_CONFIG);
+const auth = getAuth(fbApp);
+auth.languageCode = 'pt';
+// Cache local persistente: a agenda continua visível sem rede e poupa leituras repetidas.
+const db = initializeFirestore(fbApp, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+});
+
+// ---------- Constantes de negócio ----------
+const PERFIS = { master: 'Master', backoffice: 'Backoffice', tecnico: 'Técnico', comercial: 'Comercial' };
+const ESTADOS = ['Por agendar', 'Agendada', 'Em curso', 'Pendente', 'Concluída', 'Revista', 'Aguarda NE', 'Faturada', 'Anulada'];
+const ESTADOS_ABERTOS = ['Por agendar', 'Agendada', 'Em curso', 'Pendente'];
+const ESTADOS_MASTER = ['Revista', 'Aguarda NE', 'Faturada', 'Anulada'];   // revisão, NE, faturação e anulação: só o Master
+const DIAS_ATRASO = 60;   // «Em atraso» na agenda: só os últimos 60 dias; mais antigas vão para a lista de folhas antigas
+const MOTIVOS_PENDENCIA = ['Peças', 'Orçamento', 'Cliente', 'Outro'];
+const TIPOS = ['Instalação', 'Manutenção', 'AT'];
+const TIPO_NOME = { 'Instalação': 'Instalação', 'Manutenção': 'Manutenção', AT: 'Assistência técnica' };
+// Transições "normais" (botões principais). Têm de bater com firestore.rules.
+const TRANSICOES = {
+  'Por agendar': ['Agendada'],
+  'Agendada': ['Em curso'],
+  'Em curso': ['Pendente', 'Concluída'],
+  'Pendente': ['Em curso', 'Agendada'],
+  'Concluída': ['Revista'],
+  'Revista': ['Aguarda NE', 'Faturada'],
+  'Aguarda NE': ['Faturada'],
+  'Faturada': [],
+  'Anulada': [],
+};
+const TRANSICOES_TECNICO = {
+  'Agendada': ['Em curso'],
+  'Em curso': ['Pendente', 'Concluída'],
+  'Pendente': ['Em curso'],
+};
+const PAGINA_TAM = 20;
+
+const ehStaff = (p) => p === 'master' || p === 'backoffice';
+
+// Estados para onde o perfil pode mudar a folha (o servidor valida o mesmo nas regras).
+function transicoesPermitidas(perfil, estado) {
+  if (perfil === 'tecnico') return TRANSICOES_TECNICO[estado] || [];
+  if (perfil === 'master') return ESTADOS.filter((e) => e !== estado);
+  if (perfil === 'backoffice') return ESTADOS_MASTER.includes(estado) ? [] : ESTADOS.filter((e) => e !== estado && !ESTADOS_MASTER.includes(e));
+  return [];
+}
+
+// ---------- Utilitários ----------
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function pagina(nome, params) {
+  let u = nome + (ENV === 'dev' ? '-dev' : '') + '.html';
+  if (params) {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''));
+    if ([...q].length) u += '?' + q;
+  }
+  return u;
+}
+
+function paraData(v) {
+  if (!v) return null;
+  if (v instanceof Date) return v;
+  if (typeof v.toDate === 'function') return v.toDate();
+  return new Date(v);
+}
+const fmtData = (v, o = { day: '2-digit', month: '2-digit', year: 'numeric' }) => { const d = paraData(v); return d ? d.toLocaleDateString('pt-PT', o) : '—'; };
+const fmtHora = (v) => { const d = paraData(v); return d ? d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : ''; };
+const fmtDataHora = (v) => { const d = paraData(v); return d ? fmtData(d) + ' ' + fmtHora(d) : '—'; };
+const fmtDiaSemana = (d) => { const t = d.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1); };
+function inicioDia(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+function addDias(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function inicioSemana(d) { const x = inicioDia(d); const dow = (x.getDay() + 6) % 7; return addDias(x, -dow); } // segunda-feira
+function isoLocal(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+function deIsoLocal(s, hora = '00:00') { const [y, m, d] = s.split('-').map(Number); const [h, mi] = hora.split(':').map(Number); return new Date(y, m - 1, d, h || 0, mi || 0); }
+
+function linkMapa(f) {
+  const q = [f.morada, f.codigoPostal, f.localidade].filter(Boolean).join(', ');
+  return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+}
+const linkTel = (t) => (t ? 'tel:' + String(t).replace(/[^\d+]/g, '') : '');
+const classeEstado = (e) => 'estado-' + String(e || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '-');
+const badgeEstado = (e) => `<span class="badge ${classeEstado(e)}">${esc(e)}</span>`;
+
+// NIF: português com dígito de controlo; estrangeiro com indicativo do país (ex.: ES B12345678).
+function validarNIF(entrada) {
+  const v = String(entrada || '').toUpperCase().replace(/[\s.\-/]/g, '');
+  if (!v) return { ok: false, erro: 'O NIF é obrigatório.' };
+  const pt = v.startsWith('PT') ? v.slice(2) : v;
+  if (/^\d+$/.test(pt)) {
+    if (pt.length !== 9) return { ok: false, erro: 'O NIF português tem 9 dígitos.' };
+    if (!/^([1235689]|45|7[0-9])/.test(pt)) return { ok: false, erro: 'NIF português com início inválido.' };
+    let soma = 0;
+    for (let i = 0; i < 8; i++) soma += Number(pt[i]) * (9 - i);
+    let ctrl = 11 - (soma % 11);
+    if (ctrl >= 10) ctrl = 0;
+    if (ctrl !== Number(pt[8])) return { ok: false, erro: 'NIF inválido (dígito de controlo errado).' };
+    return { ok: true, nif: pt, pais: 'PT' };
+  }
+  const m = v.match(/^([A-Z]{2})([A-Z0-9]{2,13})$/);
+  if (m && m[1] !== 'PT' && /\d/.test(m[2])) return { ok: true, nif: v, pais: m[1] };
+  return { ok: false, erro: 'NIF inválido. Estrangeiro: indicativo do país + número (ex.: ES B12345678).' };
+}
+
+function erroFirebase(e) {
+  const c = (e && e.code) || '';
+  const mapa = {
+    'auth/invalid-credential': 'Email ou palavra-passe incorretos.',
+    'auth/wrong-password': 'Email ou palavra-passe incorretos.',
+    'auth/user-not-found': 'Email ou palavra-passe incorretos.',
+    'auth/invalid-email': 'Email inválido.',
+    'auth/too-many-requests': 'Demasiadas tentativas. Aguarde uns minutos.',
+    'auth/network-request-failed': 'Sem ligação à internet.',
+    'auth/email-already-in-use': 'Já existe uma conta com este email.',
+    'auth/user-disabled': 'Esta conta está desativada.',
+    'permission-denied': 'Sem permissão para esta operação.',
+    'unavailable': 'Sem ligação ao servidor. Tente de novo.',
+    'failed-precondition': 'Falta um índice na base de dados (ver consola do browser).',
+  };
+  if (c === 'failed-precondition') console.error('[Firestore] índice em falta:', e.message);
+  return mapa[c] || (e && e.message) || 'Erro inesperado.';
+}
+
+function toast(msg, tipo = 'info', ms = 3500) {
+  const el = document.createElement('div');
+  el.className = 'toast toast-' + tipo;
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+// Modal genérico (folha inferior no telemóvel). Devolve o elemento do conteúdo.
+function abrirModal(titulo, html, { aoFechar } = {}) {
+  fecharModal();
+  const fundo = document.createElement('div');
+  fundo.className = 'modal-fundo';
+  fundo.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+    <div class="modal-topo"><h2>${esc(titulo)}</h2><button class="btn-icone" data-fechar aria-label="Fechar">✕</button></div>
+    <div class="modal-corpo">${html}</div></div>`;
+  fundo.addEventListener('click', (ev) => { if (ev.target === fundo || ev.target.closest('[data-fechar]')) { fecharModal(); aoFechar && aoFechar(); } });
+  document.body.appendChild(fundo);
+  document.body.classList.add('com-modal');
+  return $('.modal-corpo', fundo);
+}
+function fecharModal() { $$('.modal-fundo').forEach((m) => m.remove()); document.body.classList.remove('com-modal'); }
+
+function confirmar(msg, { ok = 'Confirmar', perigo = false } = {}) {
+  return new Promise((resolve) => {
+    const c = abrirModal('Confirmar', `<p>${esc(msg)}</p><div class="acoes">
+      <button class="btn" data-r="0">Cancelar</button>
+      <button class="btn ${perigo ? 'btn-perigo' : 'btn-primario'}" data-r="1">${esc(ok)}</button></div>`,
+    { aoFechar: () => resolve(false) });
+    c.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-r]');
+      if (!b) return;
+      fecharModal();
+      resolve(b.dataset.r === '1');
+    });
+  });
+}
+
+async function comBotao(btn, fn) {
+  if (btn.disabled) return;
+  const txt = btn.textContent;
+  btn.disabled = true; btn.classList.add('a-carregar');
+  try { return await fn(); }
+  finally { btn.disabled = false; btn.classList.remove('a-carregar'); btn.textContent = txt; }
+}
+
+// ---------- Sessão, cabeçalho e menu ----------
+let SESSAO = null;
+
+const ICONES = {
+  registos: '<svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.6-1.4 2.4A2 2 0 0 0 7 17h12v-2H7.4l1.1-2h7.5a2 2 0 0 0 1.7-1l3.6-6.5A1 1 0 0 0 20.4 4H5.2l-.9-2z"/></svg>',
+  maquinas: '<svg viewBox="0 0 24 24"><path d="M2 4h20v9H2zm2 2v2h16V6zm1 4v1h14v-1zM7 15h2v3H7zm4 0h2v5h-2zm4 0h2v3h-2z"/></svg>',
+  agenda: '<svg viewBox="0 0 24 24"><path d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zM5 9h14v11H5zm2 2v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg>',
+  folhas: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12v2h8v-2zm0 4v2h8v-2z"/></svg>',
+  clientes: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>',
+  orcamentos: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zm8 1.5V8h4.5zM9 12v1.6h8V12zm0 4v1.6h8V16zm0-8v1.6h4V8z"/></svg>',
+  faturacao: '<svg viewBox="0 0 24 24"><path d="M5 2h14v20l-2.5-1.5L14 22l-2-1.5L10 22l-2.5-1.5L5 22zm3 5v1.6h8V7zm0 4v1.6h8V11zm0 4v1.6h5V15z"/></svg>',
+  contratos: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zm8 1v5h5M9 12h8v1.5H9zm0 3h8v1.5H9zm0 3h5v1.5H9z"/></svg>',
+  guias: '<svg viewBox="0 0 24 24"><path d="M1 5h13v11H1zm14 4h4l4 4v3h-8zM5 19.5a2 2 0 1 1 0-.01zm13 0a2 2 0 1 1 0-.01z"/></svg>',
+  utilizadores: '<svg viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5zm0 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm0 8c2 0 6 1 6 3v.5A10 10 0 0 1 12 21a10 10 0 0 1-6-2.5V18c0-2 4-3 6-3z"/></svg>',
+};
+const MENU = [
+  { id: 'agenda', label: 'Agenda', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'folhas', label: 'Folhas de obra', curto: 'Folhas', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'guias', label: 'Guias', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'registos', label: 'Compras', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'maquinas', label: 'Máquinas', curto: 'Máquinas', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'contratos', label: 'Contratos', perfis: ['master', 'backoffice'] },
+  { id: 'clientes', label: 'Clientes', perfis: ['master', 'backoffice'] },
+  { id: 'orcamentos', label: 'Orçamentos', curto: 'Orçam.', perfis: ['master'] },
+  { id: 'faturacao', label: 'Faturação', perfis: ['master'] },
+  { id: 'utilizadores', label: 'Utilizadores', curto: 'Utiliz.', perfis: ['master'] },
+];
+
+function montarCabecalho() {
+  const nome = (SESSAO.nome || SESSAO.email || '').split(' ')[0];
+  $('#topo').innerHTML = `
+    <a class="marca" href="${pagina('agenda')}"><img src="img/arvore-branca.png" alt="">Climatização${ENV === 'dev' ? ' <span class="tag-dev">DEV</span>' : ''}</a>
+    <div class="utilizador"><span class="u-nome">${esc(nome)}</span><span class="u-perfil">${esc(PERFIS[SESSAO.perfil] || SESSAO.perfil)}</span></div>
+    <button class="btn-sair" id="btnSair" title="Terminar sessão">Sair</button>`;
+  $('#btnSair').onclick = async () => { await signOut(auth); location.replace(pagina('index')); };
+  $('#nav').innerHTML = MENU.filter((m) => m.perfis.includes(SESSAO.perfil)).map((m) =>
+    `<a href="${pagina(m.id)}" class="${m.id === PAGINA ? 'ativo' : ''}" data-menu="${m.id}">${ICONES[m.id]}<span>${esc(m.curto || m.label)}</span></a>`).join('');
+}
+
+// Garante sessão iniciada com perfil ativo. Sem sessão → login. Sem perfil → login (mostra o UID).
+function iniciarPagina({ perfis = null } = {}) {
+  return new Promise((resolve) => {
+    let feito = false;
+    onAuthStateChanged(auth, async (user) => {
+      if (feito) return;
+      feito = true;
+      if (!user) { location.replace(pagina('index')); return; }
+      try {
+        const snap = await getDoc(doc(db, 'utilizadores', user.uid));
+        if (!snap.exists() || snap.data().ativo !== true) { location.replace(pagina('index')); return; }
+        SESSAO = { uid: user.uid, email: user.email, ...snap.data() };
+      } catch (e) {
+        $('#main').innerHTML = `<div class="vazio">Não foi possível carregar o perfil: ${esc(erroFirebase(e))}</div>`;
+        return;
+      }
+      montarCabecalho();
+      if (perfis && !perfis.includes(SESSAO.perfil)) {
+        $('#main').innerHTML = '<div class="vazio">Não tem acesso a esta página.</div>';
+        return;
+      }
+      document.body.classList.add('perfil-' + SESSAO.perfil);
+      resolve(SESSAO);
+    });
+  });
+}
+
+// ---------- Pesquisa de clientes ----------
+// Cada cliente guarda `pesquisa`: prefixos (2+ letras) de cada palavra do nome e da localidade.
+// Assim "hot" encontra "Hotel Meliá" e "meli" também, com uma só consulta (array-contains).
+const normalizar = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function tokensPesquisa(...textos) {
+  const set = new Set();
+  for (const t of textos) {
+    for (const p of normalizar(t).split(/[^a-z0-9]+/)) {
+      for (let i = 2; i <= Math.min(p.length, 15); i++) set.add(p.slice(0, i));
+    }
+  }
+  return [...set];
+}
+
+async function pesquisarClientes(texto, { soAtivos = false } = {}) {
+  const t = String(texto || '').trim();
+  const n = validarNIF(t);
+  const palavras = normalizar(t).split(/[^a-z0-9]+/).filter((p) => p.length >= 2).map((p) => p.slice(0, 15));
+  let docs = [];
+  if (n.ok) {
+    docs = (await getDocs(query(collection(db, 'clientes'), where('nif', '==', n.nif), limit(10)))).docs;
+  } else {
+    const consultas = [];
+    if (palavras.length) {
+      const chave = palavras.reduce((a, b) => (b.length > a.length ? b : a));
+      consultas.push(getDocs(query(collection(db, 'clientes'), where('pesquisa', 'array-contains', chave), limit(PAGINA_TAM)))
+        .then((sn) => sn.docs.filter((d) => palavras.every((p) => (d.data().pesquisa || []).includes(p)))));
+    }
+    // início do nome, também para siglas («M. D.», «MDA» → «m. d. a. - moldes…» / «m.d.a.»)
+    for (const pre of prefixosNome(t)) {
+      consultas.push(getDocs(query(collection(db, 'clientes'), orderBy('nomePesquisa'), startAt(pre), endAt(pre + '\uf8ff'), limit(PAGINA_TAM))).then((sn) => sn.docs));
+    }
+    const vistos = new Set();
+    for (const l of await Promise.all(consultas)) for (const d of l) if (!vistos.has(d.id)) { vistos.add(d.id); docs.push(d); }
+  }
+  return docs.map((d) => ({ id: d.id, ...d.data() }))
+    .filter((c) => !soAtivos || c.ativo !== false)
+    .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt'));
+}
+function prefixosNome(t) {
+  const base = normalizar(t).replace(/\s+/g, ' ').trim();
+  if (base.length < 2) return [];
+  const l = new Set([base]);
+  const letras = base.replace(/[^a-z0-9]/g, '');
+  // parece uma sigla: letras soltas com pontos/espaços, ou uma palavra curta
+  if (letras.length >= 2 && letras.length <= 5 && (/^([a-z0-9][. ]*)+$/.test(base) && (base.includes('.') || base.includes(' ') || letras.length <= 4))) {
+    const c = letras.split('');
+    l.add(c.join('. ') + '.'); l.add(c.join('.') + '.'); l.add(c.join(' '));
+  }
+  return [...l].slice(0, 4);
+}
+
+// ---------- Duração prevista: real (mediana do PHC, calculada pela PontePHC em listas/duracoes) ou por omissão ----------
+// duração habitual de um tipo, sem esperar (depois de duracaoSugerida já ter sido chamada uma vez)
+function duracaoTipo(tipo) {
+  const t = ((_duracoesDados || {}).porTipo || {})[tipo];
+  return t && t.n >= 5 ? t.h : (DURACAO_PADRAO[tipo] || 2);
+}
+const fmtHorasD = (h) => String(Number(h) || 0).replace('.', ',') + ' h';
+const DURACAO_PADRAO = { AT: 2, 'Manutenção': 1.5, 'Instalação': 4 };
+let _duracoes = null, _duracoesDados = null;
+async function duracaoSugerida(clienteId, tipo) {
+  if (!_duracoes) {
+    _duracoes = getDoc(doc(db, 'listas', 'duracoes')).then((s) => (s.exists() ? s.data() : {})).catch(() => ({}));
+  }
+  const d = await _duracoes;
+  _duracoesDados = d;
+  const c = ((d.porCliente || {})[clienteId] || {})[tipo];
+  if (c && c.n >= 2) return { h: c.h, n: c.n, fonte: 'cliente' };
+  const t = (d.porTipo || {})[tipo];
+  if (t && t.n >= 5) return { h: t.h, n: t.n, fonte: 'tipo' };
+  return { h: DURACAO_PADRAO[tipo] || 2, n: 0, fonte: 'padrao' };
+}
+
+// ---------- Emails ao cliente: cabeçalho sóbrio com a cor Arpuro (RGB 0·134·137, Pantone 321C) ----------
+const COR_ARPURO = '#008689';
+function cabecalhoEmail(subtitulo) {
+  const e = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:3px solid ${COR_ARPURO}"><tr>
+    <td style="font-family:Arial,Helvetica,sans-serif;padding:14px 18px 10px"><span style="font-size:22px;font-weight:bold;letter-spacing:2px;color:${COR_ARPURO}">ARPURO</span>
+      <span style="font-size:13px;color:#64748b;white-space:nowrap">&nbsp;Climatização e Ventilação</span>
+      <div style="font-size:14px;color:#334155;margin-top:4px">${e(subtitulo)}</div></td></tr></table>`;
+}
+
+// ---------- Artigos (stock do armazém da climatização, vindo do PHC) ----------
+// disponível = stock − reservado em FO abertas no PHC − ainda em guias abertas no PHC
+//              − reservado em folhas da plataforma − em guias abertas da plataforma
+const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+function disponivel(a) {
+  return r3((a.stock || 0) - (a.reservadoPHC || 0) - (a.emGuiasPHC || 0) - (a.resFolhas || 0) - (a.resGuias || 0));
+}
+const fmtQtd = (n) => r3(n).toLocaleString('pt-PT', { maximumFractionDigits: 3 });
+async function pesquisarArtigos(texto) {
+  const palavras = normalizar(texto).split(/[^a-z0-9]+/).filter((p) => p.length >= 2).map((p) => p.slice(0, 15));
+  if (!palavras.length) return [];
+  const chave = palavras.reduce((a, b) => (b.length > a.length ? b : a));
+  const snap = await getDocs(query(collection(db, 'artigos'), where('pesquisa', 'array-contains', chave), limit(PAGINA_TAM)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .filter((a) => a.ativo !== false && palavras.every((p) => (a.pesquisa || []).includes(p)))
+    .sort((a, b) => disponivel(b) - disponivel(a) || (a.ref || '').localeCompare(b.ref || ''));
+}
+// Acumula movimentos de reserva por artigo e aplica-os dentro de uma transação (lê primeiro, escreve depois).
+// mov: { artigoId: { resFolhas: +x, resGuias: -y } }; exigeDisponivel: artigos que não podem ficar negativos.
+async function aplicarReservas(tx, mov, exigeDisponivel = new Set()) {
+  const ids = Object.keys(mov);
+  const docs = {};
+  for (const id of ids) {
+    const s = await tx.get(doc(db, 'artigos', id));
+    if (!s.exists()) throw Object.assign(new Error('Artigo não encontrado: ' + id), { code: 'artigo' });
+    docs[id] = s.data();
+  }
+  return () => {
+    for (const id of ids) {
+      const a = docs[id];
+      const novo = { resFolhas: r3((a.resFolhas || 0) + (mov[id].resFolhas || 0)), resGuias: r3((a.resGuias || 0) + (mov[id].resGuias || 0)) };
+      if (novo.resFolhas < 0) novo.resFolhas = 0;
+      if (novo.resGuias < 0) novo.resGuias = 0;
+      if (exigeDisponivel.has(id) && disponivel({ ...a, ...novo }) < -0.0005) {
+        throw Object.assign(new Error(`Sem stock disponível de ${a.ref} (disponível: ${fmtQtd(disponivel(a))} ${a.unidade || ''}).`), { code: 'stock' });
+      }
+      tx.update(doc(db, 'artigos', id), { ...novo, resAtualizadoEm: serverTimestamp() });
+    }
+  };
+}
+// N.º de série → id do documento em series/ (maiúsculas, sem espaços; «/» e outros trocados por ~XX)
+function idSerie(sr) {
+  return String(sr || '').toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9._-]/g, (c) => '~' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+}
+function limparSerie(sr) { return String(sr || '').trim().toUpperCase().replace(/\s+/g, ''); }
+
+// Procura um n.º de série: onde está a ser usado na plataforma (series/) e, se estiver no armazém AC do PHC
+// (equipamentos/, vindo da tabela MA pela PontePHC), o artigo a que pertence. Só a pedido (2–3 leituras).
+async function procurarSerie(texto) {
+  const t = limparSerie(texto);
+  if (t.length < 3 || /\s/.test(String(texto).trim())) return null;
+  const id = idSerie(t);
+  const [so, se] = await Promise.all([getDoc(doc(db, 'series', id)), getDoc(doc(db, 'equipamentos', id)).catch(() => null)]);
+  const r = { serie: t, uso: so.exists() ? so.data() : null, equip: se && se.exists() ? se.data() : null, artigo: null };
+  if (r.equip) r.serie = r.equip.serie || t;
+  if (r.equip && r.equip.artigoId) {
+    try { const a = await getDoc(doc(db, 'artigos', r.equip.artigoId)); if (a.exists()) r.artigo = { id: a.id, ...a.data() }; } catch (e) { /* sem artigo */ }
+  }
+  return r.uso || r.equip ? r : null;
+}
+
+// Local de carga das guias: armazém de Climatização (99), em Oliveira de Azeméis.
+const ARMAZEM_AC = { nome: 'Armazém Climatização (99)', morada: 'AV. DR. ANIBAL BELEZA, EDIFICIO VIA ROMANA, C', codigoPostal: '3720-251', localidade: 'OLIVEIRA DE AZEMEIS' };
+function moradaCarga() { return `${ARMAZEM_AC.morada}\n${ARMAZEM_AC.codigoPostal} ${ARMAZEM_AC.localidade}`; }
+
+// N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
+// Uma consulta por artigo e por página (fica em memória).
+const _seriesArmazem = {};
+function seriesEmArmazem(artigoId) {
+  if (!artigoId) return Promise.resolve([]);
+  if (!_seriesArmazem[artigoId]) {
+    _seriesArmazem[artigoId] = getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80)))
+      .then((s) => s.docs.map((d) => d.data().serie).filter(Boolean).sort())
+      .catch(() => []);
+  }
+  return _seriesArmazem[artigoId];
+}
+// Botões com os n.º de série em armazém que ainda não foram escolhidos.
+function htmlChipsSeries(lista, usados, atributo) {
+  const ja = new Set((usados || []).map((x) => idSerie(x)));
+  const livres = lista.filter((x) => !ja.has(idSerie(x)));
+  if (!lista.length) return '<span class="muted">Sem n.º de série deste artigo em armazém (PHC).</span>';
+  if (!livres.length) return '<span class="muted">Todos os n.º de série em armazém já foram escolhidos.</span>';
+  return `<span class="muted">Em armazém (toque para escolher):</span> ${livres.map((x) => `<button type="button" class="serie-chip" ${atributo}="${esc(x)}">${esc(x)}</button>`).join('')}`;
+}
+
+// Ao faturar/anular uma folha, o material dela deixa de estar reservado na plataforma.
+function movLibertarFolha(f) {
+  const mov = {};
+  for (const m of f.materiais || []) if (m.artigoId) (mov[m.artigoId] = mov[m.artigoId] || { resFolhas: 0 }).resFolhas -= Number(m.qtd) || 0;
+  return mov;
+}
+
+// ---------- «Sincronizar com o PHC agora» (staff): a PontePHC vê o pedido em ~30 s e corre um ciclo completo ----------
+async function pedirSincronizacao(btn, aoConcluir) {
+  await comBotao(btn, async () => {
+    const ref = doc(db, 'controlo', 'sincronizar');
+    try {
+      await setDoc(ref, { estado: 'Pedido', pedidoEm: serverTimestamp(), pedidoPor: SESSAO.uid, pedidoPorNome: SESSAO.nome || SESSAO.email });
+    } catch (e) { toast(erroFirebase(e), 'erro'); return; }
+    toast('Pedido enviado ao servidor. A sincronização demora 1 a 2 minutos…', 'ok', 6000);
+    for (let i = 0; i < 24; i++) {   // até 4 minutos, uma leitura a cada 10 s
+      await new Promise((r) => setTimeout(r, 10000));
+      let d;
+      try { d = (await getDoc(ref)).data() || {}; } catch (e) { continue; }
+      if (d.estado === 'Concluído') {
+        toast('Sincronização com o PHC concluída' + (d.resultado && d.resultado !== 'OK' ? ': ' + d.resultado : '.'), d.resultado === 'OK' ? 'ok' : 'erro', 6000);
+        if (aoConcluir) aoConcluir();
+        return;
+      }
+    }
+    toast('O servidor ainda não respondeu. Confirme que o serviço PontePHC está a correr.', 'erro', 8000);
+  });
+}
+
+// ---------- Folhas de obra: criação (partilhada pela página Folhas e pela geração dos contratos) ----------
+// Prefixos para a pesquisa (n.º, cliente, NIF, avaria) — iguais aos que a PontePHC grava nas folhas do PHC.
+// N.º da folha para mostrar: só o sequencial («FO-2026-0005» → «FO 5»); guardado continua com o ano (único e pesquisável).
+// ---------- Contagem até à gravação no PHC (PontePHC) ----------
+// Mostra quanto falta, em princípio, para o documento estar gravado no PHC; depois confirma de 30 em 30 s (máx. 15 min).
+const PRAZO_PHC_MIN = { registo: 2, guia: 8 };
+let _contagem = null;
+function pararContagem() { if (_contagem) { clearInterval(_contagem); _contagem = null; } }
+function contagemPHC(el, desde, minutos, texto, verificar) {
+  pararContagem();
+  if (!el) return;
+  const fim = (paraData(desde) || new Date()).getTime() + minutos * 60000;
+  let proxima = 0, ocupado = false;
+  const mmss = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const tick = async () => {
+    if (!el.isConnected) { pararContagem(); return; }
+    const falta = Math.ceil((fim - Date.now()) / 1000);
+    if (falta > 0) { el.innerHTML = `${esc(texto)} <b class="contagem-tempo">${mmss(falta)}</b>`; return; }
+    if (Date.now() - fim > 15 * 60000) { el.innerHTML = 'Ainda não gravado no PHC. Se demorar, avise o escritório (a PontePHC pode estar parada).'; pararContagem(); return; }
+    el.innerHTML = 'A confirmar a gravação no PHC… <span class="muted">(volta a ver de 30 em 30 s)</span>';
+    if (ocupado || Date.now() < proxima) return;
+    ocupado = true; proxima = Date.now() + 30000;
+    try { await verificar(); } catch (e) { /* tenta de novo */ } finally { ocupado = false; }
+  };
+  tick();
+  _contagem = setInterval(tick, 1000);
+}
+
+function nFO(numero) { return String(numero || '').replace(/^FO-\d{4}-0*(\d+)$/, 'FO $1'); }
+function tokensFolha(numero, clienteNome, nif, descricao) {
+  const n = String(numero || '');
+  return tokensPesquisa(n, n.split('-').pop().replace(/^0+/, ''), clienteNome, String(nif || '').replace(/\D/g, ''), descricao).slice(0, 400);
+}
+// Numeração FO-AAAA-NNNN no contador do ano; toda a folha nova nasce «Por agendar». extraTx(tx, fRef, numero) corre na mesma transação.
+async function criarFolhaNova(cliente, dados, extraTx = null) {
+  const ano = new Date().getFullYear();
+  const cRef = doc(db, 'contadores', 'folhas-' + ano);
+  const fRef = doc(collection(db, 'folhas'));
+  let numero = '';
+  await runTransaction(db, async (tx) => {
+    const c = await tx.get(cRef);
+    const pre = extraTx ? await extraTx(tx, null, null) : null;   // leituras extra (antes das escritas)
+    const n = (c.exists() ? c.data().valor : 0) + 1;
+    numero = `FO-${ano}-${String(n).padStart(4, '0')}`;
+    tx.set(cRef, { valor: n });
+    tx.set(fRef, {
+      ...dados,
+      numero,
+      clienteId: cliente.id, clienteNome: cliente.nome, clienteNif: cliente.nif || '', clienteEmail: dados.clienteEmail || cliente.email || '',
+      pesquisa: tokensFolha(numero, cliente.nome, cliente.nif, dados.descricao),
+      estado: 'Por agendar',
+      historico: [{ estado: 'Por agendar', de: null, uid: SESSAO.uid, nome: SESSAO.nome || SESSAO.email, em: Timestamp.now(), ...(dados.contratoId ? { nota: 'Gerada pelo contrato ' + dados.contratoNumero } : {}) }],
+      observacoesTecnico: '',
+      criadoEm: serverTimestamp(), criadoPor: SESSAO.uid, criadoPorNome: SESSAO.nome || SESSAO.email,
+      estadoAlteradoEm: serverTimestamp(),
+    });
+    if (pre) pre(fRef, numero);
+  });
+  return fRef.id;
+}
+
+// ---------- Contratos de manutenção ----------
+const PERIODICIDADES = { Mensal: 1, Bimestral: 2, Trimestral: 3, Semestral: 6, Anual: 12 };
+function addMeses(d, n) {
+  const x = new Date(d);
+  const dia = x.getDate();
+  x.setDate(1); x.setMonth(x.getMonth() + n);
+  const ult = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+  x.setDate(Math.min(dia, ult));
+  return x;
+}
+// Quando gerar a folha da visita: «antecedência» dias antes da data da visita.
+function dataGeracao(proxima, antecedencia) { return addDias(inicioDia(proxima), -(Number(antecedencia) || 0)); }
+function descricaoVisita(ct) {
+  const eq = (ct.equipamentos || []).map((e) => [e.descricao, e.marca, e.serie ? 'n.º ' + e.serie : '', e.local].filter(Boolean).join(' · '));
+  return [`Manutenção ${String(ct.periodicidade || '').toLowerCase()} — contrato ${ct.numero}.`, ct.ambito || '', eq.length ? 'Equipamentos:\n- ' + eq.join('\n- ') : '']
+    .filter(Boolean).join('\n');
+}
+// Gera a folha da próxima visita de um contrato e avança a próxima data, numa só transação (nunca duplica).
+async function gerarVisitaContrato(ctId, { forcar = false } = {}) {
+  const ctRef = doc(db, 'contratos', ctId);
+  const ct0 = (await getDoc(ctRef)).data();
+  if (!ct0 || ct0.estado !== 'Ativo' || !ct0.proximaData) return null;
+  const prox = paraData(ct0.proximaData);
+  if (!forcar && dataGeracao(prox, ct0.antecedenciaDias) > new Date()) return null;
+  if (ct0.dataFim && prox > paraData(ct0.dataFim) && !ct0.renovacaoAutomatica) return null;
+  const [h, m] = String(ct0.horaPreferida || '09:00').split(':').map(Number);
+  const quando = new Date(prox); quando.setHours(h || 9, m || 0, 0, 0);
+  const cliente = { id: ct0.clienteId, nome: ct0.clienteNome, nif: ct0.clienteNif || '', email: ct0.clienteEmail || '' };
+  const dados = {
+    tipo: 'Manutenção', tecnicoUid: ct0.tecnicoUid || '', tecnicoNome: ct0.tecnicoNome || '',
+    dataPrevista: Timestamp.fromDate(quando), duracaoPrevista: Number(ct0.duracaoPrevista) || 0,
+    morada: ct0.morada || '', codigoPostal: ct0.codigoPostal || '', localidade: ct0.localidade || '', contacto: ct0.contacto || '', telefone: ct0.telefone || '',
+    descricao: descricaoVisita(ct0), tarefasExtra: (ct0.tarefas || []).slice(0, 30),
+    origem: 'contrato', contratoId: ctId, contratoNumero: ct0.numero, atualizadoEm: serverTimestamp(), atualizadoPor: SESSAO.uid,
+  };
+  let gerada = null;
+  const id = await criarFolhaNova(cliente, dados, async (tx) => {
+    const s = await tx.get(ctRef);
+    const ct = s.data();
+    // outro utilizador gerou entretanto?
+    if (!ct || ct.estado !== 'Ativo' || !ct.proximaData || paraData(ct.proximaData).getTime() !== prox.getTime()) throw Object.assign(new Error('já gerada'), { code: 'ja-gerada' });
+    return (fRef, numero) => {
+      let nova = addMeses(prox, PERIODICIDADES[ct.periodicidade] || 12);
+      const alt = { proximaData: Timestamp.fromDate(nova), geracaoEm: Timestamp.fromDate(dataGeracao(nova, ct.antecedenciaDias)),
+        ultimaVisita: Timestamp.fromDate(prox), atualizadoEm: serverTimestamp(), atualizadoPor: SESSAO.uid,
+        folhas: [{ folhaId: fRef.id, numero, data: Timestamp.fromDate(quando) }, ...(ct.folhas || [])].slice(0, 24) };
+      // fim do contrato: renova por mais um ano, ou deixa de gerar
+      if (ct.dataFim && nova > paraData(ct.dataFim)) {
+        if (ct.renovacaoAutomatica) alt.dataFim = Timestamp.fromDate(addMeses(paraData(ct.dataFim), 12));
+        else alt.geracaoEm = Timestamp.fromDate(new Date(2999, 0, 1));
+      }
+      tx.update(ctRef, alt);
+      gerada = numero;
+    };
+  }).catch((e) => { if (e.code === 'ja-gerada') return null; throw e; });
+  return id ? { id, numero: gerada } : null;
+}
+// Gera todas as visitas em falta (contratos ativos com data de geração já passada). Corre ao abrir as páginas (staff), no máx. 1 vez por hora neste aparelho.
+async function gerarManutencoesPendentes({ forcar = false } = {}) {
+  if (!ehStaff(SESSAO.perfil)) return [];
+  const chave = 'manut.ultima.' + SESSAO.uid;
+  try { if (!forcar && Date.now() - Number(localStorage.getItem(chave) || 0) < 3600e3) return []; } catch (e) { /* sem storage */ }
+  const feitas = [];
+  try {
+    for (let volta = 0; volta < 3; volta++) {   // até 3 visitas em atraso por contrato
+      const snap = await getDocs(query(collection(db, 'contratos'), where('estado', '==', 'Ativo'), where('geracaoEm', '<=', Timestamp.now()), orderBy('geracaoEm'), limit(20)));
+      if (snap.empty) break;
+      let nesta = 0;
+      for (const d of snap.docs) { const r = await gerarVisitaContrato(d.id); if (r) { feitas.push(r); nesta++; } }
+      if (!nesta) break;
+    }
+    try { localStorage.setItem(chave, String(Date.now())); } catch (e) { /* sem storage */ }
+  } catch (e) { console.warn('Contratos:', e); }
+  return feitas;
+}
+
+// Lista de técnicos ativos (coleção pequena; lida uma vez por página).
+let _tecnicos = null;
+async function carregarTecnicos() {
+  if (_tecnicos) return _tecnicos;
+  const col = collection(db, 'utilizadores');
+  const [a, b] = await Promise.all([
+    getDocs(query(col, where('perfil', '==', 'tecnico'), where('ativo', '==', true), limit(50))),
+    getDocs(query(col, where('tecnico', '==', true), where('ativo', '==', true), limit(50))),
+  ]);
+  const mapa = new Map();
+  for (const d of [...a.docs, ...b.docs]) mapa.set(d.id, { uid: d.id, ...d.data() });
+  _tecnicos = [...mapa.values()].sort((x, y) => (x.nome || '').localeCompare(y.nome || '', 'pt'));
+  return _tecnicos;
+}
+
+// ===== página: maquinas =====
+// Máquinas com gases fluorados (Reg. (UE) 2024/573) e intervenções para as fichas da AIPOR.
+// maquinas/{id}: equipamento no cliente (marca, modelo, n.º de série, fluido, carga) e calendário de verificação de fugas.
+// intervencoes/{id}: cada intervenção do técnico (carga, recuperação, fugas…), com cópia dos dados da máquina nesse dia,
+// à espera de ser lançada no site da AIPOR (app.aipor.pt não importa ficheiros: o marcador «Preencher AIPOR» preenche o formulário).
+const sessao = await iniciarPagina({ perfis: ['master', 'backoffice', 'tecnico'] });
+const staff = ehStaff(sessao.perfil);
+
+// Fluidos tal como na AIPOR: [id, nome, GWP]
+const FLUIDOS = [[74,"Isceon MO89",3805],[22,"PFC-116",12200],[21,"PFC-14",7390],[23,"PFC-218",8830],[24,"PFC-3-1-10",8860],[25,"PFC-4-1-12",9160],[26,"PFC-5-1-14",9300],[27,"PFC-c-318",10300],[93,"R-1234ze",7],[5,"R-125",3500],[6,"R-134",1100],[7,"R-134a",1430],[8,"R-143",353],[9,"R-143a",4470],[10,"R-152",53],[11,"R-152a",124],[12,"R-161",12],[13,"R-227ea (FM-200)",3220],[2,"R-23",14800],[14,"R-236cb",1340],[15,"R-236ea",1370],[16,"R-236fa",9810],[17,"R-245ca",693],[18,"R-245fa",1030],[96,"R-290",3],[3,"R-32",675],[19,"R-365mfc",794],[28,"R-401A",681],[29,"R-401B",14],[30,"R-401C",19],[31,"R-402A",2100],[32,"R-402B",1330],[33,"R-403A",1766],[34,"R-403B",3444],[35,"R-404A",3922],[36,"R-405A",4386],[37,"R-407A",2107],[38,"R-407B",2804],[39,"R-407C",1774],[40,"R-407D",1627],[41,"R-407E",1552],[42,"R-407F",1825],[85,"R-407H",1495],[4,"R-41",92],[43,"R-410A",2088],[44,"R-410B",2229],[45,"R-411A",14],[46,"R-411B",4],[47,"R-413A",2053],[48,"R-415A",22],[49,"R-415B",93],[50,"R-416A",844],[51,"R-417A",2346],[52,"R-417B",3026],[53,"R-418A",3],[54,"R-419A",2967],[55,"R-420A",1258],[56,"R-421A",2631],[57,"R-421B",3190],[58,"R-422A",3143],[59,"R-422B",2526],[60,"R-422C",3085],[61,"R-422D",2729],[62,"R-423A",2280],[63,"R-424A",2440],[64,"R-425A",1505],[65,"R-426A",1509],[66,"R-427A",2138],[67,"R-428A",3607],[68,"R-429A",14],[20,"R-43-10mee",1640],[69,"R-430A",95],[70,"R-431A",38],[71,"R-434A",3245],[72,"R-435A",26],[73,"R-437A",1805],[75,"R-438A",2265],[76,"R-442A",1888],[77,"R-444B",296],[78,"R-448A",1387],[79,"R-449A",1397],[80,"R-450A",605],[84,"R-452A",2140],[86,"R-452B",698],[87,"R-453A",1765],[98,"R-454A",238],[90,"R-454B",466],[92,"R-454C",148],[99,"R-455A",148],[89,"R-469A",1357],[91,"R-472B",526],[81,"R-507A",3985],[82,"R-508A",13214],[83,"R-508B",13396],[88,"R-513A",631],[100,"R-515B",299],[97,"R-600A",3],[95,"R-717",0],[94,"R-744",1],[1,"SF6",22800]];
+const FLUIDO = Object.fromEntries(FLUIDOS.map((f) => [String(f[0]), { id: String(f[0]), nome: f[1], gwp: f[2] }]));
+const FLUIDOS_COMUNS = ['3', '43', '39', '7', '90', '86', '88', '96'];   // R-32, R-410A, R-407C, R-134a, R-454B, R-452B, R-513A, R-290
+const TIPOS_INSTALACAO = [['1', 'Ar condicionado - Monosplit'], ['2', 'Ar condicionado - Multisplit'], ['5', 'Ar condicionado - Bomba de calor'], ['4', 'Ar condicionado - Sistema VRF'],
+  ['3', 'Ar condicionado - Chiller'], ['6', 'Ar condicionado - Outro'], ['7', 'Refrigeração - Doméstico'], ['9', 'Refrigeração - Comercial'], ['8', 'Refrigeração - Industrial'], ['10', 'Refrigeração - Outro']];
+const TIPOS_INT = [['fluid_charge', 'Carga de fluido'], ['fluid_recovery', 'Recuperação de fluido'], ['search_or_leak_detection', 'Pesquisa ou deteção de fugas'], ['leak_repair', 'Reparação de fugas'],
+  ['accompaniment', 'Ação de acompanhamento'], ['verification_test', 'Teste de verificação'], ['instalation', 'Instalação'], ['other', 'Outra']];
+const DESTINOS = [['same_equipment', 'Reutilizado no mesmo equipamento'], ['other_equipment', 'Reutilizado noutro equipamento'], ['recycle', 'Reciclagem'], ['valued', 'Valorização'], ['destruction', 'Destruição']];
+const nomeTipoInt = (k) => (TIPOS_INT.find((t) => t[0] === k) || [k, k])[1];
+const DIAS_AVISO = 60;
+
+// ---------- Regras de verificação de fugas ----------
+// t CO2eq = carga (kg) × GWP / 1000. Isenta: < 5 t (hermeticamente fechada: < 10 t).
+// 5–50 t: 12 meses · 50–500 t: 6 meses · ≥ 500 t: 3 meses; com sistema de deteção de fugas, o dobro.
+const tco2 = (m) => { const f = FLUIDO[m.fluido]; return f ? Math.round((Number(m.cargaKg) || 0) * f.gwp) / 1000 : 0; };
+function periodicidadeFugas(t, hermetico, detecao) {
+  if (t < (hermetico ? 10 : 5)) return 0;
+  const base = t < 50 ? 12 : t < 500 ? 6 : 3;
+  return detecao ? base * 2 : base;
+}
+function proximaVerificacao(m) {
+  if (!m.ativo || !m.periodicidadeMeses) return null;
+  const ult = paraData(m.ultimaVerificacao);
+  let p = ult ? addMeses(ult, m.periodicidadeMeses) : inicioDia(new Date());
+  const ac = paraData(m.acompanhamentoAte);
+  if (ac && ac < p) p = ac;
+  return p;
+}
+const fmtKg = (n) => fmtQtd(n) + ' kg';
+const fmtT = (t) => (Number(t) || 0).toLocaleString('pt-PT', { maximumFractionDigits: 2 }) + ' t CO₂eq';
+function badgePeriodo(m) {
+  if (!m.ativo) return '<span class="maq-periodo isenta">Inativa</span>';
+  if (!m.periodicidadeMeses) return '<span class="maq-periodo isenta">Sem verificação obrigatória</span>';
+  const p = paraData(m.proximaVerificacao);
+  const atr = p && p < inicioDia(new Date());
+  return `<span class="maq-periodo ${atr ? 'atrasada' : ''}">${atr ? 'Verificação em atraso' : 'Verificar até ' + esc(fmtData(p))}</span>`;
+}
+
+// ---------- Contexto (aberta a partir de uma folha de obra ou de um cliente) ----------
+const P0 = new URLSearchParams(location.search);
+const ctx = { cliente: P0.get('cliente') || '', folha: P0.get('folha') || '' };
+let ctxCliente = null;   // { id, nome, morada, codigoPostal, localidade, folhaNumero }
+async function carregarContexto() {
+  if (!ctx.cliente && !ctx.folha) return;
+  try {
+    if (ctx.folha) {
+      const s = await getDoc(doc(db, 'folhas', ctx.folha));
+      if (s.exists()) {
+        const f = s.data();
+        ctx.cliente = f.clienteId;
+        ctxCliente = { id: f.clienteId, nome: f.clienteNome, morada: f.morada || '', codigoPostal: f.codigoPostal || '', localidade: f.localidade || '', folhaNumero: f.numero, dataFolha: f.dataPrevista };
+      }
+    } else if (staff) {
+      const s = await getDoc(doc(db, 'clientes', ctx.cliente));
+      if (s.exists()) { const c = s.data(); ctxCliente = { id: s.id, nome: c.nome, morada: c.morada || '', codigoPostal: c.codigoPostal || '', localidade: c.localidade || '' }; }
+    }
+  } catch (e) { toast(erroFirebase(e), 'erro'); }
+}
+
+// ---------- Lista ----------
+let lista = [];
+let cursor = null;
+const MODOS = ctx.cliente ? [] : staff
+  ? [['verificar', `A verificar (próximos ${DIAS_AVISO} dias)`], ['aipor', 'Intervenções por lançar na AIPOR'], ['procurar', 'Procurar máquina']]
+  : [['procurar', 'Procurar máquina'], ['minhas', 'As minhas intervenções']];
+$('#fModo').innerHTML = MODOS.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
+const modo = () => (ctx.cliente ? 'cliente' : $('#fModo').value);
+$('#fModo').onchange = () => { mostrarBarra(); carregarLista(); };
+$('#btnProcurar').onclick = () => { if (modo() !== 'procurar') $('#fModo').value = 'procurar'; mostrarBarra(); comBotao($('#btnProcurar'), () => carregarLista()); };
+$('#fTexto').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('#btnProcurar').click(); } };
+$('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregarLista(true));
+$('#btnNova').onclick = () => irPara({ nova: 1 });
+function mostrarBarra() {
+  $('#barra').classList.toggle('oculto', !!ctx.cliente);
+  $('#procWrap').classList.toggle('oculto', modo() !== 'procurar');
+  $('#btnNova').classList.toggle('oculto', !(staff || ctx.cliente));
+}
+
+const htmlMaquina = (m) => `
+  <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), m: m.id })}" data-m="${esc(m.id)}">
+    <div class="li-topo"><span class="li-titulo">${esc([m.marca, m.modelo].filter(Boolean).join(' '))}${m.local ? ' · ' + esc(m.local) : ''}</span>${badgePeriodo(m)}</div>
+    <div class="li-sub">${esc(m.clienteNome)}${m.serie ? ' · S/N ' + esc(m.serie) : ''}</div>
+    <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}</div>
+  </a>`;
+const htmlIntervencao = (i) => `
+  <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), i: i.id })}" data-i="${esc(i.id)}">
+    <div class="li-topo"><span class="li-titulo">${esc(fmtData(i.data))} · ${esc(i.clienteNome)}</span>${badgeEstado(i.aiporEstado)}</div>
+    <div class="li-sub">${esc([i.maquina?.marca, i.maquina?.modelo].filter(Boolean).join(' '))}${i.maquina?.serie ? ' · S/N ' + esc(i.maquina.serie) : ''}</div>
+    <div class="li-meta">${esc((i.tipos || []).map(nomeTipoInt).join(', '))} · ${esc(i.tecnicoNome || '')}</div>
+  </a>`;
+
+async function pesquisarMaquinas(texto) {
+  const t = String(texto || '').trim();
+  const palavras = normalizar(t).split(/[^a-z0-9]+/).filter((p) => p.length >= 2).map((p) => p.slice(0, 15));
+  if (!palavras.length) return [];
+  const chave = palavras.reduce((a, b) => (b.length > a.length ? b : a));
+  const snap = await getDocs(query(collection(db, 'maquinas'), where('pesquisa', 'array-contains', chave), limit(30)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((m) => palavras.every((p) => (m.pesquisa || []).includes(p)));
+}
+
+async function carregarLista(mais = false) {
+  if (!mais) { lista = []; cursor = null; $('#lista').innerHTML = '<div class="vazio">A carregar…</div>'; }
+  const md = modo();
+  let docs = [], paginado = true, intervs = false;
+  try {
+    if (md === 'cliente') {
+      paginado = false;
+      const s = await getDocs(query(collection(db, 'maquinas'), where('clienteId', '==', ctx.cliente), limit(100)));
+      docs = s.docs;
+    } else if (md === 'procurar') {
+      paginado = false;
+      if (!$('#fTexto').value.trim()) { $('#lista').innerHTML = '<div class="vazio">Escreva o cliente, a marca, o modelo ou o n.º de série e carregue em Procurar.</div>'; $('#maisWrap').classList.add('oculto'); return; }
+      lista = await pesquisarMaquinas($('#fTexto').value);
+    } else {
+      const c = [];
+      if (md === 'verificar') c.push(where('proximaVerificacao', '<=', Timestamp.fromDate(addDias(inicioDia(new Date()), DIAS_AVISO))), orderBy('proximaVerificacao'));
+      else { intervs = true; c.push(...(md === 'aipor' ? [where('aiporEstado', '==', 'Por lançar'), orderBy('data')] : [where('tecnicoUid', '==', sessao.uid), orderBy('data', 'desc')])); }
+      if (cursor) c.push(startAfter(cursor));
+      c.push(limit(PAGINA_TAM));
+      const s = await getDocs(query(collection(db, intervs ? 'intervencoes' : 'maquinas'), ...c));
+      docs = s.docs;
+      cursor = docs[docs.length - 1] || cursor;
+    }
+    if (docs.length) lista = lista.concat(docs.map((d) => ({ id: d.id, ...d.data() })));
+    if (md === 'cliente') lista.sort((a, b) => (b.ativo - a.ativo) || String(a.local).localeCompare(String(b.local)));
+    $('#maisWrap').classList.toggle('oculto', !paginado || docs.length < PAGINA_TAM);
+    const vazio = { cliente: 'Este cliente ainda não tem máquinas registadas.', procurar: 'Nenhuma máquina encontrada.', verificar: 'Nenhuma máquina para verificar nos próximos ' + DIAS_AVISO + ' dias.', aipor: 'Nenhuma intervenção por lançar na AIPOR.', minhas: 'Ainda não registou intervenções.' }[md];
+    $('#lista').innerHTML = lista.length ? lista.map(intervs ? htmlIntervencao : htmlMaquina).join('') : `<div class="vazio">${esc(vazio)}</div>`;
+  } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
+}
+$('#lista').addEventListener('click', (ev) => {
+  const a = ev.target.closest('a[data-m], a[data-i]');
+  if (!a || ev.metaKey || ev.ctrlKey) return;
+  ev.preventDefault();
+  irPara(a.dataset.m ? { m: a.dataset.m } : { i: a.dataset.i });
+});
+
+// ---------- Navegação ----------
+function ctxParams() { return ctx.folha ? { folha: ctx.folha } : ctx.cliente ? { cliente: ctx.cliente } : {}; }
+function irPara(params) { history.pushState({}, '', pagina('maquinas', params ? { ...ctxParams(), ...params } : ctxParams())); rota(); }
+window.addEventListener('popstate', rota);
+function rota() {
+  const p = new URLSearchParams(location.search);
+  fecharModal();
+  pararContagem();
+  if (p.get('nova')) { formMaquina(null); return; }
+  if (p.get('m') && p.get('editar')) { abrirMaquina(p.get('m'), 'editar'); return; }
+  if (p.get('m') && p.get('intervencao')) { abrirMaquina(p.get('m'), 'intervencao'); return; }
+  if (p.get('m')) { abrirMaquina(p.get('m')); return; }
+  if (p.get('i')) { abrirIntervencao(p.get('i')); return; }
+  $('#vDetalhe').classList.add('oculto');
+  $('#vLista').classList.remove('oculto');
+  if (!lista.length) carregarLista();
+}
+function mostrar(html, voltarTxt, voltarPara) {
+  $('#vLista').classList.add('oculto');
+  const v = $('#vDetalhe');
+  v.classList.remove('oculto');
+  v.innerHTML = `<a href="#" class="voltar" id="voltar">‹ ${esc(voltarTxt)}</a>` + html;
+  $('#voltar').onclick = (ev) => { ev.preventDefault(); irPara(voltarPara); };
+  window.scrollTo(0, 0);
+  return v;
+}
+const textoVoltarLista = () => (ctx.cliente ? 'Máquinas do cliente' : 'Máquinas');
+
+function desenharContexto() {
+  if (!ctx.cliente) return;
+  $('#tituloLista').textContent = 'Máquinas do cliente';
+  $('#subLista').innerHTML = ctxCliente ? `<b>${esc(ctxCliente.nome)}</b>${ctxCliente.localidade ? ' · ' + esc(ctxCliente.localidade) : ''}` : '';
+  $('#contexto').innerHTML = ctx.folha
+    ? `<p style="margin:0 0 10px"><a href="${pagina('folhas', { id: ctx.folha })}" id="voltarFolha">‹ Voltar à ${esc(ctxCliente ? nFO(ctxCliente.folhaNumero) : 'folha de obra')}</a></p>` : '';
+}
+
+// ---------- Máquina: detalhe ----------
+async function abrirMaquina(id, acao = '') {
+  mostrar('<div class="vazio">A carregar…</div>', textoVoltarLista(), null);
+  let m;
+  try {
+    const s = await getDoc(doc(db, 'maquinas', id));
+    if (!s.exists()) { mostrar('<div class="vazio">Máquina não encontrada.</div>', textoVoltarLista(), null); return; }
+    m = { id: s.id, ...s.data() };
+  } catch (e) { mostrar(`<div class="vazio">${esc(erroFirebase(e))}</div>`, textoVoltarLista(), null); return; }
+  if (acao === 'editar') { formMaquina(m); return; }
+  if (acao === 'intervencao') { formIntervencao(m); return; }
+  const f = FLUIDO[m.fluido] || {};
+  mostrar(`
+    <div class="cartao">
+      <div class="det-cab"><div><h1 id="detTitulo">${esc([m.marca, m.modelo].filter(Boolean).join(' '))}</h1><span class="tipo">${esc((TIPOS_INSTALACAO.find((t) => t[0] === m.tipoInstalacao) || ['', ''])[1])}</span></div>${badgePeriodo(m)}</div>
+      <dl class="dl">
+        <div><dt>Cliente</dt><dd>${esc(m.clienteNome)}${m.proprietario && m.proprietario !== m.clienteNome ? `\n<span class="muted">Proprietário: ${esc(m.proprietario)}</span>` : ''}</dd></div>
+        <div><dt>Localização</dt><dd>${esc(m.local || '—')}\n<span class="muted">${esc([m.morada, [m.codigoPostal, m.localidade].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span></dd></div>
+        <div><dt>N.º de série</dt><dd id="detSerie">${esc(m.serie || '—')}${m.ano && m.ano !== '0000' ? ` · ${esc(m.ano)}` : ''}</dd></div>
+        <div><dt>Potência</dt><dd>${esc([m.potE ? 'elétrica ' + fmtQtd(m.potE) + ' kW' : '', m.potC ? 'calor ' + fmtQtd(m.potC) + ' kW' : '', m.potF ? 'frio ' + fmtQtd(m.potF) + ' kW' : ''].filter(Boolean).join(' · ') || '—')}</dd></div>
+        <div><dt>Fluido</dt><dd id="detFluido">${esc(f.nome || '—')} · ${esc(fmtKg(m.cargaKg))} · <b>${esc(fmtT(m.tco2))}</b>${m.hermetico ? '\n<span class="muted">Hermeticamente fechado</span>' : ''}</dd></div>
+        <div><dt>Verificação de fugas</dt><dd id="detPeriodo">${m.periodicidadeMeses ? `De ${m.periodicidadeMeses} em ${m.periodicidadeMeses} meses${m.detecaoFugas ? ' (com sistema de deteção)' : ''}` : 'Não obrigatória (abaixo do limite)'}${m.ultimaVerificacao ? `\n<span class="muted">Última: ${esc(fmtData(m.ultimaVerificacao))}</span>` : ''}${m.acompanhamentoAte ? `\n<span class="muted">Acompanhamento da reparação até ${esc(fmtData(m.acompanhamentoAte))}</span>` : ''}</dd></div>
+      </dl>
+    </div>
+    <div class="cartao acoes" style="justify-content:flex-start">
+      ${m.ativo ? '<button class="btn btn-primario" id="btnIntervencao">Registar intervenção</button>' : ''}
+      <button class="btn" id="btnEditar">Editar</button>
+      ${staff ? `<button class="btn" id="btnAtivo">${m.ativo ? 'Desativar (já não existe)' : 'Reativar'}</button>` : ''}
+    </div>
+    <div class="cartao"><h3 style="margin-top:0">Intervenções</h3><div id="historico"><p class="muted">A carregar…</p></div></div>`, textoVoltarLista(), null);
+  if ($('#btnIntervencao')) $('#btnIntervencao').onclick = () => irPara({ m: m.id, intervencao: 1 });
+  $('#btnEditar').onclick = () => irPara({ m: m.id, editar: 1 });
+  if ($('#btnAtivo')) $('#btnAtivo').onclick = () => comBotao($('#btnAtivo'), async () => {
+    if (m.ativo && !(await confirmar('Desativar esta máquina? Deixa de aparecer nas verificações (por exemplo, foi retirada).', { ok: 'Desativar', perigo: true }))) return;
+    const novo = { ...m, ativo: !m.ativo };
+    try {
+      await updateDoc(doc(db, 'maquinas', m.id), { ativo: novo.ativo, proximaVerificacao: tsOuNull(proximaVerificacao(novo)), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      lista = [];
+      abrirMaquina(m.id);
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+  try {
+    const s = await getDocs(query(collection(db, 'intervencoes'), where('maquinaId', '==', m.id), orderBy('data', 'desc'), limit(20)));
+    const h = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    $('#historico').innerHTML = h.length ? h.map(htmlIntervencao).join('') : '<p class="muted" style="margin:0">Sem intervenções registadas.</p>';
+    $$('#historico a[data-i]').forEach((a) => a.onclick = (ev) => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); irPara({ i: a.dataset.i }); });
+  } catch (e) { $('#historico').innerHTML = `<p class="muted">${esc(erroFirebase(e))}</p>`; }
+}
+const tsOuNull = (d) => (d ? Timestamp.fromDate(d) : null);
+
+// ---------- Máquina: nova / editar ----------
+function formMaquina(m) {
+  const novo = !m;
+  let cliente = novo ? ctxCliente : { id: m.clienteId, nome: m.clienteNome };
+  const anoAtual = new Date().getFullYear();
+  const opFluidos = (sel) => `<option value="">Escolha o fluido</option><optgroup label="Mais usados">${FLUIDOS_COMUNS.map((id) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(FLUIDO[id].nome)}</option>`).join('')}</optgroup>
+    <optgroup label="Todos">${FLUIDOS.filter((f) => !FLUIDOS_COMUNS.includes(String(f[0]))).map((f) => `<option value="${f[0]}" ${String(f[0]) === sel ? 'selected' : ''}>${esc(f[1])}</option>`).join('')}</optgroup>`;
+  const v = m || {};
+  mostrar(`
+    <div class="cartao">
+      <h1 style="margin-top:0">${novo ? 'Nova máquina' : 'Editar máquina'}</h1>
+      <div id="mCli"></div>
+      <div class="grelha-2">
+        <label class="campo"><span>Proprietário do equipamento</span><input id="mProp" maxlength="120" value="${esc(v.proprietario || '')}" placeholder="Se for diferente do cliente"></label>
+        <label class="campo"><span>Localização do equipamento *</span><input id="mLocal" maxlength="80" value="${esc(v.local || '')}" placeholder="ex.: Sala de reuniões, piso 1"></label>
+      </div>
+      <label class="campo"><span>Morada *</span><input id="mMorada" maxlength="150" value="${esc(v.morada || '')}"></label>
+      <div class="grelha-2">
+        <label class="campo"><span>Código postal *</span><input id="mCP" maxlength="8" inputmode="numeric" placeholder="0000-000" value="${esc(v.codigoPostal || '')}"></label>
+        <label class="campo"><span>Localidade</span><input id="mLoc" maxlength="80" value="${esc(v.localidade || '')}"></label>
+      </div>
+    </div>
+    <div class="cartao">
+      <h3 style="margin-top:0">Equipamento</h3>
+      <div class="grelha-2">
+        <label class="campo"><span>Marca *</span><input id="mMarca" maxlength="80" value="${esc(v.marca || '')}" placeholder="ex.: Daikin"></label>
+        <label class="campo"><span>Modelo *</span><input id="mModelo" maxlength="80" value="${esc(v.modelo || '')}"></label>
+        <label class="campo"><span>N.º de série *</span><input id="mSerie" maxlength="60" autocomplete="off" value="${esc(v.serie || '')}"></label>
+        <label class="campo"><span>Ano de fabrico</span><select id="mAno"><option value="0000">Não disponível</option>${Array.from({ length: anoAtual - 1989 }, (_, k) => String(anoAtual - k)).map((a) => `<option ${a === v.ano ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+        <label class="campo"><span>Tipo de instalação *</span><select id="mTipo"><option value="">Escolha</option>${TIPOS_INSTALACAO.map(([id, t]) => `<option value="${id}" ${id === v.tipoInstalacao ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+        <label class="campo"><span>Hermeticamente fechado *</span><select id="mHerm"><option value="">Escolha</option><option value="1" ${v.hermetico === true ? 'selected' : ''}>Sim</option><option value="0" ${v.hermetico === false ? 'selected' : ''}>Não</option></select></label>
+      </div>
+      <div class="grelha-3">
+        <label class="campo"><span>Potência elétrica (kW)</span><input id="mPotE" type="number" inputmode="decimal" min="0" step="any" value="${v.potE || ''}"></label>
+        <label class="campo"><span>Potência calor (kW)</span><input id="mPotC" type="number" inputmode="decimal" min="0" step="any" value="${v.potC || ''}"></label>
+        <label class="campo"><span>Potência frio (kW)</span><input id="mPotF" type="number" inputmode="decimal" min="0" step="any" value="${v.potF || ''}"></label>
+      </div>
+    </div>
+    <div class="cartao">
+      <h3 style="margin-top:0">Fluido</h3>
+      <div class="grelha-2">
+        <label class="campo"><span>Fluido *</span><select id="mFluido">${opFluidos(v.fluido || '')}</select></label>
+        <label class="campo"><span>Carga (kg) *</span><input id="mCarga" type="number" inputmode="decimal" min="0" step="any" value="${v.cargaKg || ''}"></label>
+      </div>
+      <label class="interruptor" style="display:flex;gap:8px;margin:4px 0 8px"><input type="checkbox" id="mDetecao" ${v.detecaoFugas ? 'checked' : ''}> Tem sistema de deteção de fugas</label>
+      <label class="campo"><span>Última verificação de fugas</span><input type="date" id="mUltima" value="${v.ultimaVerificacao ? isoLocal(paraData(v.ultimaVerificacao)) : ''}"></label>
+      <p class="aguarda-phc ok" id="mCalc" style="margin-bottom:0"></p>
+    </div>
+    <div class="msg-erro" id="mErro"></div>
+    <div class="acoes"><button class="btn" id="mCancelar">Cancelar</button><button class="btn btn-primario" id="mGuardar">${novo ? 'Guardar máquina' : 'Guardar alterações'}</button></div>`,
+  novo ? textoVoltarLista() : 'Máquina', novo ? null : { m: m.id });
+  $('#mCancelar').onclick = () => irPara(novo ? null : { m: m.id });
+
+  const preencherMorada = (c) => {
+    if (!c) return;
+    if (!$('#mMorada').value) $('#mMorada').value = c.morada || '';
+    if (!$('#mCP').value) $('#mCP').value = c.codigoPostal || '';
+    if (!$('#mLoc').value) $('#mLoc').value = c.localidade || '';
+  };
+  const desenharCliente = () => {
+    if (cliente || !novo) {
+      $('#mCli').innerHTML = `<div class="cliente-escolhido"><div><span class="muted">Cliente</span><br><b>${esc(cliente.nome)}</b></div>${novo && staff && !ctx.cliente ? '<button class="btn" type="button" id="mTrocar">Trocar</button>' : ''}</div>`;
+      if ($('#mTrocar')) $('#mTrocar').onclick = () => { cliente = null; desenharCliente(); };
+      return;
+    }
+    $('#mCli').innerHTML = `<label class="campo"><span>Cliente *</span><div class="linha-proc"><input id="mCProc" placeholder="Nome ou NIF do cliente" autocomplete="off"><button class="btn" type="button" id="mCBtn">Procurar</button></div></label><div id="mCRes"></div>`;
+    const procurar = () => comBotao($('#mCBtn'), async () => {
+      const l = await pesquisarClientes($('#mCProc').value, { soAtivos: true }).catch((e) => { toast(erroFirebase(e), 'erro'); return []; });
+      $('#mCRes').innerHTML = l.map((c, k) => `<button type="button" class="artigo-op" data-c="${k}"><b>${esc(c.nome)}</b> <span class="muted">${esc(c.nif || '')} · ${esc(c.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente encontrado.</p>';
+      $$('[data-c]').forEach((b) => b.onclick = () => { const c = l[+b.dataset.c]; cliente = { id: c.id, nome: c.nome, morada: c.morada, codigoPostal: c.codigoPostal, localidade: c.localidade }; preencherMorada(cliente); desenharCliente(); });
+    });
+    $('#mCBtn').onclick = procurar;
+    $('#mCProc').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); procurar(); } };
+  };
+  desenharCliente();
+  if (novo) preencherMorada(cliente);
+
+  const ler = () => {
+    const num = (id) => r3(String($(id).value).replace(',', '.'));
+    const d = {
+      proprietario: $('#mProp').value.trim(), local: $('#mLocal').value.trim(), morada: $('#mMorada').value.trim(),
+      codigoPostal: $('#mCP').value.trim(), localidade: $('#mLoc').value.trim(),
+      marca: $('#mMarca').value.trim(), modelo: $('#mModelo').value.trim(), serie: limparSerie($('#mSerie').value), ano: $('#mAno').value,
+      tipoInstalacao: $('#mTipo').value, hermetico: $('#mHerm').value === '1', hermeticoEscolhido: $('#mHerm').value !== '',
+      potE: num('#mPotE'), potC: num('#mPotC'), potF: num('#mPotF'),
+      fluido: $('#mFluido').value, cargaKg: num('#mCarga'), detecaoFugas: $('#mDetecao').checked,
+      ultimaVerificacao: $('#mUltima').value ? deIsoLocal($('#mUltima').value) : null,
+    };
+    d.tco2 = tco2(d);
+    d.periodicidadeMeses = periodicidadeFugas(d.tco2, d.hermetico, d.detecaoFugas);
+    return d;
+  };
+  const calc = () => {
+    const d = ler();
+    $('#mCalc').textContent = d.fluido && d.cargaKg ? `${fmtT(d.tco2)} · ${d.periodicidadeMeses ? `verificação de fugas de ${d.periodicidadeMeses} em ${d.periodicidadeMeses} meses` : 'sem verificação de fugas obrigatória'}` : 'Indique o fluido e a carga para calcular as t CO₂eq e a verificação de fugas.';
+  };
+  ['#mFluido', '#mCarga', '#mHerm', '#mDetecao'].forEach((s) => { $(s).addEventListener('input', calc); $(s).addEventListener('change', calc); });
+  calc();
+
+  $('#mGuardar').onclick = () => {
+    const erro = (t) => { $('#mErro').textContent = t; };
+    const d = ler();
+    if (!cliente) return erro('Escolha o cliente.');
+    if (!d.local) return erro('Indique onde está o equipamento (ex.: sala, piso, cobertura).');
+    if (!d.morada) return erro('Indique a morada.');
+    if (!/^\d{4}-\d{3}$/.test(d.codigoPostal)) return erro('Código postal no formato 0000-000.');
+    if (!d.marca || !d.modelo) return erro('Indique a marca e o modelo.');
+    if (d.serie.length < 3) return erro('Indique o n.º de série.');
+    if (!d.tipoInstalacao) return erro('Escolha o tipo de instalação.');
+    if (!d.hermeticoEscolhido) return erro('Indique se é hermeticamente fechado.');
+    if (!d.fluido) return erro('Escolha o fluido.');
+    if (!(d.cargaKg > 0)) return erro('Indique a carga de fluido em kg.');
+    if (d.ultimaVerificacao && d.ultimaVerificacao > new Date()) return erro('A última verificação não pode ser no futuro.');
+    delete d.hermeticoEscolhido;
+    comBotao($('#mGuardar'), async () => {
+      const dados = {
+        ...d, clienteId: cliente.id, clienteNome: cliente.nome,
+        ultimaVerificacao: tsOuNull(d.ultimaVerificacao),
+        acompanhamentoAte: novo ? null : (m.acompanhamentoAte || null),
+        ativo: novo ? true : m.ativo,
+        pesquisa: tokensPesquisa(cliente.nome, d.proprietario, d.marca, d.modelo, d.serie, d.local, d.localidade).slice(0, 400),
+        atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
+      };
+      dados.proximaVerificacao = tsOuNull(proximaVerificacao(dados));
+      try {
+        if (novo) {
+          const ref = doc(collection(db, 'maquinas'));
+          await setDoc(ref, { ...dados, criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
+          toast('Máquina registada.', 'ok');
+          lista = [];
+          history.replaceState({}, '', pagina('maquinas', { ...ctxParams(), m: ref.id }));
+          abrirMaquina(ref.id);
+        } else {
+          await updateDoc(doc(db, 'maquinas', m.id), dados);
+          toast('Máquina atualizada.', 'ok');
+          lista = [];
+          irPara({ m: m.id });
+        }
+      } catch (e) { erro(erroFirebase(e)); }
+    });
+  };
+}
+
+// ---------- Intervenção: nova ----------
+function formIntervencao(m) {
+  const hoje = isoLocal(new Date());
+  mostrar(`
+    <div class="cartao">
+      <h1 style="margin-top:0">Intervenção</h1>
+      <p class="muted" style="margin-top:-6px">${esc([m.marca, m.modelo].filter(Boolean).join(' '))} · S/N ${esc(m.serie)} · ${esc(m.local)}<br>${esc(m.clienteNome)} · ${esc((FLUIDO[m.fluido] || {}).nome || '')} ${esc(fmtKg(m.cargaKg))}</p>
+      ${ctxCliente && ctxCliente.folhaNumero ? `<p class="muted">Folha de obra: <b>${esc(nFO(ctxCliente.folhaNumero))}</b></p>` : ''}
+      <label class="campo"><span>Data da intervenção *</span><input type="date" id="iData" value="${hoje}" max="${hoje}"></label>
+      <h3>Tipo de intervenção *</h3>
+      <div class="check-grelha">${TIPOS_INT.map(([k, t]) => `<label><input type="checkbox" data-t="${k}"> ${esc(t)}</label>`).join('')}</div>
+      <label class="campo oculto" id="iOutroWrap"><span>Descreva a outra intervenção *</span><textarea id="iOutro" maxlength="500" rows="2"></textarea></label>
+      <p class="aguarda-phc oculto" id="iNotaRep">Depois de uma reparação de fugas, tem de fazer uma ação de acompanhamento até um mês depois.</p>
+    </div>
+    <div class="cartao oculto" id="iCargaWrap">
+      <h3 style="margin-top:0">Fluido carregado</h3>
+      <label class="campo"><span>Fluido</span><select id="iFluidoC">${FLUIDOS.map((f) => `<option value="${f[0]}" ${String(f[0]) === m.fluido ? 'selected' : ''}>${esc(f[1])}</option>`).join('')}</select></label>
+      <div class="grelha-3">
+        <label class="campo"><span>Virgem (kg)</span><input id="iVirgem" type="number" inputmode="decimal" min="0" step="any"></label>
+        <label class="campo"><span>Reciclado/recuperado (kg)</span><input id="iReciclado" type="number" inputmode="decimal" min="0" step="any"></label>
+        <label class="campo"><span>Valorizado (kg)</span><input id="iValorizado" type="number" inputmode="decimal" min="0" step="any"></label>
+      </div>
+    </div>
+    <div class="cartao oculto" id="iRecWrap">
+      <h3 style="margin-top:0">Fluido recuperado</h3>
+      <label class="campo"><span>Quantidade recuperada (kg) *</span><input id="iRecuperado" type="number" inputmode="decimal" min="0" step="any"></label>
+      <p class="muted" style="margin:4px 0">Destino *</p>
+      <div class="check-grelha">${DESTINOS.map(([k, t]) => `<label><input type="checkbox" data-dest="${k}"> ${esc(t)}</label>`).join('')}</div>
+      <label class="campo oculto" id="iDestrWrap"><span>Onde foi destruído *</span><textarea id="iDestr" maxlength="500" rows="2"></textarea></label>
+    </div>
+    <div class="cartao">
+      <label class="campo" style="margin:0"><span>Observações</span><textarea id="iComent" maxlength="2000" rows="3"></textarea></label>
+    </div>
+    <div class="msg-erro" id="iErro"></div>
+    <div class="acoes"><button class="btn" id="iCancelar">Cancelar</button><button class="btn btn-primario" id="iGuardar">Guardar intervenção</button></div>`, 'Máquina', { m: m.id });
+  $('#iCancelar').onclick = () => irPara({ m: m.id });
+  const tipos = () => $$('[data-t]').filter((c) => c.checked).map((c) => c.dataset.t);
+  const destinos = () => $$('[data-dest]').filter((c) => c.checked).map((c) => c.dataset.dest);
+  const mostrarSeccoes = () => {
+    const t = tipos();
+    $('#iOutroWrap').classList.toggle('oculto', !t.includes('other'));
+    $('#iCargaWrap').classList.toggle('oculto', !t.includes('fluid_charge'));
+    $('#iRecWrap').classList.toggle('oculto', !t.includes('fluid_recovery'));
+    $('#iNotaRep').classList.toggle('oculto', !(t.includes('leak_repair') && !t.includes('accompaniment')));
+    $('#iDestrWrap').classList.toggle('oculto', !destinos().includes('destruction'));
+  };
+  $$('[data-t], [data-dest]').forEach((c) => c.onchange = mostrarSeccoes);
+
+  $('#iGuardar').onclick = () => {
+    const erro = (t) => { $('#iErro').textContent = t; };
+    const num = (id) => r3(String($(id).value).replace(',', '.'));
+    const t = tipos();
+    const data = $('#iData').value ? deIsoLocal($('#iData').value, '12:00') : null;
+    if (!data || data > addDias(new Date(), 1)) return erro('Indique a data da intervenção (não pode ser no futuro).');
+    if (!t.length) return erro('Escolha pelo menos um tipo de intervenção.');
+    if (t.includes('other') && $('#iOutro').value.trim().length < 3) return erro('Descreva a outra intervenção.');
+    const carga = t.includes('fluid_charge') ? { fluido: $('#iFluidoC').value, virgem: num('#iVirgem'), reciclado: num('#iReciclado'), valorizado: num('#iValorizado') } : null;
+    if (carga && !(carga.virgem + carga.reciclado + carga.valorizado > 0)) return erro('Indique quanto fluido carregou (kg).');
+    const recuperadoKg = t.includes('fluid_recovery') ? num('#iRecuperado') : 0;
+    if (t.includes('fluid_recovery') && !(recuperadoKg > 0)) return erro('Indique quanto fluido recuperou (kg).');
+    if (t.includes('fluid_recovery') && !destinos().length) return erro('Indique o destino do fluido recuperado.');
+    if (destinos().includes('destruction') && $('#iDestr').value.trim().length < 3) return erro('Indique onde foi destruído o fluido.');
+    comBotao($('#iGuardar'), async () => {
+      const snap = {};
+      for (const k of ['proprietario', 'local', 'morada', 'codigoPostal', 'localidade', 'marca', 'modelo', 'serie', 'ano', 'potE', 'potC', 'potF', 'tipoInstalacao', 'hermetico', 'fluido', 'cargaKg', 'tco2']) snap[k] = m[k] ?? '';
+      const iv = {
+        maquinaId: m.id, clienteId: m.clienteId, clienteNome: m.clienteNome, maquina: snap,
+        data: Timestamp.fromDate(data), tipos: t, outroDescricao: t.includes('other') ? $('#iOutro').value.trim() : '',
+        carga, recuperadoKg, destinos: t.includes('fluid_recovery') ? destinos() : [],
+        destruicaoDescricao: destinos().includes('destruction') ? $('#iDestr').value.trim() : '',
+        comentarios: $('#iComent').value.trim(),
+        folhaId: ctx.folha || '', folhaNumero: (ctxCliente && ctxCliente.folhaNumero) || '',
+        tecnicoUid: sessao.uid, tecnicoNome: sessao.nome || sessao.email,
+        aiporEstado: 'Por lançar',
+        criadoEm: serverTimestamp(), criadoPor: sessao.uid, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
+      };
+      // calendário de verificação de fugas da máquina
+      const novo = { ...m };
+      if (t.includes('search_or_leak_detection') || t.includes('accompaniment')) {
+        const u = paraData(m.ultimaVerificacao);
+        if (!u || data > u) novo.ultimaVerificacao = data;
+      }
+      if (t.includes('accompaniment')) novo.acompanhamentoAte = null;
+      if (t.includes('leak_repair') && !t.includes('accompaniment')) novo.acompanhamentoAte = addMeses(data, 1);
+      const prox = proximaVerificacao(novo);
+      try {
+        const ref = doc(collection(db, 'intervencoes'));
+        const b = writeBatch(db);
+        b.set(ref, iv);
+        const mud = {};
+        if (paraData(novo.ultimaVerificacao)?.getTime() !== paraData(m.ultimaVerificacao)?.getTime()) mud.ultimaVerificacao = tsOuNull(paraData(novo.ultimaVerificacao));
+        if (paraData(novo.acompanhamentoAte)?.getTime() !== paraData(m.acompanhamentoAte)?.getTime()) mud.acompanhamentoAte = tsOuNull(paraData(novo.acompanhamentoAte));
+        if (prox?.getTime() !== paraData(m.proximaVerificacao)?.getTime()) mud.proximaVerificacao = tsOuNull(prox);
+        if (Object.keys(mud).length) b.update(doc(db, 'maquinas', m.id), { ...mud, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+        await b.commit();
+        toast('Intervenção registada.', 'ok');
+        lista = [];
+        history.replaceState({}, '', pagina('maquinas', { ...ctxParams(), i: ref.id }));
+        abrirIntervencao(ref.id);
+      } catch (e) { erro(erroFirebase(e)); }
+    });
+  };
+}
+
+// ---------- Intervenção: detalhe e AIPOR ----------
+const n3 = (x) => ((Number(x) || 0) ? String(r3(x)) : '');
+function dadosAipor(i) {
+  const m = i.maquina || {};
+  const d = {
+    intervention_date: isoLocal(paraData(i.data)),
+    client_name: i.clienteNome, client_equipment_owner: m.proprietario || i.clienteNome, client_equipment_location: m.local || '',
+    client_address: [m.morada, m.localidade].filter(Boolean).join(', '), client_post_code: m.codigoPostal || '',
+    equipment_brand_id: m.marca || '', equipment_model: m.modelo || '', equipment_serial_number: m.serie || '', equipment_building_date: m.ano || '0000',
+    equipment_power_output: n3(m.potE), equipment_heat_output: n3(m.potC), equipment_cold_output: n3(m.potF),
+    equipment_installation_type_id: m.tipoInstalacao || '', equipment_hermetically_closed: m.hermetico ? '1' : '0',
+    fluid_existent_id: m.fluido || '', fluid_existent_weight: n3(m.cargaKg),
+  };
+  for (const [k] of TIPOS_INT) d['fluid_intervention_type_' + k] = (i.tipos || []).includes(k);
+  d.fluid_intervention_type_other_description = i.outroDescricao || '';
+  d.fluid_charged_type_id = i.carga ? i.carga.fluido : '';
+  d.fluid_charged_virgin_weight = i.carga ? n3(i.carga.virgem) : '';
+  d.fluid_charged_recycled_recovered_weight = i.carga ? n3(i.carga.reciclado) : '';
+  d.fluid_charged_valued_weight = i.carga ? n3(i.carga.valorizado) : '';
+  d.fluid_recovered_weight = n3(i.recuperadoKg);
+  for (const [k] of DESTINOS) d['fluid_recovered_destination_' + k] = (i.destinos || []).includes(k);
+  d.fluid_recovered_destination_destruction_description = i.destruicaoDescricao || '';
+  d.fluid_intervention_comments = [i.comentarios, i.folhaNumero ? nFO(i.folhaNumero) : ''].filter(Boolean).join(' · ');
+  return d;
+}
+
+// Marcador (bookmarklet) para a página «Nova intervenção» da AIPOR: lê os dados copiados e preenche o formulário.
+const MARCADOR_AIPOR = 'javascript:' + encodeURIComponent(`(async()=>{
+if(!/aipor/.test(location.host)&&!window.__testeAipor){alert('Abra primeiro, na AIPOR, a página da nova intervenção e carregue aqui outra vez.');return}
+let t='';try{t=await navigator.clipboard.readText()}catch(e){}
+if(!/"aipor"/.test(t))t=prompt('Cole aqui (Ctrl+V) os dados copiados na plataforma da climatização:')||'';
+let d=null;try{d=JSON.parse(t).aipor}catch(e){}
+if(!d){alert('Os dados colados não são da plataforma. Copie-os outra vez.');return}
+const N=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const J=window.jQuery,falta=[];
+const el=n=>[...document.getElementsByName(n)].find(e=>e.type!=='hidden');
+const put=(n,v)=>{const e=el(n);if(!e){falta.push(n);return}
+if(e.type==='checkbox')e.checked=!!v;
+else if(n==='equipment_brand_id'){const a=N(v),ops=[...e.options].filter(o=>o.value&&a),m1=f=>ops.filter(f).sort((x,y)=>x.value-y.value)[0];const o=m1(o=>N(o.text)===a)||m1(o=>N(o.text).startsWith(a));if(o)e.value=o.value;else falta.push('marca '+v)}
+else e.value=v==null?'':v;
+e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));if(J)J(e).trigger('change')};
+for(const k in d){if(k!=='intervention_date')put(k,d[k])}
+const dt=document.getElementById('intervention-date');
+if(dt&&d.intervention_date){const p=d.intervention_date.split('-');const r=J&&J(dt).data('daterangepicker');
+if(r&&window.moment){const x=moment(d.intervention_date,'YYYY-MM-DD');r.setStartDate(x);r.setEndDate(x);dt.value=x.format(r.locale.format)}else dt.value=p[2]+'-'+p[1]+'-'+p[0];
+dt.dispatchEvent(new Event('change',{bubbles:true}))}
+try{if(window.conversor)conversor()}catch(e){}
+try{if(window.checkRepFugas)checkRepFugas()}catch(e){}
+alert('Ficha preenchida. Confira tudo antes de gravar na AIPOR.'+(falta.length?' Falta preencher à mão: '+falta.join(', ')+'.':''))})()`);
+
+async function abrirIntervencao(id) {
+  mostrar('<div class="vazio">A carregar…</div>', textoVoltarLista(), null);
+  let i;
+  try {
+    const s = await getDoc(doc(db, 'intervencoes', id));
+    if (!s.exists()) { mostrar('<div class="vazio">Intervenção não encontrada.</div>', textoVoltarLista(), null); return; }
+    i = { id: s.id, ...s.data() };
+  } catch (e) { mostrar(`<div class="vazio">${esc(erroFirebase(e))}</div>`, textoVoltarLista(), null); return; }
+  const m = i.maquina || {};
+  const meu = staff || i.tecnicoUid === sessao.uid;
+  const carga = i.carga ? [['virgem', i.carga.virgem], ['reciclado', i.carga.reciclado], ['valorizado', i.carga.valorizado]].filter(([, x]) => x).map(([k, x]) => fmtKg(x) + ' ' + k).join(' · ') : '';
+  mostrar(`
+    <div class="cartao">
+      <div class="det-cab"><div><h1 id="detTitulo">Intervenção de ${esc(fmtData(i.data))}</h1><span class="tipo">${esc(i.tecnicoNome || '')}${i.folhaNumero ? ' · ' + esc(nFO(i.folhaNumero)) : ''}</span></div>${badgeEstado(i.aiporEstado)}</div>
+      <dl class="dl">
+        <div><dt>Máquina</dt><dd><a href="${pagina('maquinas', { ...ctxParams(), m: i.maquinaId })}" id="linkMaquina">${esc([m.marca, m.modelo].filter(Boolean).join(' '))}</a>\n<span class="muted">S/N ${esc(m.serie || '—')} · ${esc(m.local || '')}</span></dd></div>
+        <div><dt>Cliente</dt><dd>${esc(i.clienteNome)}</dd></div>
+        <div><dt>Intervenção</dt><dd id="detTipos">${esc((i.tipos || []).map(nomeTipoInt).join(', '))}${i.outroDescricao ? '\n' + esc(i.outroDescricao) : ''}</dd></div>
+        ${carga ? `<div><dt>Fluido carregado</dt><dd>${esc((FLUIDO[i.carga.fluido] || {}).nome || '')} · ${esc(carga)}</dd></div>` : ''}
+        ${i.recuperadoKg ? `<div><dt>Fluido recuperado</dt><dd>${esc(fmtKg(i.recuperadoKg))}\n<span class="muted">${esc((i.destinos || []).map((k) => (DESTINOS.find((x) => x[0] === k) || [k, k])[1]).join(', '))}${i.destruicaoDescricao ? ' — ' + esc(i.destruicaoDescricao) : ''}</span></dd></div>` : ''}
+        ${i.comentarios ? `<div><dt>Observações</dt><dd>${esc(i.comentarios)}</dd></div>` : ''}
+      </dl>
+    </div>
+    ${meu && i.aiporEstado === 'Por lançar' ? `
+    <div class="cartao" id="cartaoAipor">
+      <h3 style="margin-top:0">Lançar na AIPOR</h3>
+      <ol style="padding-left:20px;margin:0 0 10px">
+        <li>Carregue em <b>Copiar dados</b>.</li>
+        <li>Abra a <a href="https://app.aipor.pt/interventions/add" target="_blank" rel="noopener">nova intervenção na AIPOR</a> (entre com a sua conta).</li>
+        <li>Carregue no marcador <b>Preencher AIPOR</b> da barra de favoritos e confira a ficha antes de gravar.</li>
+        <li>Volte aqui e carregue em <b>Marcar como lançada</b>.</li>
+      </ol>
+      <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap">
+        <button class="btn btn-primario" id="btnCopiarAipor">Copiar dados</button>
+        <button class="btn" id="btnLancada">Marcar como lançada</button>
+        ${staff ? '<button class="btn btn-perigo" id="btnAnularInt">Anular</button>' : ''}
+      </div>
+      <details style="margin-top:10px"><summary>Instalar o marcador «Preencher AIPOR» (uma vez, no computador)</summary>
+        <p class="muted">Com a barra de favoritos visível (Ctrl+Shift+B), arraste este botão para lá:</p>
+        <a class="marcador-aipor" id="marcadorAipor" href="${esc(MARCADOR_AIPOR)}" onclick="return false">Preencher AIPOR</a>
+      </details>
+      <textarea id="txtAipor" class="oculto" rows="4" readonly style="width:100%;margin-top:8px"></textarea>
+    </div>` : ''}
+    ${i.aiporEstado === 'Lançada' ? `<div class="cartao"><p class="ok-at" style="margin:0" id="aiporOk">Lançada na AIPOR${i.aiporEm ? ' em ' + esc(fmtDataHora(i.aiporEm)) : ''}.</p></div>` : ''}`,
+  textoVoltarLista(), null);
+  $('#linkMaquina').onclick = (ev) => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); irPara({ m: i.maquinaId }); };
+  if ($('#btnCopiarAipor')) $('#btnCopiarAipor').onclick = async () => {
+    const txt = JSON.stringify({ aipor: dadosAipor(i) });
+    try { await navigator.clipboard.writeText(txt); toast('Dados copiados. Abra a AIPOR e carregue em «Preencher AIPOR».', 'ok', 5000); }
+    catch (e) { const t = $('#txtAipor'); t.value = txt; t.classList.remove('oculto'); t.select(); toast('Copie o texto selecionado (Ctrl+C).', 'info', 5000); }
+  };
+  const mudar = (btn, estado, msg) => comBotao(btn, async () => {
+    try {
+      await updateDoc(doc(db, 'intervencoes', i.id), { aiporEstado: estado, aiporEm: serverTimestamp(), aiporPor: sessao.uid, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      toast(msg, 'ok');
+      lista = [];
+      abrirIntervencao(i.id);
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+  if ($('#btnLancada')) $('#btnLancada').onclick = () => mudar($('#btnLancada'), 'Lançada', 'Marcada como lançada na AIPOR.');
+  if ($('#btnAnularInt')) $('#btnAnularInt').onclick = async () => {
+    if (await confirmar('Anular esta intervenção? Não vai para a AIPOR.', { ok: 'Anular', perigo: true })) mudar($('#btnAnularInt'), 'Anulada', 'Intervenção anulada.');
+  };
+}
+
+// ---------- Arranque ----------
+await carregarContexto();
+desenharContexto();
+mostrarBarra();
+rota();
+
+</script>
+</body>
+</html>

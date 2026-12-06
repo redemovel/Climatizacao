@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-06 — fornecedores (PontePHC) e compras de material (registos, Registo de Material AC)
+// Atualizado: 2026-12-06 (2) — máquinas com gases fluorados (maquinas) e intervenções para a AIPOR (intervencoes)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -272,6 +272,59 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/registos/$(id)).data.criadoPor == request.auth.uid;
         allow delete: if false;
       }
+    }
+
+    // ---------- Máquinas com gases fluorados (parque de equipamentos dos clientes) ----------
+    // Sem preços: técnicos, backoffice e Master leem e registam. Nunca se apagam: desativam-se (só o staff).
+    function maquinaValida(d) {
+      return d.clienteId is string && d.clienteId.size() > 0
+        && d.clienteNome is string && d.clienteNome.size() > 0 && d.clienteNome.size() <= 200
+        && d.marca is string && d.marca.size() >= 1 && d.marca.size() <= 80
+        && d.modelo is string && d.modelo.size() <= 80
+        && d.serie is string && d.serie.size() <= 60
+        && d.local is string && d.local.size() <= 80
+        && d.fluido is string && d.fluido.size() <= 5
+        && d.cargaKg is number && d.cargaKg >= 0 && d.cargaKg <= 100000
+        && d.hermetico is bool && d.detecaoFugas is bool && d.ativo is bool
+        && d.periodicidadeMeses is int && d.periodicidadeMeses >= 0 && d.periodicidadeMeses <= 24
+        && (d.proximaVerificacao == null || d.proximaVerificacao is timestamp)
+        && (d.ultimaVerificacao == null || d.ultimaVerificacao is timestamp)
+        && (!('pesquisa' in d) || (d.pesquisa is list && d.pesquisa.size() <= 400));
+    }
+    function equipaTecnica() { return ativo() && perfil() in ['master', 'backoffice', 'tecnico']; }
+    match /maquinas/{id} {
+      allow read: if equipaTecnica();
+      allow create: if equipaTecnica() && maquinaValida(request.resource.data)
+        && request.resource.data.ativo == true
+        && request.resource.data.criadoPor == request.auth.uid && request.resource.data.atualizadoPor == request.auth.uid
+        && exists(/databases/$(database)/documents/clientes/$(request.resource.data.clienteId));
+      allow update: if equipaTecnica() && maquinaValida(request.resource.data)
+        && !alterados().hasAny(['criadoEm', 'criadoPor', 'criadoPorNome']) && quemAlterouCerto()
+        && (eStaff() || !alterados().hasAny(['ativo', 'clienteId']));
+      allow delete: if false;
+    }
+
+    // ---------- Intervenções nas máquinas (fichas a lançar na AIPOR) ----------
+    function intervencaoValida(d) {
+      return d.maquinaId is string && d.clienteId is string && d.clienteNome is string
+        && d.data is timestamp && d.maquina is map
+        && d.tecnicoUid is string && d.tipos is list && d.tipos.size() >= 1 && d.tipos.size() <= 8
+        && d.aiporEstado in ['Por lançar', 'Lançada', 'Anulada']
+        && (!('comentarios' in d) || (d.comentarios is string && d.comentarios.size() <= 2000))
+        && (!('outroDescricao' in d) || (d.outroDescricao is string && d.outroDescricao.size() <= 500));
+    }
+    match /intervencoes/{id} {
+      allow read: if equipaTecnica();
+      allow create: if equipaTecnica() && intervencaoValida(request.resource.data)
+        && request.resource.data.aiporEstado == 'Por lançar'
+        && request.resource.data.tecnicoUid == request.auth.uid && request.resource.data.criadoPor == request.auth.uid
+        && exists(/databases/$(database)/documents/maquinas/$(request.resource.data.maquinaId));
+      // depois de criada só muda o estado na AIPOR (o autor ou o staff); anular: só o staff
+      allow update: if equipaTecnica() && intervencaoValida(request.resource.data)
+        && alterados().hasOnly(['aiporEstado', 'aiporEm', 'aiporPor', 'atualizadoEm', 'atualizadoPor']) && quemAlterouCerto()
+        && resource.data.aiporEstado == 'Por lançar'
+        && (eStaff() || (resource.data.tecnicoUid == request.auth.uid && request.resource.data.aiporEstado == 'Lançada'));
+      allow delete: if false;
     }
 
     // ---------- Emails a enviar (relatório ao cliente): a PontePHC envia pelo Exchange e marca o estado ----------

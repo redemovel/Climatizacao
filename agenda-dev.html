@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 18:44 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 19:29 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -328,6 +328,19 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .estado-gravado { background: var(--azul-claro); color: var(--azul-esc); }
 .lista-item.b-por-gravar { border-left-color: #f0a020; }
 .lista-item.b-gravado { border-left-color: var(--azul); }
+.aguarda-phc { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: var(--raio); padding: 10px; margin: 0 0 10px; }
+.aguarda-phc.ok { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.contagem-tempo { font-variant-numeric: tabular-nums; font-size: 1.1em; }
+.maq-periodo { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; background: #e0f2f1; color: #00585a; }
+.maq-periodo.atrasada { background: #fee2e2; color: #991b1b; }
+.maq-periodo.isenta { background: #f1f5f9; color: #475569; }
+.check-grelha { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 6px 0 10px; }
+.check-grelha label { display: flex; gap: 10px; align-items: center; justify-content: flex-start; text-align: left; padding: 8px 10px; border: 1px solid var(--linha); border-radius: var(--raio); }
+.check-grelha input { width: 22px; height: 22px; min-height: 0; flex: 0 0 auto; margin: 0; }
+@media (min-width: 600px) { .check-grelha { grid-template-columns: 1fr 1fr; } }
+.marcador-aipor { display: inline-block; padding: 8px 12px; border: 2px dashed var(--primaria, #008689); border-radius: var(--raio); font-weight: 600; text-decoration: none; }
+.estado-por-lancar { background: #fff4e5; color: #8a4b00; }
+.estado-lancada { background: #ecfdf5; color: #065f46; }
 
 </style>
 </head>
@@ -371,7 +384,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 18:44 UTC';
+const BUILD = '2026-12-06 19:29 UTC';
 const PAGINA = 'agenda';
 
 const FIREBASE_CONFIG = {
@@ -557,6 +570,7 @@ let SESSAO = null;
 
 const ICONES = {
   registos: '<svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.6-1.4 2.4A2 2 0 0 0 7 17h12v-2H7.4l1.1-2h7.5a2 2 0 0 0 1.7-1l3.6-6.5A1 1 0 0 0 20.4 4H5.2l-.9-2z"/></svg>',
+  maquinas: '<svg viewBox="0 0 24 24"><path d="M2 4h20v9H2zm2 2v2h16V6zm1 4v1h14v-1zM7 15h2v3H7zm4 0h2v5h-2zm4 0h2v3h-2z"/></svg>',
   agenda: '<svg viewBox="0 0 24 24"><path d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zM5 9h14v11H5zm2 2v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg>',
   folhas: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12v2h8v-2zm0 4v2h8v-2z"/></svg>',
   clientes: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>',
@@ -571,6 +585,7 @@ const MENU = [
   { id: 'folhas', label: 'Folhas de obra', curto: 'Folhas', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'guias', label: 'Guias', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'registos', label: 'Compras', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'maquinas', label: 'Máquinas', curto: 'Máquinas', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'contratos', label: 'Contratos', perfis: ['master', 'backoffice'] },
   { id: 'clientes', label: 'Clientes', perfis: ['master', 'backoffice'] },
   { id: 'orcamentos', label: 'Orçamentos', curto: 'Orçam.', perfis: ['master'] },
@@ -818,6 +833,31 @@ async function pedirSincronizacao(btn, aoConcluir) {
 // ---------- Folhas de obra: criação (partilhada pela página Folhas e pela geração dos contratos) ----------
 // Prefixos para a pesquisa (n.º, cliente, NIF, avaria) — iguais aos que a PontePHC grava nas folhas do PHC.
 // N.º da folha para mostrar: só o sequencial («FO-2026-0005» → «FO 5»); guardado continua com o ano (único e pesquisável).
+// ---------- Contagem até à gravação no PHC (PontePHC) ----------
+// Mostra quanto falta, em princípio, para o documento estar gravado no PHC; depois confirma de 30 em 30 s (máx. 15 min).
+const PRAZO_PHC_MIN = { registo: 2, guia: 8 };
+let _contagem = null;
+function pararContagem() { if (_contagem) { clearInterval(_contagem); _contagem = null; } }
+function contagemPHC(el, desde, minutos, texto, verificar) {
+  pararContagem();
+  if (!el) return;
+  const fim = (paraData(desde) || new Date()).getTime() + minutos * 60000;
+  let proxima = 0, ocupado = false;
+  const mmss = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const tick = async () => {
+    if (!el.isConnected) { pararContagem(); return; }
+    const falta = Math.ceil((fim - Date.now()) / 1000);
+    if (falta > 0) { el.innerHTML = `${esc(texto)} <b class="contagem-tempo">${mmss(falta)}</b>`; return; }
+    if (Date.now() - fim > 15 * 60000) { el.innerHTML = 'Ainda não gravado no PHC. Se demorar, avise o escritório (a PontePHC pode estar parada).'; pararContagem(); return; }
+    el.innerHTML = 'A confirmar a gravação no PHC… <span class="muted">(volta a ver de 30 em 30 s)</span>';
+    if (ocupado || Date.now() < proxima) return;
+    ocupado = true; proxima = Date.now() + 30000;
+    try { await verificar(); } catch (e) { /* tenta de novo */ } finally { ocupado = false; }
+  };
+  tick();
+  _contagem = setInterval(tick, 1000);
+}
+
 function nFO(numero) { return String(numero || '').replace(/^FO-\d{4}-0*(\d+)$/, 'FO $1'); }
 function tokensFolha(numero, clienteNome, nif, descricao) {
   const n = String(numero || '');

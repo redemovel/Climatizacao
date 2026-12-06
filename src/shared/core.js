@@ -197,6 +197,7 @@ let SESSAO = null;
 
 const ICONES = {
   registos: '<svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.6-1.4 2.4A2 2 0 0 0 7 17h12v-2H7.4l1.1-2h7.5a2 2 0 0 0 1.7-1l3.6-6.5A1 1 0 0 0 20.4 4H5.2l-.9-2z"/></svg>',
+  maquinas: '<svg viewBox="0 0 24 24"><path d="M2 4h20v9H2zm2 2v2h16V6zm1 4v1h14v-1zM7 15h2v3H7zm4 0h2v5h-2zm4 0h2v3h-2z"/></svg>',
   agenda: '<svg viewBox="0 0 24 24"><path d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zM5 9h14v11H5zm2 2v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg>',
   folhas: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12v2h8v-2zm0 4v2h8v-2z"/></svg>',
   clientes: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>',
@@ -211,6 +212,7 @@ const MENU = [
   { id: 'folhas', label: 'Folhas de obra', curto: 'Folhas', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'guias', label: 'Guias', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'registos', label: 'Compras', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'maquinas', label: 'Máquinas', curto: 'Máquinas', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'contratos', label: 'Contratos', perfis: ['master', 'backoffice'] },
   { id: 'clientes', label: 'Clientes', perfis: ['master', 'backoffice'] },
   { id: 'orcamentos', label: 'Orçamentos', curto: 'Orçam.', perfis: ['master'] },
@@ -458,6 +460,31 @@ async function pedirSincronizacao(btn, aoConcluir) {
 // ---------- Folhas de obra: criação (partilhada pela página Folhas e pela geração dos contratos) ----------
 // Prefixos para a pesquisa (n.º, cliente, NIF, avaria) — iguais aos que a PontePHC grava nas folhas do PHC.
 // N.º da folha para mostrar: só o sequencial («FO-2026-0005» → «FO 5»); guardado continua com o ano (único e pesquisável).
+// ---------- Contagem até à gravação no PHC (PontePHC) ----------
+// Mostra quanto falta, em princípio, para o documento estar gravado no PHC; depois confirma de 30 em 30 s (máx. 15 min).
+const PRAZO_PHC_MIN = { registo: 2, guia: 8 };
+let _contagem = null;
+function pararContagem() { if (_contagem) { clearInterval(_contagem); _contagem = null; } }
+function contagemPHC(el, desde, minutos, texto, verificar) {
+  pararContagem();
+  if (!el) return;
+  const fim = (paraData(desde) || new Date()).getTime() + minutos * 60000;
+  let proxima = 0, ocupado = false;
+  const mmss = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const tick = async () => {
+    if (!el.isConnected) { pararContagem(); return; }
+    const falta = Math.ceil((fim - Date.now()) / 1000);
+    if (falta > 0) { el.innerHTML = `${esc(texto)} <b class="contagem-tempo">${mmss(falta)}</b>`; return; }
+    if (Date.now() - fim > 15 * 60000) { el.innerHTML = 'Ainda não gravado no PHC. Se demorar, avise o escritório (a PontePHC pode estar parada).'; pararContagem(); return; }
+    el.innerHTML = 'A confirmar a gravação no PHC… <span class="muted">(volta a ver de 30 em 30 s)</span>';
+    if (ocupado || Date.now() < proxima) return;
+    ocupado = true; proxima = Date.now() + 30000;
+    try { await verificar(); } catch (e) { /* tenta de novo */ } finally { ocupado = false; }
+  };
+  tick();
+  _contagem = setInterval(tick, 1000);
+}
+
 function nFO(numero) { return String(numero || '').replace(/^FO-\d{4}-0*(\d+)$/, 'FO $1'); }
 function tokensFolha(numero, clienteNome, nif, descricao) {
   const n = String(numero || '');

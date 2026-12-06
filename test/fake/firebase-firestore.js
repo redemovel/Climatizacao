@@ -188,6 +188,7 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (colecao === 'contratos') { if (STAFF.includes(s.perfil)) return; negar('contratos só staff'); }
   if (colecao === 'equipamentos') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('equipamentos'); }
   if (colecao === 'fornecedores') { if (s.perfil) return; negar('fornecedores'); }
+  if (colecao === 'maquinas' || colecao === 'intervencoes') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar(colecao); }
   if (colecao === 'registos') {
     if (id && id.includes('/privado')) { if (s.perfil === 'master') return; negar('valores da compra só master'); }
     if (STAFF.includes(s.perfil)) return;
@@ -233,6 +234,30 @@ function regraEscrever(dbRaw, path, antes, depois) {
   if (colecao === 'orcamentos') { if (s.perfil !== 'master') negar('orçamentos só master'); return; }
   if (colecao === 'equipamentos') negar('equipamentos: só a PontePHC escreve');
   if (colecao === 'fornecedores') negar('fornecedores: só a PontePHC escreve');
+  if (colecao === 'maquinas' || colecao === 'intervencoes') {
+    if (!['master', 'backoffice', 'tecnico'].includes(s.perfil)) negar(colecao);
+    if (!depois) negar('apagar ' + colecao);
+    const mud = antes ? Object.keys({ ...antes, ...depois }).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(depois[k])) : [];
+    const staffW = STAFF.includes(s.perfil);
+    if (colecao === 'maquinas') {
+      const ok = depois.clienteId && depois.clienteNome && depois.marca && typeof depois.serie === 'string' && typeof depois.local === 'string' && depois.fluido
+        && typeof depois.cargaKg === 'number' && typeof depois.hermetico === 'boolean' && typeof depois.detecaoFugas === 'boolean' && typeof depois.ativo === 'boolean'
+        && Number.isInteger(depois.periodicidadeMeses) && depois.periodicidadeMeses >= 0 && depois.periodicidadeMeses <= 24;
+      if (!ok) negar('máquina inválida');
+      if (!antes) { if (depois.ativo !== true || depois.criadoPor !== s.uid || depois.atualizadoPor !== s.uid || !dbRaw['clientes/' + depois.clienteId]) negar('máquina nova inválida'); return; }
+      if (mud.some((k) => ['criadoEm', 'criadoPor', 'criadoPorNome'].includes(k))) negar('máquina: campos imutáveis');
+      if (mud.includes('atualizadoPor') && depois.atualizadoPor !== s.uid) negar('atualizadoPor');
+      if (!staffW && mud.some((k) => ['ativo', 'clienteId'].includes(k))) negar('técnico não desativa máquinas');
+      return;
+    }
+    const ok = depois.maquinaId && depois.clienteId && depois.data && depois.maquina && depois.tecnicoUid && Array.isArray(depois.tipos) && depois.tipos.length >= 1
+      && ['Por lançar', 'Lançada', 'Anulada'].includes(depois.aiporEstado);
+    if (!ok) negar('intervenção inválida');
+    if (!antes) { if (depois.aiporEstado !== 'Por lançar' || depois.tecnicoUid !== s.uid || depois.criadoPor !== s.uid || !dbRaw['maquinas/' + depois.maquinaId]) negar('intervenção nova inválida'); return; }
+    if (!mud.every((k) => ['aiporEstado', 'aiporEm', 'aiporPor', 'atualizadoEm', 'atualizadoPor'].includes(k)) || antes.aiporEstado !== 'Por lançar') negar('intervenção: só o estado na AIPOR');
+    if (staffW || (antes.tecnicoUid === s.uid && depois.aiporEstado === 'Lançada')) return;
+    negar('intervenção de outro técnico');
+  }
   if (colecao === 'registos') {
     if (path.includes('/privado/')) {
       if (s.perfil === 'master' && antes) return;

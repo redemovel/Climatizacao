@@ -90,7 +90,7 @@ function renderDetalhe() {
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detNumero">${esc(nomeGuia(g))}</h1><span class="tipo">Guia de Transporte AC · viatura ${esc(g.viatura)}</span></div>
         <div>${badgeEstado(g.estado)}</div></div>
-      ${g.estado === 'Por comunicar' ? `<p class="aviso-at" id="avisoAT"><b>Sem código AT.</b> A guia ainda não foi comunicada à Autoridade Tributária: o material não pode sair e a guia não pode ser impressa.</p>`
+      ${g.estado === 'Por comunicar' ? `<p class="aviso-at" id="avisoAT"><b>Sem código AT.</b> A guia ainda não foi comunicada à Autoridade Tributária: o material não pode sair e a guia não pode ser impressa.</p><p class="aguarda-phc" id="aguardaPHC"></p>`
         : g.codigoAT ? `<p class="ok-at">Código AT <b id="codigoAT">${esc(g.codigoAT)}</b></p>` : ''}
       ${g.phcTeste && sessao.perfil === 'master' ? `<p class="muted" id="detPhcTeste">${g.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(g.phcTeste.erro)}</span>` : `PHC (base de testes): Guia n.º ${esc(String(g.phcTeste.obrano || ''))}/${esc(String(g.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(g.phcTeste.em))}</p>` : ''}
       <dl class="dl">
@@ -120,6 +120,12 @@ ${esc(moradaCarga())}
       <h3 style="margin-top:0">Histórico</h3>
       <ul class="hist">${(g.historico || []).slice().reverse().map((h) => `<li>${badgeEstado(h.estado)}<span>${esc(h.nome || '')}${h.nota ? ' · ' + esc(h.nota) : ''}</span><span class="muted">${esc(fmtDataHora(h.em))}</span></li>`).join('')}</ul>
     </div>`);
+  if ($('#aguardaPHC')) {
+    contagemPHC($('#aguardaPHC'), g.criadoEm, PRAZO_PHC_MIN.guia, 'Código AT previsto dentro de', async () => {
+      const s = await getDoc(doc(db, 'guias', g.id));
+      if (s.exists() && s.data().estado !== g.estado) abrirDetalhe(g.id);
+    });
+  }
   if ($('#btnImprimir')) $('#btnImprimir').onclick = () => window.print();
   if ($('#btnFechar')) $('#btnFechar').onclick = () => fecharGuia($('#btnFechar'));
   if ($('#btnAnular')) $('#btnAnular').onclick = () => anularGuia($('#btnAnular'));

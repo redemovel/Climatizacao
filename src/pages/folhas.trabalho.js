@@ -107,6 +107,10 @@ function htmlTrabalho(f) {
       <div class="tarefas">${tarefasPadrao(f).map((t) => `
         <label class="tarefa"><input type="checkbox" data-tarefa="${esc(t)}" ${tarefas[t] ? 'checked' : ''} ${pode ? '' : 'disabled'}><span>${esc(t)}</span></label>`).join('')}</div>
     </div>
+    <div class="cartao" id="cartaoFgas">
+      <div class="cab-cartao"><h3>Gases fluorados</h3><a class="btn btn-peq" id="btnMaquinas" href="${pagina('maquinas', { cliente: f.clienteId, folha: f.id })}">Máquinas do cliente</a></div>
+      <p class="muted" style="margin:0">Carga, recuperação, deteção ou reparação de fugas: registe a intervenção na máquina (para a ficha da AIPOR).</p>
+    </div>
     <div class="cartao" id="cartaoRelatorio">
       <h3 style="margin-top:0">Relatório de intervenção</h3>
       ${pode ? `<textarea id="relatorio" placeholder="O que foi feito, o que foi encontrado, recomendações ao cliente…">${esc(f.relatorio || '')}</textarea>

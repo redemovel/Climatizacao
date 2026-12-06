@@ -153,6 +153,13 @@ function gerar() {
   // fornecedores (PontePHC, tabela FL do PHC)
   db['fornecedores/409'] = { no: 409, nome: '3 Fases JOSE ANTONIO DA SILVA ANDRADE UNIPESSOAL LDA', nif: '510552048', morada: 'RUA DR ARTUR CORREIA BARBOSA 40', local: 'OLIVEIRA DE AZEMÉIS', codpost: '3720-247', pesquisa: tokens('3 Fases JOSE ANTONIO DA SILVA ANDRADE UNIPESSOAL LDA', 'Oliveira de Azeméis') };
   db['fornecedores/510'] = { no: 510, nome: 'CONDUCTAIR - FABRICO DE CONDUTAS DE AR, LDA', nif: '515374504', local: 'SÃO JOÃO DE VER', codpost: '4520-632', pesquisa: tokens('CONDUCTAIR - FABRICO DE CONDUTAS DE AR, LDA', 'São João de Ver') };
+  // máquinas com gases fluorados: R-410A 6 kg = 12,528 t CO2eq → verificação anual; última há 13 meses (em atraso)
+  const ult = dia(-395, 10);
+  const prox = new Date(ult); prox.setMonth(prox.getMonth() + 12);
+  db['maquinas/maq1'] = { clienteId: 'phc-1234', clienteNome: 'Lar de Idosos Santa Clara', proprietario: '', local: 'Cobertura', morada: 'Rua do Lar 5', codigoPostal: '4520-000', localidade: 'Feira',
+    marca: 'Daikin', modelo: 'RZAG140', serie: 'DK9900123', ano: '2019', tipoInstalacao: '1', hermetico: false, potE: 4.1, potC: 15.5, potF: 13.4,
+    fluido: '43', cargaKg: 6, detecaoFugas: false, tco2: 12.528, periodicidadeMeses: 12, ultimaVerificacao: ts(ult), acompanhamentoAte: null, proximaVerificacao: ts(prox), ativo: true,
+    pesquisa: tokens('Lar de Idosos Santa Clara', 'Daikin', 'RZAG140', 'DK9900123', 'Cobertura', 'Feira'), criadoEm: ts(dia(-400, 9)), criadoPor: 'u-master', atualizadoPor: 'u-master' };
   // duração real (PontePHC): cli006 em Instalação 3 h (4 intervenções); por tipo AT 1,5 h
   db['listas/duracoes'] = { porTipo: { AT: { h: 1.5, n: 40 }, 'Manutenção': { h: 2, n: 30 }, 'Instalação': { h: 5, n: 12 } },
     porCliente: { cli006: { 'Instalação': { h: 3, n: 4 } } }, folhas: 82 };

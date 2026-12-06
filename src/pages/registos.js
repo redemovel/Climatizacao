@@ -80,6 +80,9 @@ async function abrirDetalhe(id) {
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detTitulo">${esc(nomeRegisto(r))}</h1><span class="tipo">Registo de Material AC</span></div>${badgeEstado(r.estado)}</div>
       ${r.phcTeste && master ? `<p class="muted" id="detPhcTeste">${r.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(r.phcTeste.erro)}</span>` : `PHC (base de testes): RM n.º ${esc(String(r.phcTeste.obrano || ''))}/${esc(String(r.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(r.phcTeste.em))}</p>` : ''}
+      ${r.estado === 'Por gravar' ? (r.phcTeste && !r.phcTeste.erro
+        ? '<p class="aguarda-phc ok" id="aguardaPHC">Gravado na base de testes do PHC. Enquanto estivermos em testes fica «Por gravar»; em produção passa a «Gravado» sozinho.</p>'
+        : '<p class="aguarda-phc" id="aguardaPHC"></p>') : ''}
       <dl class="dl">
         <div><dt>Fornecedor</dt><dd>${esc(r.fornecedorNome)}${r.fornecedorNif ? `\n<span class="muted">NIF ${esc(r.fornecedorNif)}</span>` : ''}</dd></div>
         <div><dt>Documento do fornecedor</dt><dd id="detDoc">${esc(r.documento)} · ${esc(fmtData(r.data))}</dd></div>
@@ -97,6 +100,13 @@ async function abrirDetalhe(id) {
     </div>
     ${r.estado === 'Por gravar' && (staff || r.tecnicoUid === sessao.uid) ? '<div class="cartao"><button class="btn btn-perigo" id="btnAnular">Anular registo</button></div>' : ''}`;
   $('#voltar').onclick = (ev) => { ev.preventDefault(); irPara(null); };
+  if ($('#aguardaPHC') && !$('#aguardaPHC').classList.contains('ok')) {
+    contagemPHC($('#aguardaPHC'), r.criadoEm, PRAZO_PHC_MIN.registo, 'Gravação no PHC prevista dentro de', async () => {
+      const s = await getDoc(doc(db, 'registos', id));
+      const d = s.data() || {};
+      if (d.estado !== r.estado || (d.phcTeste && !r.phcTeste)) abrirDetalhe(id);
+    });
+  }
   if ($('#btnAnular')) $('#btnAnular').onclick = () => comBotao($('#btnAnular'), async () => {
     if (!(await confirmar('Anular este registo? O material não entra no stock.', { ok: 'Anular', perigo: true }))) return;
     try {

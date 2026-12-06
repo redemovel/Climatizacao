@@ -161,7 +161,7 @@ teste('sessão: sem login, páginas internas redirecionam para o login', async (
 // =====================================================================
 // MENU POR PERFIL
 // =====================================================================
-for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'contratos', 'clientes']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos']]]) {
+for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'contratos', 'clientes']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas']]]) {
   teste(`menu: ${quem} vê ${menus.join(', ')}`, async () => {
     const { ctx, page } = await contexto();
     await entrar(page, quem);
@@ -1257,6 +1257,125 @@ teste('compras de material: técnico regista compra (artigo existente + referên
   await page.goto(BASE + '/registos.html?id=rmx');
   await page.waitForSelector('#detTotal');
   assert((await page.textContent('#detTotal')).includes('8,00'), 'master vê o total');
+  semErros(page); await ctx.close();
+});
+
+teste('compras e guias por gravar: contagem do tempo até ao PHC', async () => {
+  const { ctx, page } = await contexto();
+  await entrar(page, 'master');
+  await fake(page, () => {
+    window.__fake.set('registos/rmc', { estado: 'Por gravar', fornecedorId: '409', fornecedorNo: 409, fornecedorNome: '3 Fases', fornecedorNif: '', documento: 'VD 2', data: new Date(),
+      linhas: [{ id: 'l1', artigoId: 'TC14', ref: 'TC14', design: 'Tubo', unidade: 'm', qtd: 1, comSerie: false, series: [] }], tecnicoUid: 'x', tecnicoNome: 'João', criadoEm: new Date(), criadoPor: 'x' });
+  });
+  await page.goto(BASE + '/registos.html?id=rmc');
+  await page.waitForSelector('#aguardaPHC .contagem-tempo');
+  assert(/Gravação no PHC prevista dentro de [12]:\d\d/.test(await page.textContent('#aguardaPHC')), 'contagem: ' + await page.textContent('#aguardaPHC'));
+  // gravado na base de testes: deixa de contar e explica porque continua «Por gravar»
+  await fake(page, () => window.__fake.set('registos/rmc', { ...window.__fake.doc('registos/rmc'), criadoEm: new Date(Date.now() - 5 * 60000), phcTeste: { obrano: 7, ano: 2026, erro: '', em: new Date() } }));
+  await page.goto(BASE + '/registos.html?id=rmc');
+  await page.waitForSelector('#aguardaPHC.ok');
+  assert((await page.textContent('#aguardaPHC')).includes('base de testes'), 'explica testes');
+  // guia por comunicar
+  const gid = 'guias/gpc';
+  await fake(page, () => window.__fake.set('guias/gpc', { ...window.__fake.doc('guias/g1'), estado: 'Por comunicar', codigoAT: '', numero: '', phcTeste: null, criadoEm: new Date() }));
+  await page.goto(BASE + '/guias.html?id=' + gid.split('/')[1]);
+  await page.waitForSelector('#aguardaPHC .contagem-tempo');
+  assert((await page.textContent('#aguardaPHC')).includes('Código AT previsto dentro de'), 'contagem da guia');
+  await captura(page, 'guia-contagem-375');
+  semErros(page); await ctx.close();
+});
+
+teste('máquinas (gases fluorados): master regista máquina; t CO2eq e periodicidade; lista a verificar', async () => {
+  const { ctx, page } = await contexto({ viewport: DESKTOP });
+  await entrar(page, 'master');
+  await page.goto(BASE + '/maquinas.html');
+  await page.waitForSelector('#lista a[data-m="maq1"]');
+  assert((await page.textContent('#lista')).includes('Verificação em atraso'), 'maq1 em atraso');
+  await page.click('#btnNova');
+  await page.fill('#mCProc', 'santa clara');
+  await page.click('#mCBtn');
+  await page.click('[data-c="0"]');
+  await page.waitForSelector('.cliente-escolhido');
+  igual(await page.inputValue('#mMorada'), 'Rua do Lar 5', 'morada do cliente');
+  await page.fill('#mLocal', 'Sala de convívio');
+  await page.fill('#mMarca', 'Mitsubishi Electric');
+  await page.fill('#mModelo', 'PUZ-ZM100');
+  await page.fill('#mSerie', 'me 7788 99');
+  await page.selectOption('#mTipo', '2');
+  await page.selectOption('#mHerm', '0');
+  await page.selectOption('#mFluido', '3');
+  await page.fill('#mCarga', '8');
+  await page.dispatchEvent('#mCarga', 'input');
+  assert((await page.textContent('#mCalc')).includes('5,4 t CO₂eq') && (await page.textContent('#mCalc')).includes('12 em 12 meses'), 'cálculo: ' + await page.textContent('#mCalc'));
+  await page.check('#mDetecao');
+  assert((await page.textContent('#mCalc')).includes('24 em 24 meses'), 'com deteção: o dobro');
+  await page.uncheck('#mDetecao');
+  await page.click('#mGuardar');
+  await page.waitForSelector('#detSerie');
+  const id = new URL(page.url()).searchParams.get('m');
+  const m = await fake(page, (id) => window.__fake.doc('maquinas/' + id), id);
+  igual(m.serie + ' ' + m.tco2 + ' ' + m.periodicidadeMeses + ' ' + m.ativo, 'ME778899 5.4 12 true', 'máquina');
+  assert(m.proximaVerificacao, 'sem última verificação: a verificar já');
+  semErros(page); await ctx.close();
+});
+
+teste('máquinas: técnico, a partir da folha, regista intervenção (deteção de fugas + carga); calendário; AIPOR', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    await fake(page, () => window.__fake.set('folhas/fo001', { ...window.__fake.doc('folhas/fo001'), clienteId: 'phc-1234', clienteNome: 'Lar de Idosos Santa Clara' }));
+    await page.goto(BASE + '/folhas.html?id=fo001');
+    await page.waitForSelector('#btnMaquinas');
+    await page.click('#btnMaquinas');
+    await page.waitForSelector('#lista a[data-m="maq1"]');
+    assert((await page.textContent('#subLista')).includes('Santa Clara'), 'contexto do cliente');
+    await semOverflow(page, 'máquinas do cliente ' + vp.width);
+    await page.click('#lista a[data-m="maq1"]');
+    await page.waitForSelector('#btnIntervencao');
+    igual(await contar(page, '#btnAtivo'), 0, 'técnico não desativa');
+    await semOverflow(page, 'máquina ' + vp.width);
+    await captura(page, 'maquina-' + vp.width);
+    await page.click('#btnIntervencao');
+    await page.waitForSelector('#iGuardar');
+    await page.check('[data-t="search_or_leak_detection"]');
+    await page.check('[data-t="fluid_charge"]');
+    await page.fill('#iVirgem', '0.5');
+    await page.fill('#iComent', 'Sem fugas.');
+    await semOverflow(page, 'intervenção ' + vp.width);
+    await captura(page, 'intervencao-nova-' + vp.width);
+    await page.click('#iGuardar');
+    await page.waitForSelector('#detTipos');
+    const iid = new URL(page.url()).searchParams.get('i');
+    const iv = await fake(page, (id) => window.__fake.doc('intervencoes/' + id), iid);
+    igual(iv.tipos.join(',') + ' ' + iv.carga.virgem + ' ' + iv.folhaNumero.slice(-4) + ' ' + iv.aiporEstado + ' ' + iv.maquina.serie, 'fluid_charge,search_or_leak_detection 0.5 0001 Por lançar DK9900123', 'intervenção');
+    const m = await fake(page, () => window.__fake.doc('maquinas/maq1'));
+    const prox = new Date(m.proximaVerificacao.seconds ? m.proximaVerificacao.seconds * 1000 : m.proximaVerificacao);
+    const dias = Math.round((prox - Date.now()) / 86400000);
+    assert(dias > 360 && dias < 368, 'próxima verificação daqui a 12 meses: ' + dias);
+    // dados para a AIPOR
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('x')); });
+    await page.click('#btnCopiarAipor');
+    const d = JSON.parse(await page.inputValue('#txtAipor')).aipor;
+    igual([d.fluid_existent_id, d.fluid_existent_weight, d.fluid_charged_type_id, d.fluid_charged_virgin_weight, d.fluid_intervention_type_search_or_leak_detection, d.fluid_intervention_type_leak_repair, d.equipment_brand_id, d.client_post_code].join('|'),
+      '43|6|43|0.5|true|false|Daikin|4520-000', 'dados AIPOR');
+    assert((await page.getAttribute('#marcadorAipor', 'href')).startsWith('javascript:'), 'marcador');
+    await semOverflow(page, 'intervenção ' + vp.width);
+    await captura(page, 'intervencao-aipor-' + vp.width);
+    await page.click('#btnLancada');
+    await page.waitForSelector('#aiporOk');
+    igual((await fake(page, (id) => window.__fake.doc('intervencoes/' + id), iid)).aiporEstado, 'Lançada', 'lançada');
+    // regras: técnico não desativa máquinas
+    const r = await page.evaluate(async () => { try { await window.__fake.atualizarComoUtilizador('maquinas/maq1', { ativo: false }); return 'ok'; } catch (e) { return e.code; } });
+    igual(r, 'permission-denied', 'técnico não desativa');
+    semErros(page); await ctx.close();
+  }
+  const { ctx, page } = await contexto();
+  await entrar(page, 'master');
+  await fake(page, () => window.__fake.set('intervencoes/ix', { maquinaId: 'maq1', clienteId: 'phc-1234', clienteNome: 'Lar de Idosos Santa Clara', maquina: { marca: 'Daikin', modelo: 'RZAG140', serie: 'DK9900123' },
+    data: new Date(), tipos: ['leak_repair'], tecnicoUid: 'u-tec1', tecnicoNome: 'João Silva', aiporEstado: 'Por lançar', criadoPor: 'u-tec1' }));
+  await page.goto(BASE + '/maquinas.html');
+  await page.selectOption('#fModo', 'aipor');
+  await page.waitForSelector('#lista a[data-i="ix"]');
   semErros(page); await ctx.close();
 });
 
