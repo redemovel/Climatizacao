@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:05 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:16 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -343,7 +343,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 12:05 UTC';
+const BUILD = '2026-12-06 12:16 UTC';
 const PAGINA = 'index';
 
 const FIREBASE_CONFIG = {
@@ -730,6 +730,10 @@ async function procurarSerie(texto) {
   }
   return r.uso || r.equip ? r : null;
 }
+
+// Local de carga das guias: armazém de Climatização (99), em Oliveira de Azeméis.
+const ARMAZEM_AC = { nome: 'Armazém Climatização (99)', morada: 'AV. DR. ANIBAL BELEZA, EDIFICIO VIA ROMANA, C', codigoPostal: '3720-251', localidade: 'OLIVEIRA DE AZEMEIS' };
+function moradaCarga() { return `${ARMAZEM_AC.morada}\n${ARMAZEM_AC.codigoPostal} ${ARMAZEM_AC.localidade}`; }
 
 // N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
 // Uma consulta por artigo e por página (fica em memória).

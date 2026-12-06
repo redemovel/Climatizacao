@@ -192,6 +192,7 @@ function gerar() {
   // guia comunicada (com código AT) do João para o cliente da fo003, com 50 m de tubo
   const c3 = clientes[2];
   db['guias/g1'] = { numero: '353/' + ano, codigoAT: '19948614006', estado: 'Comunicada', armazem: 99,
+    phcTeste: { bostamp: 'G1', obrano: 3, ano: 2026, base: 'TESTE', em: ts(new Date()), erro: '', linhas: {} },
     clienteId: c3.id, clienteNome: c3.nome, clienteNif: c3.nif, morada: c3.morada, codigoPostal: c3.cp, localidade: c3.loc,
     folhaId: 'fo003', folhaNumero: `FO-${ano}-0003`, tecnicoUid: 'u-tec1', tecnicoNome: 'João Silva', viatura: 'BB-86-IN', dataSaida: ts(dia(0, 8)),
     linhas: [{ id: 'l1', artigoId: 'TC14', ref: 'TC14', design: 'Tubo cobre 1/4"', unidade: 'm', qtd: 50, consumido: 0, devolvido: 0, consumos: [] },

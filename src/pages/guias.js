@@ -96,7 +96,9 @@ function renderDetalhe() {
       <dl class="dl">
         <div><dt>Destinatário (cliente)</dt><dd>${esc(g.clienteNome)}${g.clienteNif ? `<br><span class="muted">NIF ${esc(g.clienteNif)}</span>` : ''}</dd></div>
         <div><dt>Local de descarga</dt><dd>${esc([g.morada, [g.codigoPostal, g.localidade].filter(Boolean).join(' ')].filter(Boolean).join('\n') || '—')}</dd></div>
-        <div><dt>Carga</dt><dd>Armazém ${esc(String(g.armazem || 99))} · ${esc(fmtDiaSemana(paraData(g.dataSaida)))}, ${esc(fmtHora(g.dataSaida))}</dd></div>
+        <div><dt>Local de carga</dt><dd id="detCarga">${esc(ARMAZEM_AC.nome)}
+${esc(moradaCarga())}
+<span class="muted">${esc(fmtDiaSemana(paraData(g.dataSaida)))}, ${esc(fmtHora(g.dataSaida))}</span></dd></div>
         <div><dt>Técnico</dt><dd>${esc(g.tecnicoNome || '—')}</dd></div>
         ${g.folhaId ? `<div><dt>Folha de obra prevista</dt><dd><a href="${pagina('folhas', { id: g.folhaId })}">${esc(g.folhaNumero || 'abrir')}</a></dd></div>` : ''}
       </dl>
@@ -209,6 +211,7 @@ async function formNova(folhaId) {
         <label class="campo"><span>Dia de saída *</span><input type="date" id="gDia" value="${isoLocal(agora)}"></label>
         <label class="campo"><span>Hora *</span><input type="time" id="gHora" value="${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}"></label>
       </div>
+      <p class="muted" style="margin:0" id="gCarga">Local de carga: ${esc(ARMAZEM_AC.nome)}, ${esc(moradaCarga().replace('\n', ', '))}</p>
     </div>
     <div class="cartao">
       <h3 style="margin-top:0">Material (armazém 99)</h3>

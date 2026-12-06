@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:05 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 12:16 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -356,7 +356,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 12:05 UTC';
+const BUILD = '2026-12-06 12:16 UTC';
 const PAGINA = 'guias';
 
 const FIREBASE_CONFIG = {
@@ -744,6 +744,10 @@ async function procurarSerie(texto) {
   return r.uso || r.equip ? r : null;
 }
 
+// Local de carga das guias: armazém de Climatização (99), em Oliveira de Azeméis.
+const ARMAZEM_AC = { nome: 'Armazém Climatização (99)', morada: 'AV. DR. ANIBAL BELEZA, EDIFICIO VIA ROMANA, C', codigoPostal: '3720-251', localidade: 'OLIVEIRA DE AZEMEIS' };
+function moradaCarga() { return `${ARMAZEM_AC.morada}\n${ARMAZEM_AC.codigoPostal} ${ARMAZEM_AC.localidade}`; }
+
 // N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
 // Uma consulta por artigo e por página (fica em memória).
 const _seriesArmazem = {};
@@ -1018,7 +1022,9 @@ function renderDetalhe() {
       <dl class="dl">
         <div><dt>Destinatário (cliente)</dt><dd>${esc(g.clienteNome)}${g.clienteNif ? `<br><span class="muted">NIF ${esc(g.clienteNif)}</span>` : ''}</dd></div>
         <div><dt>Local de descarga</dt><dd>${esc([g.morada, [g.codigoPostal, g.localidade].filter(Boolean).join(' ')].filter(Boolean).join('\n') || '—')}</dd></div>
-        <div><dt>Carga</dt><dd>Armazém ${esc(String(g.armazem || 99))} · ${esc(fmtDiaSemana(paraData(g.dataSaida)))}, ${esc(fmtHora(g.dataSaida))}</dd></div>
+        <div><dt>Local de carga</dt><dd id="detCarga">${esc(ARMAZEM_AC.nome)}
+${esc(moradaCarga())}
+<span class="muted">${esc(fmtDiaSemana(paraData(g.dataSaida)))}, ${esc(fmtHora(g.dataSaida))}</span></dd></div>
         <div><dt>Técnico</dt><dd>${esc(g.tecnicoNome || '—')}</dd></div>
         ${g.folhaId ? `<div><dt>Folha de obra prevista</dt><dd><a href="${pagina('folhas', { id: g.folhaId })}">${esc(g.folhaNumero || 'abrir')}</a></dd></div>` : ''}
       </dl>
@@ -1131,6 +1137,7 @@ async function formNova(folhaId) {
         <label class="campo"><span>Dia de saída *</span><input type="date" id="gDia" value="${isoLocal(agora)}"></label>
         <label class="campo"><span>Hora *</span><input type="time" id="gHora" value="${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}"></label>
       </div>
+      <p class="muted" style="margin:0" id="gCarga">Local de carga: ${esc(ARMAZEM_AC.nome)}, ${esc(moradaCarga().replace('\n', ', '))}</p>
     </div>
     <div class="cartao">
       <h3 style="margin-top:0">Material (armazém 99)</h3>
