@@ -1287,6 +1287,7 @@ teste('contratos: master cria contrato com equipamentos e valor; «gerar já»; 
   await page.fill('#cTar', 'Análise de água\nLimpeza de filtros');
   await page.fill('#cValor', '1200');
   await captura(page, 'contratos-form-414');
+  await page.check('#cAtivar');
   await page.click('#cGuardar');
   await page.waitForSelector('#detNumero');
   const num = (await page.textContent('#detNumero')).trim();

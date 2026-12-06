@@ -211,6 +211,7 @@ async function abrirForm(ct, clienteIdInicial) {
       <label class="campo"><span>Início *</span><input type="date" id="cIni" value="${ct?.dataInicio ? isoLocal(paraData(ct.dataInicio)) : hoje}"></label>
       <label class="campo"><span>Fim</span><input type="date" id="cFim" value="${ct?.dataFim ? isoLocal(paraData(ct.dataFim)) : ''}"></label>
     </div>
+    ${ed ? '' : `<label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cAtivar" style="width:auto;min-height:0"><span style="margin:0">Ativar já (gera as folhas das visitas). Sem esta opção fica <b>Suspenso</b> até o reativar.</span></label>`}
     <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cRen" style="width:auto;min-height:0" ${ct?.renovacaoAutomatica !== false ? 'checked' : ''}><span style="margin:0">Renova automaticamente por mais um ano</span></label>
     <label class="campo"><span>Email do cliente (avisos e relatórios)</span><input type="email" id="cEmail" inputmode="email" autocomplete="off" value="${esc(ct?.clienteEmail || cliente?.email || '')}"></label>
     <label class="campo"><span>Âmbito do contrato</span><textarea id="cAmb" placeholder="Ex.: limpeza de filtros, verificação de pressões e drenagens, relatório">${esc(ct?.ambito || '')}</textarea></label>
@@ -298,6 +299,9 @@ async function abrirForm(ct, clienteIdInicial) {
             tx.set(ref, { ...dados, numero, estado: 'Ativo', folhas: [], pesquisa: tokensContrato({ ...dados, numero }), criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
           });
         }
+        // contrato novo sem «Ativar já»: fica Suspenso (registar contratos antes de a plataforma gerar folhas)
+        const suspender = !ed && !$('#cAtivar', c).checked;
+        if (suspender) await updateDoc(doc(db, 'contratos', id), { estado: 'Suspenso', atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
         if (master && valor !== null) await setDoc(doc(db, 'contratos', id, 'privado', 'valores'), { valorAnual: valor, atualizadoEm: serverTimestamp() });
         fecharModal();
         toast('Contrato guardado.', 'ok');
@@ -305,7 +309,7 @@ async function abrirForm(ct, clienteIdInicial) {
         if (ed) abrirDetalhe(id);
         else { history.replaceState({}, '', pagina('contratos', { id })); abrirDetalhe(id); }
         // se a próxima visita já está dentro da antecedência, gera logo a folha
-        if (dataGeracao(prox, ant) <= new Date()) {
+        if (!suspender && dataGeracao(prox, ant) <= new Date()) {
           const r = await gerarVisitaContrato(id).catch(() => null);
           if (r) { toast(`Folha ${r.numero} gerada para a próxima visita («Por agendar»).`, 'ok', 6000); abrirDetalhe(id); }
         }
