@@ -36,6 +36,7 @@ Comandos (numa linha de comandos, na pasta do programa)
   PontePHC.exe /fo-modelo [SERIE] (Fase 5, so leitura) analisa os ultimos 300 documentos da serie
                                   (114 por omissao) e grava modelo_SERIE.txt: colunas iguais, que variam e vazias
   PontePHC.exe /teste-escrever-fo ID     (Fase 5) grava na base TESTE uma FO 114 com a folha ID da plataforma
+  PontePHC.exe /teste-escrever-rm ID     (Fase 5) grava na TESTE a compra ID (Registo de Material AC, 115)
   PontePHC.exe /teste-escrever-guia ID   (Fase 5) idem para a guia ID (serie 111; exige GuiasATSoArpuro=1)
 
 O que o programa escreve

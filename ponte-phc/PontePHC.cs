@@ -2104,7 +2104,7 @@ partial class EscritaTeste
                 {
                     { "bo2stamp", bostamp }, { "versaochave", 1 }, { "tiposaft", "GT" }, { "idserie", "BO" },
                     // «Local de carga»: texto da tabela de moradas do PHC (o GuiasAT vai lá buscar a morada que comunica à AT)
-                    { "carga", cfg.Get("LocalCarga111", "N / Morada") }, { "descar", cl["nome"] },
+                    { "carga", cfg.Get("LocalCarga111", "OAZ | Arpuro & Redemóvel") }, { "descar", cl["nome"] },
                     { "xpdviatura", viatura }, { "xpddata", saida.Date }, { "xpdhora", HoraMin(saida) }, { "assinatura", bostamp },
                     // segunda proteção: na base de testes a guia já leva um «código AT» falso, para nenhum programa a tentar comunicar
                     { "atcodeid", "TESTE" },
@@ -2209,6 +2209,245 @@ partial class EscritaTeste
             }
             d.Mapa("phcTeste", m);
             fs.Gravar("guias", new List<Documento> { d });
+        }
+        File.WriteAllText(fMarca, marca.ToString("o", CultureInfo.InvariantCulture));
+        return n;
+    }
+}
+
+// ---------------------------------------------------------------- Fase 5: compras de material -> Registo de Material AC (115)
+// Ao estilo da NetWorker (/fo-modelo 115): cabeçalho com o fornecedor e o documento dele (obranome), linhas com custo e
+// desconto, movimento de stock (sl, cm 11 «Reg Mat AC») por linha; referências novas RMAC{aa}-{n.º}-{linha} criadas em st/sa;
+// equipamentos com n.º de série na MA (em armazém). Só na base TESTE (como o resto da Fase 5).
+partial class EscritaTeste
+{
+    class LinhaRM { public string Id = "", Ref = "", Design = "", Unidade = "un"; public decimal Qtd, Preco, Desconto; public bool Nova, ComSerie; public List<string> Series = new List<string>(); public decimal Liquido { get { return Math.Round(Preco * (1 - Desconto / 100m), 4); } } public decimal Total { get { return Math.Round(Qtd * Liquido, 2); } } }
+
+    static string StampSa(int armazem, string refa) { return armazem.ToString(CultureInfo.InvariantCulture).PadRight(5) + refa; }
+
+    // Grava o registo na TESTE. Devolve o resumo; em st: bostamp, obrano, ano e «r:<id da linha>» = referência criada.
+    List<string> CriarRM(Firestore fs, string id, Dictionary<string, object> r, Dictionary<string, string> st)
+    {
+        List<string> o = new List<string>(), avisos = new List<string>();
+        Dictionary<string, object> val = null;
+        try
+        {
+            Dictionary<string, Dictionary<string, object>> pv = fs.LerVarios("registos/" + id + "/privado", new List<string> { "valores" });
+            if (pv.ContainsKey("valores")) { val = new Dictionary<string, object>(); foreach (KeyValuePair<string, object> kv in pv["valores"]) val[kv.Key] = FS(kv.Value); }
+        }
+        catch { }
+        if (val == null) avisos.Add("Registo sem precos (privado/valores): linhas com custo 0.");
+        object vl = null; if (val != null) val.TryGetValue("linhas", out vl);
+        Dictionary<string, object> vlin = vl as Dictionary<string, object>;
+        long fno = (long)N(r, "fornecedorNo");
+        if (fno <= 0) long.TryParse(S(r, "fornecedorId"), out fno);
+        DateTime data = D(r, "data") ?? DateTime.Today;
+        List<LinhaRM> linhas = new List<LinhaRM>();
+        foreach (Dictionary<string, object> l in L(r, "linhas"))
+        {
+            Dictionary<string, object> v = vlin != null && vlin.ContainsKey(S(l, "id")) ? vlin[S(l, "id")] as Dictionary<string, object> : null;
+            linhas.Add(new LinhaRM { Id = S(l, "id"), Ref = S(l, "ref"), Design = S(l, "design"), Unidade = S(l, "unidade") != "" ? S(l, "unidade") : "un", Qtd = N(l, "qtd"),
+                                     Preco = N(v, "preco"), Desconto = N(v, "desconto"), Nova = S(l, "artigoId") == "", ComSerie = l.ContainsKey("comSerie") && l["comSerie"] is bool && (bool)l["comSerie"], Series = Textos(l, "series") });
+        }
+        Dictionary<string, object> fl = new Dictionary<string, object>();
+        decimal margem = 1.5m;
+        decimal.TryParse(cfg.Get("MargemPVP", "1.5").Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out margem);
+        using (SqlConnection p = Abrir(false))
+        {
+            DataTable dt = new DataTable();
+            using (SqlCommand c = new SqlCommand("SELECT TOP 1 no, nome, morada, local, codpost, ncont FROM fl WHERE no = @n AND estab = 0", p))
+            { c.Parameters.AddWithValue("@n", fno); using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(dt); }
+            if (dt.Rows.Count == 0) throw new Exception("O fornecedor " + fno + " nao existe em " + BaseLeitura + ".");
+            foreach (DataColumn col in dt.Columns) fl[col.ColumnName] = dt.Rows[0][col] is string ? ((string)dt.Rows[0][col]).Trim() : dt.Rows[0][col];
+            foreach (LinhaRM ln in linhas)
+                if (!ln.Nova && !LerArtigo(p, ln.Ref).Existe) throw new Exception("A referencia " + ln.Ref + " nao existe no PHC.");
+        }
+        decimal total = 0m; foreach (LinhaRM ln in linhas) total += ln.Total;
+        DateTime agora = DateTime.Now;
+        List<string> fora = new List<string>();
+        List<string> refsTocadas = new List<string>();
+        using (SqlConnection t = Abrir(true))
+        using (SqlTransaction tx = t.BeginTransaction(IsolationLevel.Serializable))
+        {
+            try
+            {
+                int boano = data.Year;
+                long obrano;
+                // a série 115 recomeça no início do ano (as referências RMAC levam o ano e o n.º do registo)
+                using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) + 1 FROM bo WITH (UPDLOCK, HOLDLOCK) WHERE ndos = 115 AND boano = @a", t, tx))
+                { c.Parameters.AddWithValue("@a", boano); obrano = Convert.ToInt64(c.ExecuteScalar()); }
+                CopiarMestre(t, tx, "fl", "no = @a AND estab = @b", fno, 0);
+                string yy = (boano % 100).ToString("00", CultureInfo.InvariantCulture);
+                for (int i = 0; i < linhas.Count; i++)
+                {
+                    LinhaRM ln = linhas[i];
+                    if (ln.Nova)
+                    {
+                        ln.Ref = "RMAC" + yy + "-" + obrano + "-" + (i + 1);
+                        st["r:" + ln.Id] = ln.Ref;
+                        decimal pvp = Math.Round(ln.Liquido * margem, 2);
+                        fora.AddRange(Gravar(t, tx, "st", new Dictionary<string, object>
+                        {
+                            { "ststamp", NovoStamp() }, { "ref", ln.Ref }, { "design", ln.Design }, { "unidade", ln.Unidade },
+                            { "familia", "AR CONDICIONADO" }, { "faminome", "Ar Condicionado" }, { "tabiva", 2 }, { "cpoc", 51 },
+                            { "fornecedor", fl["nome"] }, { "fornec", fno },
+                            { "epcusto", ln.Liquido }, { "pcusto", ln.Liquido * PTE }, { "epcpond", ln.Liquido }, { "pcpond", ln.Liquido * PTE },
+                            { "epcult", ln.Liquido }, { "pcult", ln.Liquido * PTE }, { "epv1", pvp }, { "pv1", pvp * PTE },
+                            { "uintr", data.Date }, { "udata", data.Date }, { "noserie", ln.ComSerie },
+                            { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                        }));
+                        fora.AddRange(Gravar(t, tx, "sa", new Dictionary<string, object>
+                        {
+                            { "sastamp", StampSa(99, ln.Ref) }, { "ref", ln.Ref }, { "armazem", 99 },
+                            { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "usrinis", "PONTE" }, { "usrdata", agora },
+                        }));
+                    }
+                    else
+                    {
+                        CopiarMestre(t, tx, "st", "ref = @a", ln.Ref, null);
+                        CopiarMestre(t, tx, "sa", "ref = @a AND armazem = @b", ln.Ref, 99);
+                    }
+                    refsTocadas.Add(ln.Ref);
+                }
+                // stock antes (para ver se o PHC/gatilhos o atualizam com os movimentos sl)
+                Dictionary<string, string> antes = StockDe(t, tx, refsTocadas);
+                string bostamp = NovoStamp();
+                fora.AddRange(Gravar(t, tx, "bo", new Dictionary<string, object>
+                {
+                    { "bostamp", bostamp }, { "ndos", 115 }, { "nmdos", "Registo Material AC" }, { "obrano", obrano }, { "boano", boano }, { "origem", "BO" },
+                    { "dataobra", data.Date }, { "dataopen", data.Date }, { "no", fno }, { "nome", fl["nome"] }, { "morada", fl["morada"] }, { "local", fl["local"] },
+                    { "codpost", fl["codpost"] }, { "ncont", fl["ncont"] }, { "obranome", S(r, "documento") }, { "vendedor", 101 }, { "vendnm", "Técnica" },
+                    { "etotaldeb", total }, { "esdeb4", total }, { "ebo_2tvall", total }, { "ebo22_bins", total }, { "ebo22_iva", total * 0.23m },
+                    { "totaldeb", total * PTE }, { "sdeb4", total * PTE }, { "bo_2tvall", total * PTE }, { "bo22_bins", total * PTE }, { "bo22_iva", total * 0.23m * PTE },
+                    { "memissao", "EURO" },
+                    { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                }));
+                fora.AddRange(Gravar(t, tx, "bo2", new Dictionary<string, object>
+                {
+                    { "bo2stamp", bostamp }, { "etotalciva", Math.Round(total * 1.23m, 2) }, { "totalciva", Math.Round(total * 1.23m * PTE, 0) },
+                    { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                }));
+                fora.AddRange(Gravar(t, tx, "bo3", new Dictionary<string, object>
+                {
+                    { "bo3stamp", bostamp }, { "synceyepeak", 1 },
+                    { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                }));
+                int ordem = 0;
+                foreach (LinhaRM ln in linhas)
+                {
+                    ordem += 100;
+                    string bistamp = NovoStamp();
+                    fora.AddRange(Gravar(t, tx, "bi", new Dictionary<string, object>
+                    {
+                        { "bistamp", bistamp }, { "bostamp", bostamp }, { "ndos", 115 }, { "nmdos", "Registo Material AC" }, { "obrano", obrano }, { "lordem", ordem },
+                        { "ref", ln.Ref }, { "design", ln.Design }, { "unidade", ln.Unidade }, { "qtt", ln.Qtd },
+                        { "iva", 23 }, { "tabiva", 2 }, { "txiva", 23 }, { "armazem", 99 }, { "stipo", 4 }, { "cpoc", 51 },
+                        { "no", fno }, { "nome", fl["nome"] }, { "efornecedor", fl["nome"] }, { "efornec", fno },
+                        { "edebito", ln.Preco }, { "debito", ln.Preco * PTE }, { "desconto", ln.Desconto },
+                        { "ettdeb", ln.Total }, { "ttdeb", ln.Total * PTE }, { "eslvu", ln.Liquido }, { "slvu", ln.Liquido * PTE }, { "esltt", ln.Total }, { "sltt", ln.Total * PTE },
+                        { "epcusto", ln.Liquido }, { "pcusto", ln.Liquido * PTE },
+                        { "dataobra", data.Date }, { "rdata", data.Date },
+                        { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                    }));
+                    fora.AddRange(Gravar(t, tx, "bi2", new Dictionary<string, object> { { "bi2stamp", bistamp }, { "bostamp", bostamp }, { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "usrinis", "PONTE" }, { "usrdata", agora.Date } }));
+                    // movimento de stock (entrada no armazém 99), como a NetWorker: slstamp = bistamp
+                    fora.AddRange(Gravar(t, tx, "sl", new Dictionary<string, object>
+                    {
+                        { "slstamp", bistamp }, { "bistamp", bistamp }, { "ref", ln.Ref }, { "design", ln.Design }, { "datalc", data.Date },
+                        { "cm", 11 }, { "cmdesc", "Reg Mat AC" }, { "origem", "BO" }, { "armazem", 99 }, { "adoc", obrano.ToString(CultureInfo.InvariantCulture) },
+                        { "qtt", ln.Qtd }, { "evu", ln.Liquido }, { "vu", ln.Liquido * PTE }, { "ett", ln.Total }, { "tt", ln.Total * PTE },
+                        { "nome", fl["nome"] }, { "frcl", fno }, { "cpoc", 51 }, { "evaliva", ln.Total * 0.23m }, { "valiva", ln.Total * 0.23m * PTE },
+                        { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                    }));
+                    // equipamentos com n.º de série: ficam na MA, em armazém (casa 1, armazém 99)
+                    foreach (string sr in ln.Series)
+                        fora.AddRange(Gravar(t, tx, "ma", new Dictionary<string, object>
+                        {
+                            { "mastamp", NovoStamp() }, { "serie", sr }, { "ref", ln.Ref }, { "design", ln.Design }, { "casa", 1 }, { "noarm", 99 },
+                            { "flno", fno }, { "flnome", fl["nome"] }, { "flnmdoc", "Registo Material AC" }, { "fladoc", S(r, "documento") }, { "fldata", data.Date },
+                            { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "usrinis", "PONTE" }, { "usrdata", agora },
+                        }));
+                }
+                Dictionary<string, string> depois = StockDe(t, tx, refsTocadas);
+                tx.Commit();
+                st["bostamp"] = bostamp; st["obrano"] = obrano.ToString(CultureInfo.InvariantCulture); st["ano"] = boano.ToString(CultureInfo.InvariantCulture);
+                o.Add("Criado em " + BaseTeste + ": Registo Material AC n.º " + obrano + "/" + boano + " (compra " + id + ") · " + fl["nome"] + " · " + S(r, "documento"));
+                foreach (LinhaRM ln in linhas)
+                    o.Add("   " + ln.Ref + (ln.Nova ? " (NOVA)" : "") + " · " + ln.Design + " · " + ln.Qtd.ToString("0.###", CultureInfo.InvariantCulture) + " " + ln.Unidade + " x " +
+                          ln.Preco.ToString("0.00##", CultureInfo.InvariantCulture) + (ln.Desconto != 0 ? " -" + ln.Desconto.ToString("0.##", CultureInfo.InvariantCulture) + "%" : "") +
+                          " = " + ln.Total.ToString("0.00", CultureInfo.InvariantCulture) + (ln.Series.Count > 0 ? " · series " + string.Join(", ", ln.Series.ToArray()) : "") +
+                          " · stock " + (antes.ContainsKey(ln.Ref) ? antes[ln.Ref] : "?") + " -> " + (depois.ContainsKey(ln.Ref) ? depois[ln.Ref] : "?"));
+                o.Add("Total " + total.ToString("0.00", CultureInfo.InvariantCulture) + " EUR s/IVA.");
+                if (fora.Count > 0) o.Add("Campos que nao existem nesta base (ignorados): " + string.Join(", ", fora.ToArray()));
+                foreach (string a in avisos) o.Add("AVISO: " + a);
+            }
+            catch { tx.Rollback(); throw; }
+        }
+        return o;
+    }
+
+    static Dictionary<string, string> StockDe(SqlConnection t, SqlTransaction tx, List<string> refs)
+    {
+        Dictionary<string, string> r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string refa in refs)
+            using (SqlCommand c = new SqlCommand("SELECT (SELECT TOP 1 stock FROM st WHERE ref = @r), (SELECT TOP 1 stock FROM sa WHERE ref = @r AND armazem = 99)", t, tx))
+            {
+                c.Parameters.AddWithValue("@r", refa);
+                using (SqlDataReader x = c.ExecuteReader())
+                    if (x.Read()) r[refa] = "st " + (x[0] is DBNull ? "-" : Convert.ToDecimal(x[0]).ToString("0.###", CultureInfo.InvariantCulture)) + " / sa " + (x[1] is DBNull ? "-" : Convert.ToDecimal(x[1]).ToString("0.###", CultureInfo.InvariantCulture));
+            }
+        return r;
+    }
+
+    // /teste-escrever-rm ID: grava na TESTE a compra ID da plataforma (nada muda no Firebase)
+    public List<string> EscreverRM(Firestore fs, string id)
+    {
+        Dictionary<string, string> st = new Dictionary<string, string>();
+        List<string> o = CriarRM(fs, id, LerDoc(fs, "registos", id), st);
+        o.Add("Confira no PHC (empresa " + BaseTeste + ") o registo, o stock e as referencias novas. Para apagar o documento: /teste-apagar 115 " + st["obrano"] + " " + st["ano"] + " (as referencias novas e o stock ficam).");
+        return o;
+    }
+
+    // escrita automática na TESTE (com EscreverTeste=1): compras novas «Por gravar» -> 115. Resultado em registos.phcTeste.
+    public int CicloRegistosTeste(Firestore fs)
+    {
+        string fMarca = Path.Combine(cfg.Pasta, "estado_escrita_teste_registos.txt");
+        DateTime desde = File.Exists(fMarca)
+            ? DateTime.Parse(File.ReadAllText(fMarca).Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : DateTime.UtcNow.AddDays(-cfg.GetInt("EscreverTesteDias", 7));
+        List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarDesde("registos", "criadoEm", desde, 20);
+        int n = 0;
+        DateTime marca = desde;
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in l)
+        {
+            Dictionary<string, object> r = new Dictionary<string, object>();
+            foreach (KeyValuePair<string, object> c in kv.Value) r[c.Key] = FS(c.Value);
+            DateTime? cr = D(r, "criadoEm");
+            if (cr.HasValue && cr.Value.ToUniversalTime() > marca) marca = cr.Value.ToUniversalTime();
+            if (S(r, "estado") != "Por gravar") continue;
+            object pt; r.TryGetValue("phcTeste", out pt);
+            if (S(pt as Dictionary<string, object>, "bostamp") != "") continue;
+            Documento d = new Documento { Id = kv.Key };
+            Documento m = new Documento();
+            try
+            {
+                Dictionary<string, string> st = new Dictionary<string, string>();
+                CriarRM(fs, kv.Key, r, st);
+                m.Texto("bostamp", st["bostamp"]); m.Inteiro("obrano", long.Parse(st["obrano"], CultureInfo.InvariantCulture)); m.Inteiro("ano", long.Parse(st["ano"], CultureInfo.InvariantCulture));
+                Documento refs = new Documento();
+                foreach (KeyValuePair<string, string> s in st) if (s.Key.StartsWith("r:")) refs.Texto(s.Key.Substring(2), s.Value);
+                m.Mapa("refs", refs);
+                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", "");
+                Log.Info("Escrita TESTE: compra " + kv.Key + " -> Registo Material AC n.º " + st["obrano"] + "/" + st["ano"]);
+                n++;
+            }
+            catch (Exception e)
+            {
+                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
+                Log.Erro("Escrita TESTE da compra " + kv.Key + ": " + e.Message);
+            }
+            d.Mapa("phcTeste", m);
+            fs.Gravar("registos", new List<Documento> { d });
         }
         File.WriteAllText(fMarca, marca.ToString("o", CultureInfo.InvariantCulture));
         return n;
@@ -2702,6 +2941,24 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
     }
 
     // Stock no armazem, reservado em FO abertas (114) e ainda em Guias abertas (111) sem passar para FO.
+    // Fornecedores do Registo de Material AC (série 115) dos últimos 3 anos, ativos: para a plataforma escolher nas compras.
+    public List<string[]> LerFornecedores()
+    {
+        List<string[]> l = new List<string[]>();
+        using (SqlConnection cn = Abrir())
+        using (SqlCommand c = new SqlCommand(
+            "SELECT no, nome, ncont, morada, local, codpost FROM fl WITH (NOLOCK) WHERE estab = 0 AND ISNULL(inactivo, 0) = 0 " +
+            "AND no IN (SELECT DISTINCT no FROM bo WITH (NOLOCK) WHERE ndos = 115 AND dataobra >= DATEADD(year, -3, GETDATE()))", cn))
+        {
+            c.CommandTimeout = 120;
+            using (SqlDataReader r = c.ExecuteReader())
+                while (r.Read())
+                    l.Add(new[] { Convert.ToString(r["no"]).Trim(), Convert.ToString(r["nome"]).Trim(), Convert.ToString(r["ncont"]).Trim(),
+                                  Convert.ToString(r["morada"]).Trim(), Convert.ToString(r["local"]).Trim(), Convert.ToString(r["codpost"]).Trim() });
+        }
+        return l;
+    }
+
     public List<EquipPHC> EquipamentosEmArmazem()
     {
         List<EquipPHC> l = new List<EquipPHC>();
@@ -4077,6 +4334,47 @@ class Motor
     }
 
     // ---- equipamentos com n.º de série no armazém AC (MA) → equipamentos/{idSerie}: a plataforma encontra o artigo pelo n.º de série
+    // Fornecedores (tabela FL do PHC) -> fornecedores/{no}, para as compras de material. A cada 6 horas; só envia o que mudou.
+    DateTime proxFornecedores = DateTime.MinValue;
+    public int CicloFornecedores(bool ja)
+    {
+        PhcSql sql = FonteArtigos as PhcSql;
+        if (sql == null || !cfg.GetBool("ImportarArtigos", false)) return 0;
+        if (!ja && DateTime.Now < proxFornecedores) return 0;
+        proxFornecedores = DateTime.Now.AddHours(6);
+        bool sim = cfg.Simular || cfg.GetBool("SimularArtigos", false);
+        try
+        {
+            if (fs == null && !sim) fs = new Firestore(cfg);
+            string fCache = Path.Combine(cfg.Pasta, "estado_fornecedores.txt");
+            Dictionary<string, string> cache = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (File.Exists(fCache))
+                foreach (string ln in File.ReadAllLines(fCache, Encoding.UTF8)) { int k = ln.IndexOf('\t'); if (k > 0) cache[ln.Substring(0, k)] = ln.Substring(k + 1); }
+            List<Documento> docs = new List<Documento>();
+            StringBuilder sb = new StringBuilder();
+            foreach (string[] f in sql.LerFornecedores())
+            {
+                string ass = string.Join("|", f);
+                sb.Append(f[0]).Append('\t').Append(ass).Append("\r\n");
+                string a0;
+                if (cache.TryGetValue(f[0], out a0) && a0 == ass) continue;
+                Documento d = new Documento { Id = f[0] };
+                long no; long.TryParse(f[0], out no);
+                d.Inteiro("no", no); d.Texto("nome", f[1]); d.Texto("nif", Regex.Replace(f[2], @"\D", "")); d.Texto("morada", f[3]); d.Texto("local", f[4]); d.Texto("codpost", f[5]);
+                d.Lista("pesquisa", Regras.Tokens(f[1], f[2], f[4]));
+                docs.Add(d);
+            }
+            if (docs.Count == 0) { File.WriteAllText(fCache, sb.ToString(), Encoding.UTF8); return 0; }
+            if (sim) { Log.Info("SIMULACAO: " + docs.Count + " fornecedores a enviar."); return docs.Count; }
+            for (int i = 0; i < docs.Count; i += 200) fs.Gravar("fornecedores", docs.GetRange(i, Math.Min(200, docs.Count - i)));
+            ContarEscritas(docs.Count);
+            File.WriteAllText(fCache, sb.ToString(), Encoding.UTF8);
+            Log.Info("Fornecedores: " + docs.Count + " enviados.");
+            return docs.Count;
+        }
+        catch (Exception e) { Log.Erro("Falha nos fornecedores: " + e.Message); return 0; }
+    }
+
     public int CicloEquipamentos()
     {
         if (!cfg.GetBool("ImportarArtigos", false) || FonteArtigos == null) return 0;
@@ -4267,6 +4565,7 @@ class Motor
         CicloFolhas();
         CicloArtigos();
         CicloEquipamentos();
+        CicloFornecedores(false);
         CicloEmails();
         CicloPropostas();
         CicloEscritaTeste(false);
@@ -4286,7 +4585,8 @@ class Motor
             if (fs == null) fs = new Firestore(cfg);
             if (escritaTeste == null) escritaTeste = new EscritaTeste(cfg);
             int g = escritaTeste.CicloGuiasTeste(fs);   // primeiro as guias: as folhas ligam-se às linhas delas
-            return g + escritaTeste.CicloFolhasTeste(fs);
+            int r = escritaTeste.CicloRegistosTeste(fs);
+            return g + r + escritaTeste.CicloFolhasTeste(fs);
         }
         catch (Exception e) { Log.Erro("Escrita TESTE: " + e.Message); return 0; }
     }
@@ -4916,6 +5216,8 @@ static class Programa
                 int na = m.CicloArtigos();
                 int neq = m.CicloEquipamentos();
                 if (neq > 0) Console.WriteLine(neq + " equipamentos em armazem enviados.");
+                int nfo = m.CicloFornecedores(true);
+                if (nfo > 0) Console.WriteLine(nfo + " fornecedores enviados.");
                 int ne = m.CicloEmails();
                 int np = m.CicloPropostas();
                 if (np > 0) Console.WriteLine(np + " respostas a propostas.");
@@ -4950,6 +5252,13 @@ static class Programa
             if (cmd == "/teste-preparar")
             {
                 foreach (string v in new EscritaTeste(cfg).Preparar()) Console.WriteLine(v);
+                return 0;
+            }
+            if (cmd == "/teste-escrever-rm")
+            {
+                if (args.Length < 2) { Console.WriteLine("Uso: PontePHC.exe /teste-escrever-rm ID   (o id da compra na plataforma: registos.html?id=XXXX)"); return 1; }
+                foreach (string v in new EscritaTeste(cfg).EscreverRM(new Firestore(cfg), args[1].Trim())) Console.WriteLine(v);
+                Console.WriteLine("Nada foi alterado no Firebase nem na base de producao.");
                 return 0;
             }
             if (cmd == "/teste-escrever-fo" || cmd == "/teste-escrever-guia")
