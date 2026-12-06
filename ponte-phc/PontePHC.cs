@@ -1579,6 +1579,7 @@ partial class EscritaTeste
         public int Armazem = 99;
         public DateTime Quando;
         public List<string> Series = new List<string>();
+        public string GuiaBi = "", GuiaBo = "";   // linha da guia 111 de onde veio o material
         public decimal Total { get { return Math.Round(Qtd * Preco, 2); } }
     }
 
@@ -1681,6 +1682,7 @@ partial class EscritaTeste
             {
                 string refa = S(m, "ref");
                 LinhaNova ln = new LinhaNova { Ref = refa, Design = S(m, "descricao"), Unidade = S(m, "unidade"), Qtd = N(m, "qtd"), Quando = D(m, "em") ?? DateTime.Now, Series = Textos(m, "series") };
+                LigarGuia(fs, ln, S(m, "guiaId"), S(m, "guiaLinha"), S(m, "guiaNumero"), x.Avisos);
                 if (refa != "")
                 {
                     Artigo a = LerArtigo(p, refa);
@@ -1718,8 +1720,45 @@ partial class EscritaTeste
         };
     }
 
+    // material importado de uma guia: liga a linha da FO à linha da guia 111 (já gravada pela ponte em phcTeste)
+    Dictionary<string, Dictionary<string, object>> guiasCache = new Dictionary<string, Dictionary<string, object>>();
+    void LigarGuia(Firestore fs, LinhaNova ln, string guiaId, string guiaLinha, string guiaNumero, List<string> avisos)
+    {
+        if (guiaId == "") return;
+        Dictionary<string, object> g;
+        if (!guiasCache.TryGetValue(guiaId, out g))
+        {
+            try { g = LerDoc(fs, "guias", guiaId); } catch { g = null; }
+            guiasCache[guiaId] = g;
+        }
+        object pt = null;
+        if (g != null) g.TryGetValue("phcTeste", out pt);
+        Dictionary<string, object> ph = pt as Dictionary<string, object>;
+        object ls = null;
+        if (ph != null) ph.TryGetValue("linhas", out ls);
+        string bi = S(ls as Dictionary<string, object>, guiaLinha);
+        if (S(ph, "bostamp") == "" || bi == "") { avisos.Add("Material da guia " + (guiaNumero != "" ? guiaNumero : guiaId) + " sem a guia no PHC: linha gravada sem ligacao a guia."); return; }
+        ln.GuiaBo = S(ph, "bostamp"); ln.GuiaBi = bi;
+    }
+
+    // linhas das guias ligadas a uma FO: quantidade já passada para FO (qtt2) e documento de destino, como a NetWorker
+    static void AtualizarLinhasGuia(SqlConnection t, SqlTransaction tx, IEnumerable<string> guiaBis, long obrano, int boano)
+    {
+        foreach (string gb in guiaBis)
+        {
+            using (SqlCommand c = new SqlCommand(
+                "UPDATE bi SET qtt2 = (SELECT ISNULL(SUM(x.qtt), 0) FROM bi x WHERE x.obistamp = @g AND x.ndos = 114), " +
+                "fno = @n, adoc = @a, nmdoc = 'Folha de Obra', ndoc = 114, fdata = @d WHERE bistamp = @g AND ndos = 111", t, tx))
+            {
+                c.Parameters.AddWithValue("@g", gb); c.Parameters.AddWithValue("@n", obrano);
+                c.Parameters.AddWithValue("@a", obrano.ToString(CultureInfo.InvariantCulture)); c.Parameters.AddWithValue("@d", DateTime.Today);
+                c.ExecuteNonQuery();
+            }
+        }
+    }
+
     // linhas (bi, bi2, boma) e reservas; devolve o n.º de séries gravadas
-    int GravarLinhasFO(SqlConnection t, SqlTransaction tx, FOPreparada x, string bostamp, long obrano, DateTime agora, List<string> fora, int ordemInicial)
+    int GravarLinhasFO(SqlConnection t, SqlTransaction tx, FOPreparada x, string bostamp, long obrano, int boanoAtual, DateTime agora, List<string> fora, int ordemInicial)
     {
         bool reservar = cfg.Get("ReservarNoPHC", "1") == "1";
         int ordem = ordemInicial, nSeries = 0;
@@ -1739,6 +1778,7 @@ partial class EscritaTeste
                 { "edebito", ln.Preco }, { "ettdeb", ln.Total }, { "debito", ln.Preco * PTE }, { "ttdeb", ln.Total * PTE },
                 { "dedata", ln.Quando }, { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "ousrhora", Hora(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", Hora(agora) },
             };
+            if (ln.GuiaBi != "") { bi["obistamp"] = ln.GuiaBi; bi["oobistamp"] = ln.GuiaBi; bi["oobostamp"] = ln.GuiaBo; }
             if (ln.Servico) { bi["stns"] = true; bi["cpoc"] = 50; bi["epu"] = ln.Preco; bi["pu"] = ln.Preco * PTE; bi["vendedor"] = 101; bi["vendnm"] = "tecnica"; }
             else
             {
@@ -1760,6 +1800,9 @@ partial class EscritaTeste
             }
             if (material && reservar && ln.Ref != "" && ln.Qtd != 0) Reservar(t, tx, ln.Ref, ln.Armazem, ln.Qtd);
         }
+        List<string> gbs = new List<string>();
+        foreach (LinhaNova ln in x.Linhas) if (ln.GuiaBi != "" && !gbs.Contains(ln.GuiaBi)) gbs.Add(ln.GuiaBi);
+        AtualizarLinhasGuia(t, tx, gbs, obrano, boanoAtual);
         return nSeries;
     }
 
@@ -1802,7 +1845,7 @@ partial class EscritaTeste
                     { "bo3stamp", bostamp }, { "synceyepeak", 1 },
                     { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", HoraMin(agora) },
                 }));
-                nSeries = GravarLinhasFO(t, tx, x, bostamp, obrano, agora, fora, 0);
+                nSeries = GravarLinhasFO(t, tx, x, bostamp, obrano, boano, agora, fora, 0);
                 tx.Commit();
                 return new[] { bostamp, obrano.ToString(CultureInfo.InvariantCulture), boano.ToString(CultureInfo.InvariantCulture) };
             }
@@ -1834,16 +1877,19 @@ partial class EscritaTeste
                 if (fechada) { tx.Rollback(); return "fechada"; }
                 // linhas da ponte ainda não faturadas: desfazer reservas e apagar (bi, bi2, boma)
                 DataTable ant = new DataTable();
-                using (SqlCommand c = new SqlCommand("SELECT bistamp, ref, armazem, qtt, rescli, stns FROM bi WHERE bostamp = @s AND ousrinis = 'PONTE' AND fno = 0", t, tx))
+                using (SqlCommand c = new SqlCommand("SELECT bistamp, ref, armazem, qtt, rescli, stns, obistamp FROM bi WHERE bostamp = @s AND ousrinis = 'PONTE' AND fno = 0", t, tx))
                 {
                     c.Parameters.AddWithValue("@s", bostamp);
                     using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(ant);
                 }
+                List<string> antigasGuia = new List<string>();
                 foreach (DataRow r in ant.Rows)
                 {
                     bool res = r["rescli"] is bool && (bool)r["rescli"], sv = r["stns"] is bool && (bool)r["stns"];
                     string refa = Convert.ToString(r["ref"]).Trim();
                     if (res && !sv && refa != "") Reservar(t, tx, refa, Convert.ToInt32(r["armazem"]), -Convert.ToDecimal(r["qtt"]));
+                    string ob = Convert.ToString(r["obistamp"]).Trim();
+                    if (ob != "" && !antigasGuia.Contains(ob)) antigasGuia.Add(ob);
                     string bs = Convert.ToString(r["bistamp"]);
                     using (SqlCommand c = new SqlCommand("DELETE FROM boma WHERE bistamp = @b; DELETE FROM bi2 WHERE bi2stamp = @b; DELETE FROM bi WHERE bistamp = @b", t, tx))
                     { c.Parameters.AddWithValue("@b", bs); c.ExecuteNonQuery(); }
@@ -1851,7 +1897,8 @@ partial class EscritaTeste
                 int ordem;
                 using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(lordem), 0) FROM bi WHERE bostamp = @s", t, tx))
                 { c.Parameters.AddWithValue("@s", bostamp); ordem = Convert.ToInt32(c.ExecuteScalar()); }
-                GravarLinhasFO(t, tx, x, bostamp, obrano, agora, fora, ordem);
+                GravarLinhasFO(t, tx, x, bostamp, obrano, boano, agora, fora, ordem);
+                AtualizarLinhasGuia(t, tx, antigasGuia, obrano, boano);   // material que deixou de vir da guia: qtt2 recalculado
                 // cabeçalho: os campos da plataforma; os totais contam também as linhas que não são da ponte
                 Dictionary<string, object> cab = CabecalhoFO(x, agora);
                 decimal total;
@@ -1936,6 +1983,7 @@ partial class EscritaTeste
         int n = 0;
         DateTime marca = desde;
         tabelaPrecos = null;
+        guiasCache.Clear();
         foreach (KeyValuePair<string, Dictionary<string, object>> kv in l)
         {
             Dictionary<string, object> f = new Dictionary<string, object>();
@@ -1987,30 +2035,22 @@ partial class EscritaTeste
         return n;
     }
 
-    // /teste-escrever-guia ID_DA_GUIA: grava na base TESTE uma Guia de Transporte AC (111) com os dados da guia da plataforma.
-    // Exige GuiasATSoArpuro=1 no PontePHC.ini: o GuiasAT tem de olhar só para a base de produção (nenhuma guia de teste vai à AT).
-    public List<string> EscreverGuia(Firestore fs, string guiaId)
+    // Cria a guia 111 a partir da guia da plataforma. Devolve o resumo; em stamps: bostamp, obrano, boano e id da linha -> bistamp.
+    List<string> CriarGuia(string guiaId, Dictionary<string, object> g, Dictionary<string, string> stamps)
     {
         if (cfg.Get("GuiasATSoArpuro", "0") != "1")
             throw new Exception("Recusado: confirme primeiro que o GuiasAT so le a base " + BaseLeitura + " e ponha GuiasATSoArpuro=1 no PontePHC.ini.");
         List<string> o = new List<string>(), avisos = new List<string>();
-        Dictionary<string, object> g = LerDoc(fs, "guias", guiaId);
         long no; int estab;
         Cliente(S(g, "clienteId"), out no, out estab);
-        Dictionary<string, object> cl = new Dictionary<string, object>();
+        Dictionary<string, object> cl;
         List<LinhaNova> linhas = new List<LinhaNova>();
+        List<string> ids = new List<string>();
         string prefAtcud = "";
         DateTime saida = D(g, "dataSaida") ?? DateTime.Now;
         using (SqlConnection p = Abrir(false))
         {
-            DataTable dc = new DataTable();
-            using (SqlCommand c = new SqlCommand("SELECT TOP 1 no, estab, nome, morada, local, codpost, ncont FROM cl WHERE no = @n AND estab = @e", p))
-            {
-                c.Parameters.AddWithValue("@n", no); c.Parameters.AddWithValue("@e", estab);
-                using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(dc);
-            }
-            if (dc.Rows.Count == 0) throw new Exception("O cliente " + no + "/" + estab + " nao existe em " + BaseLeitura + ".");
-            foreach (DataColumn col in dc.Columns) cl[col.ColumnName] = dc.Rows[0][col] is string ? ((string)dc.Rows[0][col]).Trim() : dc.Rows[0][col];
+            cl = LerCliente(p, no, estab);
             // ATCUD = código de validação da série (o mesmo das guias do ano) + «-» + número
             using (SqlCommand c = new SqlCommand("SELECT TOP 1 bo3.atcud FROM bo3 JOIN bo ON bo.bostamp = bo3.bo3stamp WHERE bo.ndos = 111 AND bo.boano = @a AND bo3.atcud LIKE '%-%' ORDER BY bo.obrano DESC", p))
             {
@@ -2024,6 +2064,7 @@ partial class EscritaTeste
                 Artigo a = LerArtigo(p, S(l, "ref"));
                 if (!a.Existe) throw new Exception("A referencia " + S(l, "ref") + " nao existe no PHC.");
                 linhas.Add(new LinhaNova { Ref = a.Ref, Design = S(l, "design") != "" ? S(l, "design") : a.Design, Unidade = S(l, "unidade"), Qtd = N(l, "qtd"), Series = Textos(l, "series"), Quando = saida });
+                ids.Add(S(l, "id"));
             }
         }
         string viatura = S(g, "viatura");
@@ -2060,12 +2101,15 @@ partial class EscritaTeste
                     { "ousrdata", agora }, { "usrdata", agora },
                 }));
                 int ordem = 100;
-                foreach (LinhaNova ln in linhas)
+                for (int i = 0; i < linhas.Count; i++)
                 {
+                    LinhaNova ln = linhas[i];
                     ordem += 100;
+                    string bistamp = NovoStamp();
+                    if (ids[i] != "") stamps["l:" + ids[i]] = bistamp;
                     fora.AddRange(Gravar(t, tx, "bi", new Dictionary<string, object>
                     {
-                        { "bistamp", NovoStamp() }, { "bostamp", bostamp }, { "ndos", 111 }, { "nmdos", "Guia Transporte AC" }, { "obrano", obrano }, { "lordem", ordem },
+                        { "bistamp", bistamp }, { "bostamp", bostamp }, { "ndos", 111 }, { "nmdos", "Guia Transporte AC" }, { "obrano", obrano }, { "lordem", ordem },
                         { "ref", ln.Ref }, { "design", ln.Design }, { "unidade", ln.Unidade }, { "qtt", ln.Qtd }, { "iva", 23 }, { "tabiva", 2 }, { "armazem", 99 }, { "stipo", 1 },
                         { "no", no }, { "nome", cl["nome"] }, { "morada", cl["morada"] }, { "local", cl["local"] }, { "codpost", cl["codpost"] },
                         { "dataobra", saida.Date }, { "maquina", viatura }, { "noserie", true },
@@ -2074,17 +2118,74 @@ partial class EscritaTeste
                     }));
                 }
                 tx.Commit();
+                stamps["bostamp"] = bostamp; stamps["obrano"] = obrano.ToString(CultureInfo.InvariantCulture); stamps["ano"] = boano.ToString(CultureInfo.InvariantCulture);
                 o.Add("Criada em " + BaseTeste + ": Guia de Transporte AC n.º " + obrano + "/" + boano + " (da guia " + guiaId + ") · ATCUD " + (prefAtcud == "" ? "(vazio)" : prefAtcud + "-" + obrano));
                 o.Add("Cliente " + no + (estab != 0 ? "/" + estab : "") + " " + cl["nome"] + " · viatura " + viatura + " · saida " + saida.ToString("dd-MM-yyyy HH:mm"));
                 foreach (LinhaNova ln in linhas)
                     o.Add("   " + ln.Ref + " · " + ln.Design + " · " + ln.Qtd.ToString("0.###", CultureInfo.InvariantCulture) + " " + ln.Unidade + (ln.Series.Count > 0 ? " · series " + string.Join(", ", ln.Series.ToArray()) : ""));
                 if (fora.Count > 0) o.Add("Campos que nao existem nesta base (ignorados): " + string.Join(", ", fora.ToArray()));
                 foreach (string a in avisos) o.Add("AVISO: " + a);
-                o.Add("Abra-a no PHC (empresa " + BaseTeste + ") e confirme que abre e imprime. Nao tem codigo AT (base de testes). Para apagar: /teste-apagar 111 " + obrano + " " + boano);
             }
             catch { tx.Rollback(); throw; }
         }
         return o;
+    }
+
+    // /teste-escrever-guia ID_DA_GUIA: grava na base TESTE uma Guia de Transporte AC (111) com os dados da guia da plataforma.
+    // Exige GuiasATSoArpuro=1 no PontePHC.ini: o GuiasAT tem de olhar só para a base de produção (nenhuma guia de teste vai à AT).
+    public List<string> EscreverGuia(Firestore fs, string guiaId)
+    {
+        Dictionary<string, string> st = new Dictionary<string, string>();
+        List<string> o = CriarGuia(guiaId, LerDoc(fs, "guias", guiaId), st);
+        o.Add("Abra-a no PHC (empresa " + BaseTeste + ") e confirme que abre e imprime. Nao tem codigo AT (base de testes). Para apagar: /teste-apagar 111 " + st["obrano"] + " " + st["ano"]);
+        return o;
+    }
+
+    // ---- escrita automática das guias na TESTE (com EscreverTeste=1 e GuiasATSoArpuro=1): guias novas da plataforma -> 111.
+    // O resultado volta à guia em phcTeste {bostamp, obrano, ano, base, em, erro, linhas {id da linha: bistamp}}.
+    public int CicloGuiasTeste(Firestore fs)
+    {
+        if (cfg.Get("GuiasATSoArpuro", "0") != "1") return 0;
+        string fMarca = Path.Combine(cfg.Pasta, "estado_escrita_teste_guias.txt");
+        DateTime desde = File.Exists(fMarca)
+            ? DateTime.Parse(File.ReadAllText(fMarca).Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : DateTime.UtcNow.AddDays(-cfg.GetInt("EscreverTesteDias", 7));
+        List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarDesde("guias", "criadoEm", desde, 20);
+        int n = 0;
+        DateTime marca = desde;
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in l)
+        {
+            Dictionary<string, object> g = new Dictionary<string, object>();
+            foreach (KeyValuePair<string, object> c in kv.Value) g[c.Key] = FS(c.Value);
+            DateTime? cr = D(g, "criadoEm");
+            if (cr.HasValue && cr.Value.ToUniversalTime() > marca) marca = cr.Value.ToUniversalTime();
+            if (S(g, "estado") == "Anulada") continue;
+            object pt; g.TryGetValue("phcTeste", out pt);
+            if (S(pt as Dictionary<string, object>, "bostamp") != "") continue;
+            Documento d = new Documento { Id = kv.Key };
+            Documento m = new Documento();
+            try
+            {
+                Dictionary<string, string> st = new Dictionary<string, string>();
+                CriarGuia(kv.Key, g, st);
+                m.Texto("bostamp", st["bostamp"]); m.Inteiro("obrano", long.Parse(st["obrano"], CultureInfo.InvariantCulture)); m.Inteiro("ano", long.Parse(st["ano"], CultureInfo.InvariantCulture));
+                Documento ls = new Documento();
+                foreach (KeyValuePair<string, string> s in st) if (s.Key.StartsWith("l:")) ls.Texto(s.Key.Substring(2), s.Value);
+                m.Mapa("linhas", ls);
+                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", "");
+                Log.Info("Escrita TESTE: guia " + kv.Key + " -> Guia 111 n.º " + st["obrano"] + "/" + st["ano"]);
+                n++;
+            }
+            catch (Exception e)
+            {
+                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
+                Log.Erro("Escrita TESTE da guia " + kv.Key + ": " + e.Message);
+            }
+            d.Mapa("phcTeste", m);
+            fs.Gravar("guias", new List<Documento> { d });
+        }
+        File.WriteAllText(fMarca, marca.ToString("o", CultureInfo.InvariantCulture));
+        return n;
     }
 }
 
@@ -4158,7 +4259,8 @@ class Motor
         {
             if (fs == null) fs = new Firestore(cfg);
             if (escritaTeste == null) escritaTeste = new EscritaTeste(cfg);
-            return escritaTeste.CicloFolhasTeste(fs);
+            int g = escritaTeste.CicloGuiasTeste(fs);   // primeiro as guias: as folhas ligam-se às linhas delas
+            return g + escritaTeste.CicloFolhasTeste(fs);
         }
         catch (Exception e) { Log.Erro("Escrita TESTE: " + e.Message); return 0; }
     }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 10:57 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 11:23 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -351,7 +351,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 10:57 UTC';
+const BUILD = '2026-12-06 11:23 UTC';
 const PAGINA = 'guias';
 
 const FIREBASE_CONFIG = {
@@ -988,6 +988,7 @@ function renderDetalhe() {
         <div>${badgeEstado(g.estado)}</div></div>
       ${g.estado === 'Por comunicar' ? `<p class="aviso-at" id="avisoAT"><b>Sem código AT.</b> A guia ainda não foi comunicada à Autoridade Tributária: o material não pode sair e a guia não pode ser impressa.</p>`
         : g.codigoAT ? `<p class="ok-at">Código AT <b id="codigoAT">${esc(g.codigoAT)}</b></p>` : ''}
+      ${g.phcTeste && sessao.perfil === 'master' ? `<p class="muted" id="detPhcTeste">${g.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(g.phcTeste.erro)}</span>` : `PHC (base de testes): Guia n.º ${esc(String(g.phcTeste.obrano || ''))}/${esc(String(g.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(g.phcTeste.em))}</p>` : ''}
       <dl class="dl">
         <div><dt>Destinatário (cliente)</dt><dd>${esc(g.clienteNome)}${g.clienteNif ? `<br><span class="muted">NIF ${esc(g.clienteNif)}</span>` : ''}</dd></div>
         <div><dt>Local de descarga</dt><dd>${esc([g.morada, [g.codigoPostal, g.localidade].filter(Boolean).join(' ')].filter(Boolean).join('\n') || '—')}</dd></div>

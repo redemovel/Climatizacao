@@ -1065,8 +1065,10 @@ teste('fase 3: técnico cria guia a partir da folha (por comunicar, sem impress�
   await page.click('#btnSair');
   await page.waitForURL(/index\.html/);
   await entrar(page, 'master');
+  await fake(page, () => { const g = window.__fake.doc('guias/g1'); window.__fake.set('guias/g1', { ...g, phcTeste: { bostamp: 'G1', obrano: 3, ano: 2026, base: 'TESTE', em: new Date(), erro: '', linhas: {} } }); });
   await page.goto(BASE + '/guias.html?id=g1');
   await page.waitForSelector('#codigoAT');
+  assert((await page.textContent('#detPhcTeste')).includes('Guia n.º 3/2026'), 'n.º da guia na base de testes (master)');
   assert(await page.locator('#btnImprimir').isVisible(), 'com código AT pode imprimir');
   await page.click('#btnFechar');
   assert((await page.textContent('.modal')).includes('50 m de TC14'), 'avisa o que é devolvido');
