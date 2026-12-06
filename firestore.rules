@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-11-11 — equipamentos em armazém (n.º de série vindos da tabela MA do PHC)
+// Atualizado: 2026-12-06 — fornecedores (PontePHC) e compras de material (registos, Registo de Material AC)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -235,6 +235,43 @@ service cloud.firestore {
         && (eStaff() || (eTecnico() && resource.data.tecnicoUid == request.auth.uid
             && alterados().hasOnly(['linhas', 'estado', 'historico', 'atualizadoEm', 'atualizadoPor'])));
       allow delete: if false;
+    }
+
+    // ---------- Fornecedores (vindos do PHC pela PontePHC; só leitura) ----------
+    match /fornecedores/{id} {
+      allow read: if ativo();
+      allow write: if false;
+    }
+
+    // ---------- Compras de material (Registo de Material AC, série 115; gravado no PHC pela PontePHC) ----------
+    function registoValido(d) {
+      return d.fornecedorId is string && d.fornecedorNome is string && d.fornecedorNome.size() <= 200
+        && d.documento is string && d.documento.size() >= 1 && d.documento.size() <= 40
+        && d.data is timestamp
+        && d.linhas is list && d.linhas.size() >= 1 && d.linhas.size() <= 40
+        && d.tecnicoUid is string
+        && d.estado in ['Por gravar', 'Gravado', 'Anulado'];
+    }
+    match /registos/{id} {
+      allow get, list: if eStaff() || (ativo() && resource.data.tecnicoUid == request.auth.uid);
+      allow create: if ativo() && perfil() in ['master', 'backoffice', 'tecnico']
+        && registoValido(request.resource.data)
+        && request.resource.data.estado == 'Por gravar'
+        && request.resource.data.tecnicoUid == request.auth.uid
+        && request.resource.data.criadoPor == request.auth.uid && request.resource.data.criadoEm == request.time;
+      // só se anula enquanto não foi gravado no PHC (o autor ou o staff); o resto escreve-o a PontePHC
+      allow update: if registoValido(request.resource.data)
+        && resource.data.estado == 'Por gravar' && request.resource.data.estado == 'Anulado'
+        && alterados().hasOnly(['estado', 'atualizadoEm', 'atualizadoPor']) && quemAlterouCerto()
+        && (eStaff() || (ativo() && resource.data.tecnicoUid == request.auth.uid));
+      allow delete: if false;
+      // preços da compra: o autor escreve-os ao criar o registo; só o Master os lê
+      match /privado/{doc} {
+        allow read, update: if eMaster();
+        allow create: if ativo() && request.resource.data.criadoPor == request.auth.uid
+          && getAfter(/databases/$(database)/documents/registos/$(id)).data.criadoPor == request.auth.uid;
+        allow delete: if false;
+      }
     }
 
     // ---------- Emails a enviar (relatório ao cliente): a PontePHC envia pelo Exchange e marca o estado ----------

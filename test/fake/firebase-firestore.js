@@ -187,6 +187,14 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (colecao === 'series') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('series'); }
   if (colecao === 'contratos') { if (STAFF.includes(s.perfil)) return; negar('contratos só staff'); }
   if (colecao === 'equipamentos') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('equipamentos'); }
+  if (colecao === 'fornecedores') { if (s.perfil) return; negar('fornecedores'); }
+  if (colecao === 'registos') {
+    if (id && id.includes('/privado')) { if (s.perfil === 'master') return; negar('valores da compra só master'); }
+    if (STAFF.includes(s.perfil)) return;
+    if (consulta) { if (consulta.some((c) => c.k === 'where' && c.campo === 'tecnicoUid' && c.op === '==' && c.valor === s.uid)) return; negar('técnico tem de filtrar registos por tecnicoUid'); }
+    if (docRaw && docRaw.tecnicoUid === s.uid) return;
+    negar('registo de outro técnico');
+  }
   if (colecao === 'guias' && s.perfil === 'tecnico') {
     if (consulta) { if (consulta.some((c) => c.k === 'where' && c.campo === 'tecnicoUid' && c.op === '==' && c.valor === s.uid)) return; negar('técnico tem de filtrar guias por tecnicoUid'); }
     if (docRaw && docRaw.tecnicoUid === s.uid) return;
@@ -224,6 +232,27 @@ function regraEscrever(dbRaw, path, antes, depois) {
   if (!s.perfil) negar('sem perfil ativo');
   if (colecao === 'orcamentos') { if (s.perfil !== 'master') negar('orçamentos só master'); return; }
   if (colecao === 'equipamentos') negar('equipamentos: só a PontePHC escreve');
+  if (colecao === 'fornecedores') negar('fornecedores: só a PontePHC escreve');
+  if (colecao === 'registos') {
+    if (path.includes('/privado/')) {
+      if (s.perfil === 'master' && antes) return;
+      const pai = dbRaw['registos/' + id];
+      if (!antes && depois && depois.criadoPor === s.uid && pai && pai.criadoPor === s.uid) return;
+      negar('valores da compra');
+    }
+    if (!depois) negar('apagar registo');
+    const ok = depois.fornecedorId && depois.fornecedorNome && depois.documento && depois.data && Array.isArray(depois.linhas) && depois.linhas.length >= 1 && depois.tecnicoUid
+      && ['Por gravar', 'Gravado', 'Anulado'].includes(depois.estado);
+    if (!ok) negar('registo inválido');
+    if (!antes) {
+      if (depois.estado !== 'Por gravar' || depois.tecnicoUid !== s.uid || depois.criadoPor !== s.uid) negar('registo novo inválido');
+      return;
+    }
+    const mud = Object.keys({ ...antes, ...depois }).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(depois[k]));
+    if (antes.estado !== 'Por gravar' || depois.estado !== 'Anulado' || !mud.every((k) => ['estado', 'atualizadoEm', 'atualizadoPor'].includes(k))) negar('registo: só anular');
+    if (STAFF.includes(s.perfil) || antes.tecnicoUid === s.uid) return;
+    negar('registo de outro técnico');
+  }
   const staff = STAFF.includes(s.perfil);
   if (colecao === 'utilizadores') {
     if (s.perfil !== 'master') negar('só master gere utilizadores');

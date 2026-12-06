@@ -161,7 +161,7 @@ teste('sessão: sem login, páginas internas redirecionam para o login', async (
 // =====================================================================
 // MENU POR PERFIL
 // =====================================================================
-for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores']], ['backoffice', ['agenda', 'folhas', 'guias', 'contratos', 'clientes']], ['tecnico1', ['agenda', 'folhas', 'guias']]]) {
+for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'contratos', 'clientes']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos']]]) {
   teste(`menu: ${quem} vê ${menus.join(', ')}`, async () => {
     const { ctx, page } = await contexto();
     await entrar(page, quem);
@@ -1191,6 +1191,72 @@ teste('n.º de série: procurar pelo n.º de um equipamento em armazém (PHC/MA)
   igual(await page.inputValue('input[data-serie="1"]'), 'K777889', 'segunda série da lista');
   igual(await page.inputValue('#mQtd'), '2', 'quantidade 2');
   await captura(page, 'folha-series-lista-375');
+  semErros(page); await ctx.close();
+});
+
+teste('compras de material: técnico regista compra (artigo existente + referência nova com n.º de série); preços só o Master vê', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    await page.goto(BASE + '/registos.html');
+    await page.waitForSelector('#lista .vazio');
+    await page.click('#btnNovo');
+    await page.waitForSelector('#rFProc');
+    await page.fill('#rFProc', '3 fases');
+    await page.click('#rFBtn');
+    await page.click('[data-f="0"]');
+    await page.waitForSelector('.cliente-escolhido');
+    await page.fill('#rDoc', 'FAC 2/43976');
+    await page.fill('#rProc', 'TC14');
+    await page.click('#rProcBtn');
+    await page.click('[data-a="0"]');
+    await page.fill('[data-q="0"]', '10');
+    await page.fill('[data-p="0"]', '2.5');
+    await page.fill('[data-desc="0"]', '20');
+    await page.click('#rNovoArt');
+    await page.fill('[data-d="1"]', 'Casquilho duplo latão 1" x 3/4"');
+    await page.check('[data-eq="1"]');
+    await page.fill('[data-q="1"]', '2');
+    await page.dispatchEvent('[data-q="1"]', 'change');
+    await page.waitForSelector('input[data-sl="1"][data-sk="1"]');
+    await page.fill('input[data-sl="1"][data-sk="0"]', 'CS-001');
+    await page.fill('input[data-sl="1"][data-sk="1"]', 'CS-002');
+    await page.fill('[data-p="1"]', '3.29');
+    assert((await page.textContent('#rTotal')).includes('26,58'), 'total: ' + await page.textContent('#rTotal'));   // 10×2,5×0,8 + 2×3,29
+    await semOverflow(page, 'nova compra ' + vp.width);
+    await captura(page, 'compra-nova-' + vp.width);
+    await page.click('#rGuardar');
+    await page.waitForSelector('#detLinhas');
+    const id = new URL(page.url()).searchParams.get('id');
+    const r = await fake(page, (id) => window.__fake.doc('registos/' + id), id);
+    igual(r.estado + ' ' + r.fornecedorNo + ' ' + r.documento, 'Por gravar 409 FAC 2/43976', 'registo');
+    igual(r.linhas.map((l) => (l.ref || 'NOVA') + ':' + l.qtd + ':' + l.series.join(',')).join(' '), 'TC14:10: NOVA:2:CS-001,CS-002', 'linhas');
+    assert(!JSON.stringify(r).includes('3.29'), 'preços fora do registo');
+    const v = await fake(page, (id) => window.__fake.doc('registos/' + id + '/privado/valores'), id);
+    igual(v.total, 26.58, 'valores no privado');
+    igual(await contar(page, '#detTotal'), 0, 'técnico não vê valores');
+    assert((await page.textContent('#detLinhas')).includes('nova'), 'marca referência nova');
+    await semOverflow(page, 'compra ' + vp.width);
+    if (vp.width === 375) {
+      // o técnico anula enquanto não foi gravado no PHC
+      await page.click('#btnAnular');
+      await page.click('.modal .btn-perigo');
+      await page.waitForSelector('.toast-ok >> text=Registo anulado.');
+      igual((await fake(page, (id) => window.__fake.doc('registos/' + id), id)).estado, 'Anulado', 'anulado');
+    }
+    semErros(page); await ctx.close();
+  }
+  // Master vê os valores de um registo
+  const { ctx, page } = await contexto();
+  await entrar(page, 'master');
+  await fake(page, () => {
+    window.__fake.set('registos/rmx', { estado: 'Por gravar', fornecedorId: '409', fornecedorNo: 409, fornecedorNome: '3 Fases', fornecedorNif: '510552048', documento: 'VD 1', data: new Date(),
+      linhas: [{ id: 'l1', artigoId: 'TC14', ref: 'TC14', design: 'Tubo', unidade: 'm', qtd: 4, comSerie: false, series: [] }], tecnicoUid: 'x', tecnicoNome: 'João', criadoEm: new Date(), criadoPor: 'x' });
+    window.__fake.set('registos/rmx/privado/valores', { linhas: { l1: { preco: 2, desconto: 0 } }, total: 8, criadoPor: 'x' });
+  });
+  await page.goto(BASE + '/registos.html?id=rmx');
+  await page.waitForSelector('#detTotal');
+  assert((await page.textContent('#detTotal')).includes('8,00'), 'master vê o total');
   semErros(page); await ctx.close();
 });
 

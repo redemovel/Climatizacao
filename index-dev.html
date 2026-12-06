@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 18:08 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 18:44 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -50,7 +50,9 @@ h3 { font-size: 1rem; margin: 16px 0 8px; }
 /* --- Menu inferior (telemóvel) / lateral superior (desktop) --- */
 #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; background: var(--branco); border-top: 1px solid var(--linha); padding-bottom: var(--safe-b); }
 #nav:empty { display: none; }
-#nav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: var(--nav-h); text-decoration: none; color: var(--texto-2); font-size: .72rem; }
+#nav { overflow-x: auto; scrollbar-width: none; }
+#nav::-webkit-scrollbar { display: none; }
+#nav a { flex: 1 0 auto; min-width: 56px; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: var(--nav-h); text-decoration: none; color: var(--texto-2); font-size: .72rem; }
 #nav a svg { width: 24px; height: 24px; fill: currentColor; }
 #nav a.ativo { color: var(--azul); font-weight: 600; }
 main { padding: 14px 12px calc(var(--nav-h) + var(--safe-b) + 20px); max-width: 1100px; margin: 0 auto; }
@@ -314,6 +316,19 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .serie-chip { border: 1px solid var(--azul); background: var(--azul-claro); color: var(--azul-esc); border-radius: 999px; padding: 6px 10px; min-height: 34px; font: inherit; font-weight: 600; cursor: pointer; }
 .serie-chip:active { background: var(--azul); color: #fff; }
 
+/* compras de material (registo de material AC) */
+.linha-proc { display: flex; gap: 8px; }
+.linha-proc input { flex: 1; min-width: 0; }
+.rm-linha { border-top: 1px solid var(--linha); padding: 10px 0; }
+.rm-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+.grelha-3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 520px) { .grelha-3 { grid-template-columns: 1fr 1fr; } }
+.tag-nova { display: inline-block; font-size: .72rem; background: #fff4e5; color: #8a4b00; border-radius: 999px; padding: 1px 8px; }
+.estado-por-gravar { background: #fff4e5; color: #8a4b00; }
+.estado-gravado { background: var(--azul-claro); color: var(--azul-esc); }
+.lista-item.b-por-gravar { border-left-color: #f0a020; }
+.lista-item.b-gravado { border-left-color: var(--azul); }
+
 </style>
 </head>
 <body class="env-dev pagina-index">
@@ -343,7 +358,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 18:08 UTC';
+const BUILD = '2026-12-06 18:44 UTC';
 const PAGINA = 'index';
 
 const FIREBASE_CONFIG = {
@@ -528,6 +543,7 @@ async function comBotao(btn, fn) {
 let SESSAO = null;
 
 const ICONES = {
+  registos: '<svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.6-1.4 2.4A2 2 0 0 0 7 17h12v-2H7.4l1.1-2h7.5a2 2 0 0 0 1.7-1l3.6-6.5A1 1 0 0 0 20.4 4H5.2l-.9-2z"/></svg>',
   agenda: '<svg viewBox="0 0 24 24"><path d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zM5 9h14v11H5zm2 2v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z"/></svg>',
   folhas: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12v2h8v-2zm0 4v2h8v-2z"/></svg>',
   clientes: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>',
@@ -541,6 +557,7 @@ const MENU = [
   { id: 'agenda', label: 'Agenda', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'folhas', label: 'Folhas de obra', curto: 'Folhas', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'guias', label: 'Guias', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'registos', label: 'Compras', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'contratos', label: 'Contratos', perfis: ['master', 'backoffice'] },
   { id: 'clientes', label: 'Clientes', perfis: ['master', 'backoffice'] },
   { id: 'orcamentos', label: 'Orçamentos', curto: 'Orçam.', perfis: ['master'] },

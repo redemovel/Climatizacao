@@ -33,7 +33,9 @@ h3 { font-size: 1rem; margin: 16px 0 8px; }
 /* --- Menu inferior (telemóvel) / lateral superior (desktop) --- */
 #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; background: var(--branco); border-top: 1px solid var(--linha); padding-bottom: var(--safe-b); }
 #nav:empty { display: none; }
-#nav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: var(--nav-h); text-decoration: none; color: var(--texto-2); font-size: .72rem; }
+#nav { overflow-x: auto; scrollbar-width: none; }
+#nav::-webkit-scrollbar { display: none; }
+#nav a { flex: 1 0 auto; min-width: 56px; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: var(--nav-h); text-decoration: none; color: var(--texto-2); font-size: .72rem; }
 #nav a svg { width: 24px; height: 24px; fill: currentColor; }
 #nav a.ativo { color: var(--azul); font-weight: 600; }
 main { padding: 14px 12px calc(var(--nav-h) + var(--safe-b) + 20px); max-width: 1100px; margin: 0 auto; }
@@ -296,3 +298,16 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .series-chips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
 .serie-chip { border: 1px solid var(--azul); background: var(--azul-claro); color: var(--azul-esc); border-radius: 999px; padding: 6px 10px; min-height: 34px; font: inherit; font-weight: 600; cursor: pointer; }
 .serie-chip:active { background: var(--azul); color: #fff; }
+
+/* compras de material (registo de material AC) */
+.linha-proc { display: flex; gap: 8px; }
+.linha-proc input { flex: 1; min-width: 0; }
+.rm-linha { border-top: 1px solid var(--linha); padding: 10px 0; }
+.rm-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+.grelha-3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 520px) { .grelha-3 { grid-template-columns: 1fr 1fr; } }
+.tag-nova { display: inline-block; font-size: .72rem; background: #fff4e5; color: #8a4b00; border-radius: 999px; padding: 1px 8px; }
+.estado-por-gravar { background: #fff4e5; color: #8a4b00; }
+.estado-gravado { background: var(--azul-claro); color: var(--azul-esc); }
+.lista-item.b-por-gravar { border-left-color: #f0a020; }
+.lista-item.b-gravado { border-left-color: var(--azul); }

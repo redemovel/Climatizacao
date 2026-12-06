@@ -1,0 +1,19 @@
+<!-- titulo: Compras (Registo de Material AC) -->
+<section id="vLista">
+  <div class="titulo-pag">
+    <h1 id="tituloLista">Compras de material</h1>
+    <button class="btn btn-primario" id="btnNovo">+ Novo registo</button>
+  </div>
+  <p class="muted" style="margin-top:-6px">Material comprado pelos técnicos: entra no stock do armazém 99 (Registo de Material AC no PHC).</p>
+  <div class="barra">
+    <select id="fEstado" aria-label="Estado">
+      <option value="">Todos</option>
+      <option value="Por gravar">Por gravar no PHC</option>
+      <option value="Gravado">Gravados no PHC</option>
+      <option value="Anulado">Anulados</option>
+    </select>
+  </div>
+  <div id="lista"><div class="vazio">A carregar…</div></div>
+  <div class="mais oculto" id="maisWrap"><button class="btn" id="btnMais">Carregar mais</button></div>
+</section>
+<section id="vDetalhe" class="oculto"></section>

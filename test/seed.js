@@ -150,6 +150,9 @@ function gerar() {
   // equipamentos em armazém (PontePHC, tabela MA)
   db['equipamentos/K777888'] = { serie: 'K777888', ref: 'FTXP35', artigoId: 'FTXP35', design: 'Ar Condicionado Daikin FTXP35', marca: 'Daikin', modelo: 'FTXP35M', armazem: 99, emArmazem: true };
   db['equipamentos/K777889'] = { ...db['equipamentos/K777888'], serie: 'K777889' };
+  // fornecedores (PontePHC, tabela FL do PHC)
+  db['fornecedores/409'] = { no: 409, nome: '3 Fases JOSE ANTONIO DA SILVA ANDRADE UNIPESSOAL LDA', nif: '510552048', morada: 'RUA DR ARTUR CORREIA BARBOSA 40', local: 'OLIVEIRA DE AZEMÉIS', codpost: '3720-247', pesquisa: tokens('3 Fases JOSE ANTONIO DA SILVA ANDRADE UNIPESSOAL LDA', 'Oliveira de Azeméis') };
+  db['fornecedores/510'] = { no: 510, nome: 'CONDUCTAIR - FABRICO DE CONDUTAS DE AR, LDA', nif: '515374504', local: 'SÃO JOÃO DE VER', codpost: '4520-632', pesquisa: tokens('CONDUCTAIR - FABRICO DE CONDUTAS DE AR, LDA', 'São João de Ver') };
   // duração real (PontePHC): cli006 em Instalação 3 h (4 intervenções); por tipo AT 1,5 h
   db['listas/duracoes'] = { porTipo: { AT: { h: 1.5, n: 40 }, 'Manutenção': { h: 2, n: 30 }, 'Instalação': { h: 5, n: 12 } },
     porCliente: { cli006: { 'Instalação': { h: 3, n: 4 } } }, folhas: 82 };
