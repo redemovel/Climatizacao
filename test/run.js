@@ -1359,6 +1359,13 @@ teste('máquinas: técnico, a partir da folha, regista intervenção (deteção 
     igual([d.fluid_existent_id, d.fluid_existent_weight, d.fluid_charged_type_id, d.fluid_charged_virgin_weight, d.fluid_intervention_type_search_or_leak_detection, d.fluid_intervention_type_leak_repair, d.equipment_brand_id, d.client_post_code].join('|'),
       '43|6|43|0.5|true|false|Daikin|4520-000', 'dados AIPOR');
     assert((await page.getAttribute('#marcadorAipor', 'href')).startsWith('javascript:'), 'marcador');
+    await page.click('#instMarcador summary');
+    await page.click('#btnCopiarMarcador');
+    const cod = await page.inputValue('#txtAipor');
+    assert(cod.startsWith('javascript:(async()=>{') && !cod.includes('\n'), 'código do marcador numa linha');
+    await page.evaluate((c) => { new Function(c.slice('javascript:'.length)); }, cod);   // sintaxe válida
+    await semOverflow(page, 'instruções do marcador ' + vp.width);
+    await captura(page, 'marcador-aipor-' + vp.width);
     await semOverflow(page, 'intervenção ' + vp.width);
     await captura(page, 'intervencao-aipor-' + vp.width);
     await page.click('#btnLancada');

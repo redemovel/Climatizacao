@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 19:29 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-06 19:42 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -381,7 +381,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-06 19:29 UTC';
+const BUILD = '2026-12-06 19:42 UTC';
 const PAGINA = 'maquinas';
 
 const FIREBASE_CONFIG = {
@@ -1537,7 +1537,7 @@ async function abrirIntervencao(id) {
       <ol style="padding-left:20px;margin:0 0 10px">
         <li>Carregue em <b>Copiar dados</b>.</li>
         <li>Abra a <a href="https://app.aipor.pt/interventions/add" target="_blank" rel="noopener">nova intervenção na AIPOR</a> (entre com a sua conta).</li>
-        <li>Carregue no marcador <b>Preencher AIPOR</b> da barra de favoritos e confira a ficha antes de gravar.</li>
+        <li>Carregue no marcador <b>Preencher AIPOR</b> (no telemóvel: Android, escreva «Preencher» na barra de endereço; iPhone, nos Marcadores) e confira a ficha antes de gravar.</li>
         <li>Volte aqui e carregue em <b>Marcar como lançada</b>.</li>
       </ol>
       <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap">
@@ -1545,8 +1545,19 @@ async function abrirIntervencao(id) {
         <button class="btn" id="btnLancada">Marcar como lançada</button>
         ${staff ? '<button class="btn btn-perigo" id="btnAnularInt">Anular</button>' : ''}
       </div>
-      <details style="margin-top:10px"><summary>Instalar o marcador «Preencher AIPOR» (uma vez, no computador)</summary>
-        <p class="muted">Com a barra de favoritos visível (Ctrl+Shift+B), arraste este botão para lá:</p>
+      <details style="margin-top:10px" id="instMarcador"><summary>Instalar o marcador «Preencher AIPOR» (uma vez em cada aparelho)</summary>
+        <p style="margin:8px 0 4px"><b>Telemóvel</b></p>
+        <ol style="padding-left:20px;margin:0 0 8px">
+          <li>Carregue em <button type="button" class="btn btn-peq" id="btnCopiarMarcador">Copiar código do marcador</button></li>
+          <li><b>Android (Chrome):</b> abra uma página qualquer, toque em ⋮ e na estrela ☆; depois toque em «Editar»: nome <b>Preencher AIPOR</b> e, no endereço, apague tudo e cole o código.<br>
+            <b>iPhone (Safari):</b> abra uma página qualquer, toque em <span aria-hidden="true">⎙</span> (partilhar) › «Adicionar marcador» › Guardar; depois, em Marcadores › Editar, toque nele: nome <b>Preencher AIPOR</b> e, no endereço, apague tudo e cole o código.</li>
+          <li>Para usar, já na página da AIPOR:<br>
+            <b>Android:</b> toque na barra de endereço, escreva <b>Preencher</b> e toque no marcador que aparece na lista (aberto a partir dos marcadores não funciona).<br>
+            <b>iPhone:</b> abra os Marcadores e toque em «Preencher AIPOR».</li>
+          <li>Se aparecer uma caixa a pedir os dados: toque nela, «Colar» e OK.</li>
+        </ol>
+        <p style="margin:8px 0 4px"><b>Computador</b></p>
+        <p class="muted" style="margin:0 0 6px">Com a barra de favoritos visível (Ctrl+Shift+B), arraste este botão para lá:</p>
         <a class="marcador-aipor" id="marcadorAipor" href="${esc(MARCADOR_AIPOR)}" onclick="return false">Preencher AIPOR</a>
       </details>
       <textarea id="txtAipor" class="oculto" rows="4" readonly style="width:100%;margin-top:8px"></textarea>
@@ -1558,6 +1569,12 @@ async function abrirIntervencao(id) {
     const txt = JSON.stringify({ aipor: dadosAipor(i) });
     try { await navigator.clipboard.writeText(txt); toast('Dados copiados. Abra a AIPOR e carregue em «Preencher AIPOR».', 'ok', 5000); }
     catch (e) { const t = $('#txtAipor'); t.value = txt; t.classList.remove('oculto'); t.select(); toast('Copie o texto selecionado (Ctrl+C).', 'info', 5000); }
+  };
+  if ($('#btnCopiarMarcador')) $('#btnCopiarMarcador').onclick = async () => {
+    const codigo = decodeURIComponent(MARCADOR_AIPOR.slice('javascript:'.length)).replace(/\n/g, '');
+    const txt = 'javascript:' + codigo;
+    try { await navigator.clipboard.writeText(txt); toast('Código do marcador copiado. Cole-o no endereço do favorito.', 'ok', 5000); }
+    catch (e) { const t = $('#txtAipor'); t.value = txt; t.classList.remove('oculto'); t.select(); toast('Copie o texto selecionado.', 'info', 5000); }
   };
   const mudar = (btn, estado, msg) => comBotao(btn, async () => {
     try {
