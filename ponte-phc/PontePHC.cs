@@ -4524,12 +4524,12 @@ static class Programa
                 // o que está no Firebase para esta referência (artigo e privado/custo), só leitura
                 Firestore fsa = new Firestore(cfg);
                 string ida = Motor.IdArtigo(string.Join(" ", args, 1, args.Length - 1));
-                foreach (string sub in new[] { ida, ida + "/privado/custo" })
+                foreach (string[] sub in new[] { new[] { "artigos", ida }, new[] { "artigos/" + ida + "/privado", "custo" } })
                 {
-                    Dictionary<string, Dictionary<string, object>> r = fsa.LerVarios("artigos", new List<string> { sub });
-                    Console.WriteLine("--- artigos/" + sub);
-                    if (!r.ContainsKey(sub)) { Console.WriteLine("  (nao existe)"); continue; }
-                    foreach (KeyValuePair<string, object> kv in r[sub]) { object vx = EscritaTeste.FS(kv.Value); Console.WriteLine("  " + kv.Key + " = " + (vx is decimal ? ((decimal)vx).ToString(CultureInfo.InvariantCulture) : Convert.ToString(vx))); }
+                    Dictionary<string, Dictionary<string, object>> r = fsa.LerVarios(sub[0], new List<string> { sub[1] });
+                    Console.WriteLine("--- " + sub[0] + "/" + sub[1]);
+                    if (!r.ContainsKey(sub[1])) { Console.WriteLine("  (nao existe)"); continue; }
+                    foreach (KeyValuePair<string, object> kv in r[sub[1]]) { object vx = EscritaTeste.FS(kv.Value); Console.WriteLine("  " + kv.Key + " = " + (vx is decimal ? ((decimal)vx).ToString(CultureInfo.InvariantCulture) : Convert.ToString(vx))); }
                 }
                 Console.WriteLine("Nada foi enviado.");
                 return 0;
