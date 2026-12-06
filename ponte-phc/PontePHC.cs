@@ -2092,7 +2092,9 @@ partial class EscritaTeste
                 fora.AddRange(Gravar(t, tx, "bo2", new Dictionary<string, object>
                 {
                     { "bo2stamp", bostamp }, { "versaochave", 1 }, { "tiposaft", "GT" }, { "idserie", "BO" }, { "carga", "N / Morada" }, { "descar", cl["nome"] },
-                    { "xpdviatura", viatura }, { "xpddata", saida.Date }, { "xpdhora", HoraMin(saida) }, { "assinatura", bostamp }, { "atcodeid", "" },
+                    { "xpdviatura", viatura }, { "xpddata", saida.Date }, { "xpdhora", HoraMin(saida) }, { "assinatura", bostamp },
+                    // segunda proteção: na base de testes a guia já leva um «código AT» falso, para nenhum programa a tentar comunicar
+                    { "atcodeid", "TESTE" },
                     { "ousrdata", agora }, { "usrdata", agora },
                 }));
                 fora.AddRange(Gravar(t, tx, "bo3", new Dictionary<string, object>
@@ -2137,7 +2139,7 @@ partial class EscritaTeste
     {
         Dictionary<string, string> st = new Dictionary<string, string>();
         List<string> o = CriarGuia(guiaId, LerDoc(fs, "guias", guiaId), st);
-        o.Add("Abra-a no PHC (empresa " + BaseTeste + ") e confirme que abre e imprime. Nao tem codigo AT (base de testes). Para apagar: /teste-apagar 111 " + st["obrano"] + " " + st["ano"]);
+        o.Add("Abra-a no PHC (empresa " + BaseTeste + ") e confirme que abre e imprime. Leva o codigo AT «TESTE» (falso, para nunca ser comunicada). Para apagar: /teste-apagar 111 " + st["obrano"] + " " + st["ano"]);
         return o;
     }
 
