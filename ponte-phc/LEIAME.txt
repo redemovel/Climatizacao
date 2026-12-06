@@ -27,6 +27,8 @@ Comandos (numa linha de comandos, na pasta do programa)
   PontePHC.exe /testar-firebase   testa a ligacao ao Firebase e a chave; nada e enviado
   PontePHC.exe /sincronizar       faz uma sincronizacao agora (respeita Simular)
   PontePHC.exe /recomecar         volta a enviar todos os clientes na proxima vez
+  PontePHC.exe /escrever-teste    (Fase 5) grava ja na TESTE as folhas criadas/alteradas na plataforma
+                                  (automatico com EscreverTeste=1 no .ini; resultado no campo phcTeste da folha)
   PontePHC.exe /reenviar-artigos  volta a enviar todos os artigos do armazem AC (stock, custo, PVP)
   PontePHC.exe /artigo-app REF     o que esta no Firebase para a referencia (so leitura)
   PontePHC.exe /cliente NO        todos os campos preenchidos da ficha do cliente (so leitura)

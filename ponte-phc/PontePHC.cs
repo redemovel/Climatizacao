@@ -697,6 +697,31 @@ class Firestore
         return r;
     }
 
+    // Documentos com campo (data) depois de «desde», por ordem crescente desse campo.
+    public List<KeyValuePair<string, Dictionary<string, object>>> ConsultarDesde(string colecao, string campo, DateTime desde, int max)
+    {
+        List<KeyValuePair<string, Dictionary<string, object>>> r = new List<KeyValuePair<string, Dictionary<string, object>>>();
+        string q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":" + Json.Texto(colecao) + "}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":" +
+                   Json.Texto(campo) + "},\"op\":\"GREATER_THAN\",\"value\":{\"timestampValue\":" + Json.Texto(desde.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture)) + "}}}," +
+                   "\"orderBy\":[{\"field\":{\"fieldPath\":" + Json.Texto(campo) + "},\"direction\":\"ASCENDING\"}],\"limit\":" + max + "}}";
+        Resposta res = Https.Pedir(cfg, host, "POST", Base + ":runQuery", "application/json; charset=utf-8", q, conta.Token());
+        if (res.Estado != 200) throw new Exception("Firestore recusou a consulta de " + colecao + " (HTTP " + res.Estado + "): " + ContaServico.Resumir(res.Corpo));
+        List<object> l = Json.Ler(res.Corpo) as List<object>;
+        if (l == null) return r;
+        foreach (object o in l)
+        {
+            Dictionary<string, object> e = o as Dictionary<string, object>;
+            object dd;
+            if (e == null || !e.TryGetValue("document", out dd)) continue;
+            Dictionary<string, object> doc = (Dictionary<string, object>)dd;
+            string nome = Json.Campo(doc, "name");
+            object campos;
+            doc.TryGetValue("fields", out campos);
+            r.Add(new KeyValuePair<string, Dictionary<string, object>>(nome.Substring(nome.LastIndexOf('/') + 1), (campos as Dictionary<string, object>) ?? new Dictionary<string, object>()));
+        }
+        return r;
+    }
+
     // Valor simples de um campo devolvido pela API (stringValue, integerValue, booleanValue...).
     public static string Valor(Dictionary<string, object> campos, string k)
     {
@@ -1608,33 +1633,50 @@ partial class EscritaTeste
         return r;
     }
 
-    // /teste-escrever-fo ID_DA_FOLHA: grava na base TESTE uma FO 114 com os dados da folha da plataforma (nada muda no Firebase)
-    public List<string> EscreverFO(Firestore fs, string folhaId)
+    // ---- FO preparada a partir da folha da plataforma (lida da produção: cliente, artigos, estados)
+    class FOPreparada
     {
-        List<string> o = new List<string>(), avisos = new List<string>();
-        Dictionary<string, object> f = LerDoc(fs, "folhas", folhaId);
-        Dictionary<string, object> tabela = null;
-        try { tabela = LerDoc(fs, "config", "precosHora"); } catch { avisos.Add("Sem tabela de preco/hora (config/precosHora): linhas de servico sem valor."); }
-        long no; int estab;
-        Cliente(S(f, "clienteId"), out no, out estab);
+        public string Id = "", Numero = "", Tabela1 = "", Tecnico = "";
+        public long No; public int Estab;
+        public Dictionary<string, object> Cl = new Dictionary<string, object>();
+        public Dictionary<string, object> F;
+        public List<LinhaNova> Linhas = new List<LinhaNova>();
+        public List<string> Avisos = new List<string>();
+        public DateTime Criada; public DateTime? Prevista;
+        public decimal Total;
+        public List<string> Series = new List<string>();
+    }
 
+    Dictionary<string, object> LerCliente(SqlConnection p, long no, int estab)
+    {
+        DataTable dc = new DataTable();
+        using (SqlCommand c = new SqlCommand("SELECT TOP 1 no, estab, nome, morada, local, codpost, ncont FROM cl WHERE no = @n AND estab = @e", p))
+        {
+            c.Parameters.AddWithValue("@n", no); c.Parameters.AddWithValue("@e", estab);
+            using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(dc);
+        }
+        if (dc.Rows.Count == 0) throw new Exception("O cliente " + no + "/" + estab + " nao existe em " + BaseLeitura + ".");
         Dictionary<string, object> cl = new Dictionary<string, object>();
-        List<LinhaNova> linhas = new List<LinhaNova>();
+        foreach (DataColumn col in dc.Columns) cl[col.ColumnName] = dc.Rows[0][col] is string ? ((string)dc.Rows[0][col]).Trim() : dc.Rows[0][col];
+        return cl;
+    }
+
+    Dictionary<string, object> tabelaPrecos;
+    FOPreparada PrepararFO(Firestore fs, string folhaId, Dictionary<string, object> f)
+    {
+        FOPreparada x = new FOPreparada { Id = folhaId, F = f, Numero = S(f, "numero") };
+        if (tabelaPrecos == null)
+        {
+            try { tabelaPrecos = LerDoc(fs, "config", "precosHora"); } catch { tabelaPrecos = new Dictionary<string, object>(); }
+        }
+        if (L(tabelaPrecos, "linhas").Count == 0) x.Avisos.Add("Sem tabela de preco/hora (config/precosHora): linhas de servico sem valor.");
+        Cliente(S(f, "clienteId"), out x.No, out x.Estab);
         List<string> estados = new List<string>();
         using (SqlConnection p = Abrir(false))
         {
-            DataTable dc = new DataTable();
-            using (SqlCommand c = new SqlCommand("SELECT TOP 1 no, estab, nome, morada, local, codpost, ncont FROM cl WHERE no = @n AND estab = @e", p))
-            {
-                c.Parameters.AddWithValue("@n", no); c.Parameters.AddWithValue("@e", estab);
-                using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(dc);
-            }
-            if (dc.Rows.Count == 0) throw new Exception("O cliente " + no + "/" + estab + " nao existe em " + BaseLeitura + ".");
-            foreach (DataColumn col in dc.Columns) cl[col.ColumnName] = dc.Rows[0][col] is string ? ((string)dc.Rows[0][col]).Trim() : dc.Rows[0][col];
+            x.Cl = LerCliente(p, x.No, x.Estab);
             using (SqlCommand c = new SqlCommand("SELECT DISTINCT tabela1 FROM bo WITH (NOLOCK) WHERE ndos = 114 AND tabela1 <> ''", p))
             using (SqlDataReader r = c.ExecuteReader()) while (r.Read()) estados.Add(Convert.ToString(r[0]).Trim());
-
-            int sem = 0;
             foreach (Dictionary<string, object> m in L(f, "materiais"))
             {
                 string refa = S(m, "ref");
@@ -1642,59 +1684,117 @@ partial class EscritaTeste
                 if (refa != "")
                 {
                     Artigo a = LerArtigo(p, refa);
-                    if (!a.Existe) { avisos.Add("Material " + refa + " nao existe no PHC: vai como linha sem referencia."); ln.Ref = ""; }
-                    else { ln.Preco = a.Pvp; ln.Servico = a.Servico; if (ln.Design == "") ln.Design = a.Design; if (a.Pvp == 0) avisos.Add("Material " + refa + " sem PVP no PHC."); }
+                    if (!a.Existe) { x.Avisos.Add("Material " + refa + " nao existe no PHC: vai como linha sem referencia."); ln.Ref = ""; }
+                    else { ln.Preco = a.Pvp; ln.Servico = a.Servico; if (ln.Design == "") ln.Design = a.Design; if (a.Pvp == 0) x.Avisos.Add("Material " + refa + " sem PVP no PHC."); }
                 }
-                if (ln.Ref == "") sem++;
-                linhas.Add(ln);
+                x.Linhas.Add(ln);
             }
-            linhas.AddRange(LinhasServico(p, f, tabela, avisos));
+            x.Linhas.AddRange(LinhasServico(p, f, tabelaPrecos, x.Avisos));
         }
-
-        string estado = S(f, "estado");
         object pd; f.TryGetValue("pendencia", out pd);
-        string pref = PrefixoEstado(estado, S(pd as Dictionary<string, object>, "motivo"));
-        string tabela1 = estados.Find(x => x.StartsWith(pref)) ?? "";
-        DateTime criada = D(f, "criadoEm") ?? DateTime.Now;
-        DateTime? prev = D(f, "dataPrevista");
-        DateTime agora = DateTime.Now;
-        decimal total = 0m;
-        foreach (LinhaNova ln in linhas) total += ln.Total;
-        List<string> series = new List<string>();
-        foreach (LinhaNova ln in linhas) series.AddRange(ln.Series);
-        bool reservar = cfg.Get("ReservarNoPHC", "1") == "1";
+        string pref = PrefixoEstado(S(f, "estado"), S(pd as Dictionary<string, object>, "motivo"));
+        x.Tabela1 = estados.Find(e => e.StartsWith(pref)) ?? "";
+        x.Tecnico = TecnicoPHC(S(f, "tecnicoNome"));
+        x.Criada = D(f, "criadoEm") ?? DateTime.Now;
+        x.Prevista = D(f, "dataPrevista");
+        foreach (LinhaNova ln in x.Linhas) { x.Total += ln.Total; x.Series.AddRange(ln.Series); }
+        return x;
+    }
 
+    // campos do cabeçalho que a plataforma manda (iguais na criação e na atualização)
+    Dictionary<string, object> CabecalhoFO(FOPreparada x, DateTime agora)
+    {
+        Dictionary<string, object> f = x.F;
+        return new Dictionary<string, object>
+        {
+            { "dataopen", (x.Prevista ?? x.Criada).Date },
+            { "no", x.No }, { "estab", x.Estab }, { "nome", x.Cl["nome"] }, { "morada", x.Cl["morada"] }, { "local", x.Cl["local"] }, { "codpost", x.Cl["codpost"] }, { "ncont", x.Cl["ncont"] },
+            { "tabela1", x.Tabela1 }, { "tabela2", x.Tecnico }, { "trab1", S(f, "contacto") }, { "trab5", TipoPHC(S(f, "tipo")) },
+            { "u_davaria", S(f, "descricao") }, { "u_dinterve", S(f, "relatorio") },
+            { "series", string.Join(",", x.Series.ToArray()) },
+            { "etotaldeb", x.Total }, { "esdeb4", x.Total }, { "ebo_2tvall", x.Total }, { "ebo22_bins", x.Total }, { "ebo22_iva", x.Total * 0.23m },
+            { "totaldeb", x.Total * PTE }, { "sdeb4", x.Total * PTE }, { "bo_2tvall", x.Total * PTE }, { "bo22_bins", x.Total * PTE }, { "bo22_iva", x.Total * 0.23m * PTE },
+            { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+        };
+    }
+
+    // linhas (bi, bi2, boma) e reservas; devolve o n.º de séries gravadas
+    int GravarLinhasFO(SqlConnection t, SqlTransaction tx, FOPreparada x, string bostamp, long obrano, DateTime agora, List<string> fora, int ordemInicial)
+    {
+        bool reservar = cfg.Get("ReservarNoPHC", "1") == "1";
+        int ordem = ordemInicial, nSeries = 0;
+        foreach (LinhaNova ln in x.Linhas)
+            if (ln.Ref != "") { CopiarMestre(t, tx, "st", "ref = @a", ln.Ref, null); CopiarMestre(t, tx, "sa", "ref = @a AND armazem = @b", ln.Ref, ln.Armazem); }
+        foreach (LinhaNova ln in x.Linhas)
+        {
+            ordem += 100;
+            string bistamp = NovoStamp();
+            bool material = !ln.Servico;
+            Dictionary<string, object> bi = new Dictionary<string, object>
+            {
+                { "bistamp", bistamp }, { "bostamp", bostamp }, { "ndos", 114 }, { "nmdos", "Folha de Obra" }, { "obrano", obrano }, { "lordem", ordem },
+                { "ref", ln.Ref }, { "design", ln.Design }, { "unidade", ln.Unidade }, { "qtt", ln.Qtd },
+                { "iva", 23 }, { "tabiva", 2 }, { "armazem", ln.Armazem }, { "stipo", 4 },
+                { "no", x.No }, { "estab", x.Estab }, { "nome", x.Cl["nome"] }, { "morada", x.Cl["morada"] }, { "local", x.Cl["local"] }, { "codpost", x.Cl["codpost"] },
+                { "edebito", ln.Preco }, { "ettdeb", ln.Total }, { "debito", ln.Preco * PTE }, { "ttdeb", ln.Total * PTE },
+                { "dedata", ln.Quando }, { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "ousrhora", Hora(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", Hora(agora) },
+            };
+            if (ln.Servico) { bi["stns"] = true; bi["cpoc"] = 50; bi["epu"] = ln.Preco; bi["pu"] = ln.Preco * PTE; bi["vendedor"] = 101; bi["vendnm"] = "tecnica"; }
+            else
+            {
+                bi["dataobra"] = ln.Quando;
+                bi["rescli"] = reservar && ln.Ref != "";
+                if (ln.Series.Count > 0) { bi["noserie"] = true; bi["series"] = string.Join(",", ln.Series.ToArray()); }
+            }
+            fora.AddRange(Gravar(t, tx, "bi", bi));
+            fora.AddRange(Gravar(t, tx, "bi2", new Dictionary<string, object> { { "bi2stamp", bistamp }, { "bostamp", bostamp }, { "ousrdata", agora }, { "usrdata", agora } }));
+            foreach (string sr in ln.Series)
+            {
+                fora.AddRange(Gravar(t, tx, "boma", new Dictionary<string, object>
+                {
+                    { "bomastamp", NovoStamp() }, { "bostamp", bostamp }, { "bistamp", bistamp }, { "serie", sr }, { "ref", ln.Ref }, { "design", ln.Design },
+                    { "ndos", 114 }, { "nmdos", "Folha de Obra" }, { "armazem", 99 }, { "obrano", obrano }, { "dataobra", x.Criada.Date },
+                    { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "usrinis", "PONTE" }, { "usrdata", agora.Date },
+                }));
+                nSeries++;
+            }
+            if (material && reservar && ln.Ref != "" && ln.Qtd != 0) Reservar(t, tx, ln.Ref, ln.Armazem, ln.Qtd);
+        }
+        return nSeries;
+    }
+
+    static void Reservar(SqlConnection t, SqlTransaction tx, string refa, int armazem, decimal qtd)
+    {
+        using (SqlCommand c = new SqlCommand("UPDATE st SET qttcli = qttcli + @q WHERE ref = @r; UPDATE sa SET rescli = rescli + @q WHERE ref = @r AND armazem = @a", t, tx))
+        {
+            c.Parameters.AddWithValue("@q", qtd); c.Parameters.AddWithValue("@r", refa); c.Parameters.AddWithValue("@a", armazem);
+            c.ExecuteNonQuery();
+        }
+    }
+
+    // Cria a FO 114. Devolve (bostamp, obrano, boano).
+    string[] CriarFO(FOPreparada x, List<string> fora, out int nSeries)
+    {
+        DateTime agora = DateTime.Now;
         using (SqlConnection t = Abrir(true))
         using (SqlTransaction tx = t.BeginTransaction(IsolationLevel.Serializable))
         {
             try
             {
-                int boano = criada.Year;
+                int boano = x.Criada.Year;
                 long obrano;
                 using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) + 1 FROM bo WITH (UPDLOCK, HOLDLOCK) WHERE ndos = 114 AND boano = @a", t, tx))
                 { c.Parameters.AddWithValue("@a", boano); obrano = Convert.ToInt64(c.ExecuteScalar()); }
-                CopiarMestre(t, tx, "cl", "no = @a AND estab = @b", no, estab);
-                foreach (LinhaNova ln in linhas)
-                    if (ln.Ref != "") { CopiarMestre(t, tx, "st", "ref = @a", ln.Ref, null); CopiarMestre(t, tx, "sa", "ref = @a AND armazem = @b", ln.Ref, ln.Armazem); }
-
+                CopiarMestre(t, tx, "cl", "no = @a AND estab = @b", x.No, x.Estab);
                 string bostamp = NovoStamp();
-                List<string> fora = new List<string>();
-                Dictionary<string, object> bo = new Dictionary<string, object>
-                {
-                    { "bostamp", bostamp }, { "ndos", 114 }, { "nmdos", "Folha de Obra" }, { "obrano", obrano }, { "boano", boano }, { "origem", "BO" },
-                    { "dataobra", criada.Date }, { "dataopen", (prev ?? criada).Date },
-                    { "no", no }, { "estab", estab }, { "nome", cl["nome"] }, { "morada", cl["morada"] }, { "local", cl["local"] }, { "codpost", cl["codpost"] }, { "ncont", cl["ncont"] },
-                    { "tabela1", tabela1 }, { "tabela2", TecnicoPHC(S(f, "tecnicoNome")) }, { "trab1", S(f, "contacto") }, { "trab5", TipoPHC(S(f, "tipo")) },
-                    { "u_davaria", S(f, "descricao") }, { "u_dinterve", S(f, "relatorio") }, { "vendedor", 101 }, { "vendnm", "tecnica" },
-                    { "series", string.Join(",", series.ToArray()) },
-                    { "etotaldeb", total }, { "esdeb4", total }, { "ebo_2tvall", total }, { "ebo22_bins", total }, { "ebo22_iva", total * 0.23m },
-                    { "totaldeb", total * PTE }, { "sdeb4", total * PTE }, { "bo_2tvall", total * PTE }, { "bo22_bins", total * PTE }, { "bo22_iva", total * 0.23m * PTE },
-                    { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
-                };
+                Dictionary<string, object> bo = CabecalhoFO(x, agora);
+                bo["bostamp"] = bostamp; bo["ndos"] = 114; bo["nmdos"] = "Folha de Obra"; bo["obrano"] = obrano; bo["boano"] = boano; bo["origem"] = "BO";
+                bo["dataobra"] = x.Criada.Date; bo["vendedor"] = 101; bo["vendnm"] = "tecnica";
+                bo["ousrinis"] = "PONTE"; bo["ousrdata"] = agora.Date; bo["ousrhora"] = HoraMin(agora);
                 fora.AddRange(Gravar(t, tx, "bo", bo));
                 fora.AddRange(Gravar(t, tx, "bo2", new Dictionary<string, object>
                 {
-                    { "bo2stamp", bostamp }, { "xpdhora", prev.HasValue ? HoraMin(prev.Value) : "09:00" }, { "codpost", cl["codpost"] }, { "telefone", S(f, "telefone") },
+                    { "bo2stamp", bostamp }, { "xpdhora", x.Prevista.HasValue ? HoraMin(x.Prevista.Value) : "09:00" }, { "codpost", x.Cl["codpost"] }, { "telefone", S(x.F, "telefone") },
                     { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", HoraMin(agora) },
                 }));
                 fora.AddRange(Gravar(t, tx, "bo3", new Dictionary<string, object>
@@ -1702,67 +1802,189 @@ partial class EscritaTeste
                     { "bo3stamp", bostamp }, { "synceyepeak", 1 },
                     { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", HoraMin(agora) },
                 }));
-                int ordem = 0, nSeries = 0;
-                foreach (LinhaNova ln in linhas)
-                {
-                    ordem += 100;
-                    string bistamp = NovoStamp();
-                    bool material = !ln.Servico;
-                    Dictionary<string, object> bi = new Dictionary<string, object>
-                    {
-                        { "bistamp", bistamp }, { "bostamp", bostamp }, { "ndos", 114 }, { "nmdos", "Folha de Obra" }, { "obrano", obrano }, { "lordem", ordem },
-                        { "ref", ln.Ref }, { "design", ln.Design }, { "unidade", ln.Unidade }, { "qtt", ln.Qtd },
-                        { "iva", 23 }, { "tabiva", 2 }, { "armazem", ln.Armazem }, { "stipo", 4 },
-                        { "no", no }, { "estab", estab }, { "nome", cl["nome"] }, { "morada", cl["morada"] }, { "local", cl["local"] }, { "codpost", cl["codpost"] },
-                        { "edebito", ln.Preco }, { "ettdeb", ln.Total }, { "debito", ln.Preco * PTE }, { "ttdeb", ln.Total * PTE },
-                        { "dedata", ln.Quando }, { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "ousrhora", Hora(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", Hora(agora) },
-                    };
-                    if (ln.Servico) { bi["stns"] = true; bi["cpoc"] = 50; bi["epu"] = ln.Preco; bi["pu"] = ln.Preco * PTE; bi["vendedor"] = 101; bi["vendnm"] = "tecnica"; }
-                    else
-                    {
-                        bi["dataobra"] = ln.Quando;
-                        bi["rescli"] = reservar && ln.Ref != "";
-                        if (ln.Series.Count > 0) { bi["noserie"] = true; bi["series"] = string.Join(",", ln.Series.ToArray()); }
-                    }
-                    fora.AddRange(Gravar(t, tx, "bi", bi));
-                    fora.AddRange(Gravar(t, tx, "bi2", new Dictionary<string, object>
-                    {
-                        { "bi2stamp", bistamp }, { "bostamp", bostamp }, { "ousrdata", agora }, { "usrdata", agora },
-                    }));
-                    foreach (string sr in ln.Series)
-                    {
-                        fora.AddRange(Gravar(t, tx, "boma", new Dictionary<string, object>
-                        {
-                            { "bomastamp", NovoStamp() }, { "bostamp", bostamp }, { "bistamp", bistamp }, { "serie", sr }, { "ref", ln.Ref }, { "design", ln.Design },
-                            { "ndos", 114 }, { "nmdos", "Folha de Obra" }, { "armazem", 99 }, { "obrano", obrano }, { "dataobra", criada.Date },
-                            { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "usrinis", "PONTE" }, { "usrdata", agora.Date },
-                        }));
-                        nSeries++;
-                    }
-                    // reserva como o PHC: material com referência, no armazém da linha
-                    if (material && reservar && ln.Ref != "" && ln.Qtd != 0)
-                    {
-                        using (SqlCommand c = new SqlCommand("UPDATE st SET qttcli = qttcli + @q WHERE ref = @r; UPDATE sa SET rescli = rescli + @q WHERE ref = @r AND armazem = @a", t, tx))
-                        {
-                            c.Parameters.AddWithValue("@q", ln.Qtd); c.Parameters.AddWithValue("@r", ln.Ref); c.Parameters.AddWithValue("@a", ln.Armazem);
-                            c.ExecuteNonQuery();
-                        }
-                    }
-                }
+                nSeries = GravarLinhasFO(t, tx, x, bostamp, obrano, agora, fora, 0);
                 tx.Commit();
-                o.Add("Criada em " + BaseTeste + ": Folha de Obra n.º " + obrano + "/" + boano + " (da folha " + S(f, "numero") + ", " + folhaId + ")");
-                o.Add("Cliente " + no + (estab != 0 ? "/" + estab : "") + " " + cl["nome"] + " · estado PHC «" + tabela1 + "» · tecnico «" + TecnicoPHC(S(f, "tecnicoNome")) + "»");
-                o.Add(linhas.Count + " linhas · " + nSeries + " n.º de serie · total " + total.ToString("0.00", CultureInfo.InvariantCulture) + " € s/IVA" + (reservar ? " · material reservado (st.qttcli / sa.rescli)" : " · sem reservas"));
-                foreach (LinhaNova ln in linhas)
-                    o.Add("   " + (ln.Ref == "" ? "(sem ref.)" : ln.Ref) + " · " + ln.Design + " · " + ln.Qtd.ToString("0.###", CultureInfo.InvariantCulture) + " " + ln.Unidade +
-                          " × " + ln.Preco.ToString("0.00", CultureInfo.InvariantCulture) + " = " + ln.Total.ToString("0.00", CultureInfo.InvariantCulture) + (ln.Series.Count > 0 ? " · series " + string.Join(", ", ln.Series.ToArray()) : ""));
-                if (fora.Count > 0) o.Add("Campos que nao existem nesta base (ignorados): " + string.Join(", ", fora.ToArray()));
-                foreach (string a in avisos) o.Add("AVISO: " + a);
-                o.Add("Abra-a no PHC (empresa " + BaseTeste + ") e confirme: cabecalho, linhas, valores, n.º de serie e reservas. Para apagar: /teste-apagar 114 " + obrano + " " + boano);
+                return new[] { bostamp, obrano.ToString(CultureInfo.InvariantCulture), boano.ToString(CultureInfo.InvariantCulture) };
             }
             catch { tx.Rollback(); throw; }
         }
+    }
+
+    // Atualiza uma FO já gravada: cabeçalho e as linhas que a ponte gravou (ousrinis = PONTE, ainda não faturadas);
+    // as outras linhas (PHC/NetWorker) ficam como estão. As reservas das linhas substituídas são desfeitas.
+    // Devolve null se a FO já não existe ou está fechada (nada é alterado).
+    string AtualizarFO(FOPreparada x, string bostamp, List<string> fora)
+    {
+        DateTime agora = DateTime.Now;
+        using (SqlConnection t = Abrir(true))
+        using (SqlTransaction tx = t.BeginTransaction(IsolationLevel.Serializable))
+        {
+            try
+            {
+                long obrano; int boano; bool fechada;
+                using (SqlCommand c = new SqlCommand("SELECT obrano, boano, fechada FROM bo WITH (UPDLOCK) WHERE bostamp = @s AND ndos = 114", t, tx))
+                {
+                    c.Parameters.AddWithValue("@s", bostamp);
+                    using (SqlDataReader r = c.ExecuteReader())
+                    {
+                        if (!r.Read()) { r.Close(); tx.Rollback(); return null; }
+                        obrano = Convert.ToInt64(r["obrano"]); boano = Convert.ToInt32(r["boano"]); fechada = r["fechada"] is bool && (bool)r["fechada"];
+                    }
+                }
+                if (fechada) { tx.Rollback(); return "fechada"; }
+                // linhas da ponte ainda não faturadas: desfazer reservas e apagar (bi, bi2, boma)
+                DataTable ant = new DataTable();
+                using (SqlCommand c = new SqlCommand("SELECT bistamp, ref, armazem, qtt, rescli, stns FROM bi WHERE bostamp = @s AND ousrinis = 'PONTE' AND fno = 0", t, tx))
+                {
+                    c.Parameters.AddWithValue("@s", bostamp);
+                    using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(ant);
+                }
+                foreach (DataRow r in ant.Rows)
+                {
+                    bool res = r["rescli"] is bool && (bool)r["rescli"], sv = r["stns"] is bool && (bool)r["stns"];
+                    string refa = Convert.ToString(r["ref"]).Trim();
+                    if (res && !sv && refa != "") Reservar(t, tx, refa, Convert.ToInt32(r["armazem"]), -Convert.ToDecimal(r["qtt"]));
+                    string bs = Convert.ToString(r["bistamp"]);
+                    using (SqlCommand c = new SqlCommand("DELETE FROM boma WHERE bistamp = @b; DELETE FROM bi2 WHERE bi2stamp = @b; DELETE FROM bi WHERE bistamp = @b", t, tx))
+                    { c.Parameters.AddWithValue("@b", bs); c.ExecuteNonQuery(); }
+                }
+                int ordem;
+                using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(lordem), 0) FROM bi WHERE bostamp = @s", t, tx))
+                { c.Parameters.AddWithValue("@s", bostamp); ordem = Convert.ToInt32(c.ExecuteScalar()); }
+                GravarLinhasFO(t, tx, x, bostamp, obrano, agora, fora, ordem);
+                // cabeçalho: os campos da plataforma; os totais contam também as linhas que não são da ponte
+                Dictionary<string, object> cab = CabecalhoFO(x, agora);
+                decimal total;
+                using (SqlCommand c = new SqlCommand("SELECT ISNULL(SUM(ettdeb), 0) FROM bi WHERE bostamp = @s", t, tx))
+                { c.Parameters.AddWithValue("@s", bostamp); total = Convert.ToDecimal(c.ExecuteScalar()); }
+                foreach (string k in new[] { "etotaldeb", "esdeb4", "ebo_2tvall", "ebo22_bins" }) cab[k] = total;
+                cab["ebo22_iva"] = total * 0.23m;
+                foreach (string k in new[] { "totaldeb", "sdeb4", "bo_2tvall", "bo22_bins" }) cab[k] = total * PTE;
+                cab["bo22_iva"] = total * 0.23m * PTE;
+                Atualizar(t, tx, "bo", "bostamp", bostamp, cab, fora);
+                Atualizar(t, tx, "bo2", "bo2stamp", bostamp, new Dictionary<string, object>
+                {
+                    { "xpdhora", x.Prevista.HasValue ? HoraMin(x.Prevista.Value) : "09:00" }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", HoraMin(agora) },
+                }, fora);
+                tx.Commit();
+                return obrano + "/" + boano;
+            }
+            catch { tx.Rollback(); throw; }
+        }
+    }
+
+    void Atualizar(SqlConnection t, SqlTransaction tx, string tab, string chave, string valor, Dictionary<string, object> v, List<string> fora)
+    {
+        Dictionary<string, int> cols = Tamanhos(t, tx, tab);
+        List<string> sets = new List<string>();
+        using (SqlCommand c = new SqlCommand("", t, tx))
+        {
+            int i = 0;
+            foreach (KeyValuePair<string, object> kv in v)
+            {
+                int max;
+                if (!cols.TryGetValue(kv.Key, out max)) { fora.Add(tab + "." + kv.Key); continue; }
+                object val = kv.Value;
+                if (val is string && max > 0 && ((string)val).Length > max) val = ((string)val).Substring(0, max);
+                sets.Add("[" + kv.Key + "] = @p" + i);
+                c.Parameters.AddWithValue("@p" + i, val ?? DBNull.Value);
+                i++;
+            }
+            if (sets.Count == 0) return;
+            c.CommandText = "UPDATE " + tab + " SET " + string.Join(", ", sets.ToArray()) + " WHERE " + chave + " = @chave";
+            c.Parameters.AddWithValue("@chave", valor);
+            c.ExecuteNonQuery();
+        }
+    }
+
+    List<string> Resumo(FOPreparada x, List<string> fora, int nSeries)
+    {
+        List<string> o = new List<string>();
+        o.Add("Cliente " + x.No + (x.Estab != 0 ? "/" + x.Estab : "") + " " + x.Cl["nome"] + " · estado PHC «" + x.Tabela1 + "» · tecnico «" + x.Tecnico + "»");
+        o.Add(x.Linhas.Count + " linhas · " + nSeries + " n.º de serie · total " + x.Total.ToString("0.00", CultureInfo.InvariantCulture) + " EUR s/IVA");
+        foreach (LinhaNova ln in x.Linhas)
+            o.Add("   " + (ln.Ref == "" ? "(sem ref.)" : ln.Ref) + " · " + ln.Design + " · " + ln.Qtd.ToString("0.###", CultureInfo.InvariantCulture) + " " + ln.Unidade +
+                  " x " + ln.Preco.ToString("0.00", CultureInfo.InvariantCulture) + " = " + ln.Total.ToString("0.00", CultureInfo.InvariantCulture) + (ln.Series.Count > 0 ? " · series " + string.Join(", ", ln.Series.ToArray()) : ""));
+        if (fora.Count > 0) o.Add("Campos que nao existem nesta base (ignorados): " + string.Join(", ", fora.ToArray()));
+        foreach (string a in x.Avisos) o.Add("AVISO: " + a);
         return o;
+    }
+
+    // /teste-escrever-fo ID_DA_FOLHA: grava na base TESTE uma FO 114 com os dados da folha da plataforma (nada muda no Firebase)
+    public List<string> EscreverFO(Firestore fs, string folhaId)
+    {
+        FOPreparada x = PrepararFO(fs, folhaId, LerDoc(fs, "folhas", folhaId));
+        List<string> fora = new List<string>();
+        int nSeries;
+        string[] r = CriarFO(x, fora, out nSeries);
+        List<string> o = new List<string>();
+        o.Add("Criada em " + BaseTeste + ": Folha de Obra n.º " + r[1] + "/" + r[2] + " (da folha " + x.Numero + ", " + folhaId + ")");
+        o.AddRange(Resumo(x, fora, nSeries));
+        o.Add("Abra-a no PHC (empresa " + BaseTeste + ") e confirme: cabecalho, linhas, valores, n.º de serie e reservas. Para apagar: /teste-apagar 114 " + r[1] + " " + r[2]);
+        return o;
+    }
+
+    // ---- escrita automática na base TESTE (EscreverTeste=1): folhas criadas na plataforma e alteradas desde a última vez.
+    // O resultado volta à folha no campo phcTeste {bostamp, obrano, ano, base, em, erro} — nunca no n.º da folha.
+    public int CicloFolhasTeste(Firestore fs)
+    {
+        string fMarca = Path.Combine(cfg.Pasta, "estado_escrita_teste.txt");
+        DateTime desde = File.Exists(fMarca)
+            ? DateTime.Parse(File.ReadAllText(fMarca).Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : DateTime.UtcNow.AddDays(-cfg.GetInt("EscreverTesteDias", 7));
+        List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarDesde("folhas", "atualizadoEm", desde, 20);
+        int n = 0;
+        DateTime marca = desde;
+        tabelaPrecos = null;
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in l)
+        {
+            Dictionary<string, object> f = new Dictionary<string, object>();
+            foreach (KeyValuePair<string, object> c in kv.Value) f[c.Key] = FS(c.Value);
+            DateTime? at = D(f, "atualizadoEm");
+            if (at.HasValue && at.Value.ToUniversalTime() > marca) marca = at.Value.ToUniversalTime();
+            if (kv.Key.StartsWith("phc-")) continue;                    // folhas vindas do PHC: só depois do corte com a NetWorker
+            if (S(f, "estado") == "Anulada") continue;
+            object pt; f.TryGetValue("phcTeste", out pt);
+            string bostamp = S(pt as Dictionary<string, object>, "bostamp");
+            Documento d = new Documento { Id = kv.Key };
+            Documento m = new Documento();
+            try
+            {
+                FOPreparada x = PrepararFO(fs, kv.Key, f);
+                List<string> fora = new List<string>();
+                string res = null;
+                if (bostamp != "") res = AtualizarFO(x, bostamp, fora);
+                if (res == "fechada") { Log.Info("Escrita TESTE: " + x.Numero + " ja esta fechada no PHC; nao foi alterada."); continue; }
+                if (res == null)
+                {
+                    int ns;
+                    string[] r = CriarFO(x, fora, out ns);
+                    bostamp = r[0]; res = r[1] + "/" + r[2];
+                    m.Texto("bostamp", bostamp); m.Inteiro("obrano", long.Parse(r[1], CultureInfo.InvariantCulture)); m.Inteiro("ano", long.Parse(r[2], CultureInfo.InvariantCulture));
+                }
+                else
+                {
+                    m.Texto("bostamp", bostamp);
+                    string[] p = res.Split('/');
+                    m.Inteiro("obrano", long.Parse(p[0], CultureInfo.InvariantCulture)); m.Inteiro("ano", long.Parse(p[1], CultureInfo.InvariantCulture));
+                }
+                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", "");
+                m.Inteiro("linhas", x.Linhas.Count);
+                m.Texto("avisos", string.Join(" | ", x.Avisos.ToArray()));
+                Log.Info("Escrita TESTE: " + x.Numero + " -> FO " + res + " (" + x.Linhas.Count + " linhas, " + x.Total.ToString("0.00", CultureInfo.InvariantCulture) + " EUR)");
+                n++;
+            }
+            catch (Exception e)
+            {
+                if (bostamp != "") m.Texto("bostamp", bostamp);
+                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
+                Log.Erro("Escrita TESTE de " + kv.Key + ": " + e.Message);
+            }
+            d.Mapa("phcTeste", m);
+            fs.Gravar("folhas", new List<Documento> { d });
+        }
+        File.WriteAllText(fMarca, marca.ToString("o", CultureInfo.InvariantCulture));
+        return n;
     }
 
     // /teste-escrever-guia ID_DA_GUIA: grava na base TESTE uma Guia de Transporte AC (111) com os dados da guia da plataforma.
@@ -3920,7 +4142,25 @@ class Motor
         CicloEquipamentos();
         CicloEmails();
         CicloPropostas();
+        CicloEscritaTeste(false);
         CicloDuracoes(false);
+    }
+
+    // Fase 5 (EscreverTeste=1): folhas criadas/alteradas na plataforma -> FO 114 na base TESTE, a cada EscreverTesteSegundos.
+    DateTime proxEscritaTeste = DateTime.MinValue;
+    EscritaTeste escritaTeste;
+    public int CicloEscritaTeste(bool jaUmaVez)
+    {
+        if (!jaUmaVez && !cfg.GetBool("EscreverTeste", false)) return 0;
+        if (!jaUmaVez && DateTime.Now < proxEscritaTeste) return 0;
+        proxEscritaTeste = DateTime.Now.AddSeconds(cfg.GetInt("EscreverTesteSegundos", 60));
+        try
+        {
+            if (fs == null) fs = new Firestore(cfg);
+            if (escritaTeste == null) escritaTeste = new EscritaTeste(cfg);
+            return escritaTeste.CicloFolhasTeste(fs);
+        }
+        catch (Exception e) { Log.Erro("Escrita TESTE: " + e.Message); return 0; }
     }
 
     // ---- respostas dos clientes às propostas (página pública): passa a resposta para o orçamento e avisa por email
@@ -4504,6 +4744,12 @@ static class Programa
             {
                 Console.WriteLine(m.TestarFirebase());
                 Console.WriteLine("Ligacao segura, certificado da Google e chave de servico OK. Nada foi enviado.");
+                return 0;
+            }
+            if (cmd == "/escrever-teste")
+            {
+                m.Preparar();
+                Console.WriteLine(m.CicloEscritaTeste(true) + " folhas gravadas/atualizadas na base de testes (veja o registo). Nada foi alterado na base de producao.");
                 return 0;
             }
             if (cmd == "/reenviar-artigos")

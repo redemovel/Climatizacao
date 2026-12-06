@@ -545,12 +545,14 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   await fake(page, () => {
     window.__fake.set('artigos/TC14/privado/custo', { custo: 2.77, pvp: 6 });
     const f = window.__fake.doc('folhas/fo006');
-    window.__fake.set('folhas/fo006', { ...f, materiais: [{ id: 'm1', artigoId: 'TC14', ref: 'TC14', descricao: 'Tubo cobre 1/4"', qtd: 10, unidade: 'm' }] });
+    window.__fake.set('folhas/fo006', { ...f, materiais: [{ id: 'm1', artigoId: 'TC14', ref: 'TC14', descricao: 'Tubo cobre 1/4"', qtd: 10, unidade: 'm' }],
+      phcTeste: { bostamp: 'X1', obrano: 7, ano: 2026, base: 'TESTE', em: new Date(), erro: '', avisos: '' } });
   });
   await page.goto(BASE + '/folhas.html?id=fo006');
   await page.waitForSelector('#rentMargem');
   // venda 142,80 + 60 = 202,80; custo 2,5×(15+14+10)=97,50 + 27,70 = 125,20; margem 77,60 (38%)
   assert((await page.textContent('#rentMargem')).includes('77,60'), 'margem: ' + await page.textContent('#cartaoRent'));
+  assert((await page.textContent('#detPhcTeste')).includes('FO n.º 7/2026'), 'n.º na base de testes (master)');
   await semOverflow(page, 'rentabilidade 375');
   await captura(page, 'rentabilidade-375');
   await page.click('#btnSair');
@@ -561,6 +563,7 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   await page.waitForTimeout(200);
   igual(await contar(page, '#valorMO'), 0, 'backoffice sem valores');
   igual(await contar(page, '#cartaoRent'), 0, 'backoffice sem rentabilidade');
+  igual(await contar(page, '#detPhcTeste'), 0, 'backoffice não vê a base de testes');
   assert(!(await page.textContent('#vDetalhe')).includes('€'), 'backoffice não vê euros');
   const negado = await page.evaluate(async () => {
     try { await window.__fake.lerComoUtilizador('config/precosHora'); return 'lido'; } catch (e) { return e.code; }
