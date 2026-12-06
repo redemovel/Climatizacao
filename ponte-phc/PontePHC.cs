@@ -2176,6 +2176,17 @@ partial class EscritaTeste
                 m.Mapa("linhas", ls);
                 m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", "");
                 Log.Info("Escrita TESTE: guia " + kv.Key + " -> Guia 111 n.º " + st["obrano"] + "/" + st["ano"]);
+                // ComunicarGuiasTeste=1 (só para testes, antes da produção): a guia fica «Comunicada» na plataforma com o código «TESTE»,
+                // para se poder testar a importação para a folha. Nunca usar depois do corte com a NetWorker.
+                if (cfg.Get("ComunicarGuiasTeste", "0") == "1" && S(g, "estado") == "Por comunicar")
+                {
+                    d.Texto("estado", "Comunicada"); d.Texto("codigoAT", "TESTE"); d.Texto("numero", "GT-TESTE-" + st["obrano"]);
+                    Documento h = new Documento();
+                    h.Texto("estado", "Comunicada"); h.Texto("de", "Por comunicar"); h.Texto("uid", "ponte"); h.Texto("nome", "PontePHC (base de testes)");
+                    h.Texto("nota", "Codigo AT ficticio: base de testes"); h.Data("em", DateTime.Now);
+                    d.Acrescentar("historico", h);
+                    d.HoraServidor("atualizadoEm");
+                }
                 n++;
             }
             catch (Exception e)
