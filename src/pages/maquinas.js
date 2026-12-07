@@ -69,7 +69,7 @@ async function carregarContexto() {
 let lista = [];
 let cursor = null;
 const MODOS = ctx.cliente ? [] : staff
-  ? [['verificar', `A verificar (próximos ${DIAS_AVISO} dias)`], ['aipor', 'Intervenções por lançar na AIPOR'], ['procurar', 'Procurar máquina']]
+  ? [['verificar', `A verificar (próximos ${DIAS_AVISO} dias)`], ['aipor', 'Intervenções por lançar na AIPOR'], ['procurar', 'Procurar máquina'], ['confirmar', 'Máquinas com dados a confirmar']]
   : [['procurar', 'Procurar máquina'], ['minhas', 'As minhas intervenções']];
 $('#fModo').innerHTML = MODOS.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
 const modo = () => (ctx.cliente ? 'cliente' : $('#fModo').value);
@@ -78,6 +78,10 @@ $('#btnProcurar').onclick = () => { if (modo() !== 'procurar') $('#fModo').value
 $('#fTexto').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('#btnProcurar').click(); } };
 $('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregarLista(true));
 $('#btnNova').onclick = () => irPara({ nova: 1 });
+if (sessao.perfil === 'master' && !ctx.cliente) {
+  $('#btnNova').insertAdjacentHTML('beforebegin', '<button class="btn" id="btnImportar">Importar da AIPOR</button>');
+  $('#btnImportar').onclick = () => irPara({ importar: 1 });
+}
 function mostrarBarra() {
   $('#barra').classList.toggle('oculto', !!ctx.cliente);
   $('#procWrap').classList.toggle('oculto', modo() !== 'procurar');
@@ -88,7 +92,7 @@ const htmlMaquina = (m) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), m: m.id })}" data-m="${esc(m.id)}">
     <div class="li-topo"><span class="li-titulo">${esc([m.marca, m.modelo].filter(Boolean).join(' '))}${m.local ? ' · ' + esc(m.local) : ''}</span>${badgePeriodo(m)}</div>
     <div class="li-sub">${esc(m.clienteNome)}${m.serie ? ' · S/N ' + esc(m.serie) : ''}</div>
-    <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}</div>
+    <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}${staff && m.aConfirmar ? ' · <b>dados a confirmar</b>' : ''}</div>
   </a>`;
 const htmlIntervencao = (i) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), i: i.id })}" data-i="${esc(i.id)}">
@@ -122,6 +126,7 @@ async function carregarLista(mais = false) {
     } else {
       const c = [];
       if (md === 'verificar') c.push(where('proximaVerificacao', '<=', Timestamp.fromDate(addDias(inicioDia(new Date()), DIAS_AVISO))), orderBy('proximaVerificacao'));
+      else if (md === 'confirmar') c.push(where('aConfirmar', '==', true));
       else { intervs = true; c.push(...(md === 'aipor' ? [where('aiporEstado', '==', 'Por lançar'), orderBy('data')] : [where('tecnicoUid', '==', sessao.uid), orderBy('data', 'desc')])); }
       if (cursor) c.push(startAfter(cursor));
       c.push(limit(PAGINA_TAM));
@@ -132,7 +137,7 @@ async function carregarLista(mais = false) {
     if (docs.length) lista = lista.concat(docs.map((d) => ({ id: d.id, ...d.data() })));
     if (md === 'cliente') lista.sort((a, b) => (b.ativo - a.ativo) || String(a.local).localeCompare(String(b.local)));
     $('#maisWrap').classList.toggle('oculto', !paginado || docs.length < PAGINA_TAM);
-    const vazio = { cliente: 'Este cliente ainda não tem máquinas registadas.', procurar: 'Nenhuma máquina encontrada.', verificar: 'Nenhuma máquina para verificar nos próximos ' + DIAS_AVISO + ' dias.', aipor: 'Nenhuma intervenção por lançar na AIPOR.', minhas: 'Ainda não registou intervenções.' }[md];
+    const vazio = { cliente: 'Este cliente ainda não tem máquinas registadas.', procurar: 'Nenhuma máquina encontrada.', verificar: 'Nenhuma máquina para verificar nos próximos ' + DIAS_AVISO + ' dias.', aipor: 'Nenhuma intervenção por lançar na AIPOR.', confirmar: 'Nenhuma máquina com dados a confirmar.', minhas: 'Ainda não registou intervenções.' }[md];
     $('#lista').innerHTML = lista.length ? lista.map(intervs ? htmlIntervencao : htmlMaquina).join('') : `<div class="vazio">${esc(vazio)}</div>`;
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
@@ -151,6 +156,7 @@ function rota() {
   const p = new URLSearchParams(location.search);
   fecharModal();
   pararContagem();
+  if (p.get('importar') && sessao.perfil === 'master') { vistaImportar(); return; }
   if (p.get('nova')) { formMaquina(null); return; }
   if (p.get('m') && p.get('editar')) { abrirMaquina(p.get('m'), 'editar'); return; }
   if (p.get('m') && p.get('intervencao')) { abrirMaquina(p.get('m'), 'intervencao'); return; }
@@ -203,6 +209,7 @@ async function abrirMaquina(id, acao = '') {
         <div><dt>Verificação de fugas</dt><dd id="detPeriodo">${m.periodicidadeMeses ? `De ${m.periodicidadeMeses} em ${m.periodicidadeMeses} meses${m.detecaoFugas ? ' (com sistema de deteção)' : ''}` : 'Não obrigatória (abaixo do limite)'}${m.ultimaVerificacao ? `\n<span class="muted">Última: ${esc(fmtData(m.ultimaVerificacao))}</span>` : ''}${m.acompanhamentoAte ? `\n<span class="muted">Acompanhamento da reparação até ${esc(fmtData(m.acompanhamentoAte))}</span>` : ''}</dd></div>
       </dl>
     </div>
+    ${staff && (m.avisos || []).length ? `<div class="cartao" id="avisosMaq"><h3 style="margin-top:0">Dados a confirmar</h3><p class="muted" style="margin-top:-6px">Vindos da importação da AIPOR. Corrija em «Editar» e guarde: os avisos desaparecem.</p><ul style="margin:0;padding-left:20px">${m.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
     <div class="cartao acoes" style="justify-content:flex-start">
       ${m.ativo ? '<button class="btn btn-primario" id="btnIntervencao">Registar intervenção</button>' : ''}
       <button class="btn" id="btnEditar">Editar</button>
@@ -350,6 +357,7 @@ function formMaquina(m) {
         acompanhamentoAte: novo ? null : (m.acompanhamentoAte || null),
         ativo: novo ? true : m.ativo,
         pesquisa: tokensPesquisa(cliente.nome, d.proprietario, d.marca, d.modelo, d.serie, d.local, d.localidade).slice(0, 400),
+        avisos: [], aConfirmar: false,
         atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
       };
       dados.proximaVerificacao = tsOuNull(proximaVerificacao(dados));

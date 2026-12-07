@@ -1386,6 +1386,57 @@ teste('máquinas: técnico, a partir da folha, regista intervenção (deteção 
   semErros(page); await ctx.close();
 });
 
+teste('máquinas: importar histórico da AIPOR (clientes, máquinas, intervenções; repetir não duplica)', async () => {
+  const { ctx, page } = await contexto({ viewport: { width: 375, height: 800 } });
+  await entrar(page, 'master');
+  const snap = { proprietario: 'Lar Santa Clara', local: 'Cobertura', morada: '', codigoPostal: '4520-000', localidade: 'Feira', marca: 'Daikin', modelo: 'RXM35', serie: 'J111', ano: '2020', potE: 1, potC: 4, potF: 3.5, tipoInstalacao: '1', hermetico: false, fluido: '43', cargaKg: 3, tco2: 6.264 };
+  const dados = { versao: 1, clientes: [
+      { k: 'c1', nome: 'Lar de Idosos Santa Clara, Lda', variantes: ['Lar de Idosos Santa Clara, Lda', 'Lar Idosos Sta Clara'], localidades: ['Feira'], cps: ['4520-000'], nIntervencoes: 2, nMaquinas: 1 },
+      { k: 'c2', nome: 'Zzyzx Desconhecida, SA', variantes: ['Zzyzx Desconhecida, SA'], localidades: ['Porto'], cps: [], nIntervencoes: 1, nMaquinas: 1 }],
+    maquinas: [
+      { id: 'aipor-m1', cliente: 'c1', ...snap, ultimaVerificacao: '2026-01-10', acompanhamentoDesde: '', avisos: ['carga diferente entre intervenções: 2,5 kg / 3 kg (fica 3 kg)'], nIntervencoes: 2 },
+      { id: 'aipor-m2', cliente: 'c2', ...snap, serie: 'Z9', ultimaVerificacao: '', acompanhamentoDesde: '', avisos: [], nIntervencoes: 1 }],
+    intervencoes: [
+      { registo: '111', maquina: 'aipor-m1', data: '2025-01-10', tecnico: 'João Silva', tipos: ['instalation', 'fluid_charge'], outroDescricao: '', carga: { fluido: '43', virgem: 0.5, reciclado: 0, valorizado: 0 }, recuperadoKg: 0, destinos: [], destruicaoDescricao: '', comentarios: 'Instalação', maquinaDados: { ...snap, cargaKg: 2.5 } },
+      { registo: '222', maquina: 'aipor-m1', data: '2026-01-10', tecnico: 'Ricardo de Jesus Pereira', tipos: ['search_or_leak_detection'], outroDescricao: '', carga: null, recuperadoKg: 0, destinos: [], destruicaoDescricao: '', comentarios: 'Sem fugas', maquinaDados: snap },
+      { registo: '333', maquina: 'aipor-m2', data: '2026-02-10', tecnico: 'João Silva', tipos: ['search_or_leak_detection'], outroDescricao: '', carga: null, recuperadoKg: 0, destinos: [], destruicaoDescricao: '', comentarios: '', maquinaDados: snap }] };
+  await page.goto(BASE + '/maquinas.html');
+  await page.click('#btnImportar');
+  await page.setInputFiles('#impFicheiro', { name: 'aipor-importacao.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(dados)) });
+  await page.waitForSelector('#impProcurar');
+  assert(await page.isDisabled('#impImportar'), 'importar bloqueado sem clientes escolhidos');
+  await page.click('#impProcurar');
+  await page.waitForSelector('[data-k="c1"] .imp-escolhido');
+  assert((await page.textContent('[data-k="c1"]')).includes('automático') && (await page.textContent('[data-k="c1"] .imp-escolhido')).includes('Lar de Idosos Santa Clara'), 'c1 automático');
+  igual(await contar(page, '[data-k="c2"] .imp-escolhido'), 0, 'c2 sem correspondência');
+  await page.click('[data-k="c2"] [data-a="ignorar"]');
+  await page.click('[data-k="c1"] [data-a="ok"]');
+  await semOverflow(page, 'importar 375');
+  await captura(page, 'importar-aipor-375');
+  await page.click('#impImportar');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForSelector('#impOk');
+  assert((await page.textContent('#impProg')).includes('1 máquinas e 2 intervenções'), await page.textContent('#impProg'));
+  const m = await fake(page, () => window.__fake.doc('maquinas/aipor-m1'));
+  igual([m.clienteId, m.aConfirmar, m.periodicidadeMeses, m.avisos.length, m.origem].join('|'), 'phc-1234|true|12|1|aipor', 'máquina importada');
+  igual(await fake(page, () => !!window.__fake.doc('maquinas/aipor-m2')), false, 'cliente ignorado não importa');
+  const i2 = await fake(page, () => window.__fake.doc('intervencoes/aipor-222'));
+  igual([i2.aiporEstado, i2.importado, i2.tecnicoNome].join('|'), 'Lançada|true|Ricardo de Jesus Pereira', 'intervenção');
+  igual((await fake(page, () => window.__fake.doc('intervencoes/aipor-111'))).tecnicoUid, 'u-tec1', 'técnico da plataforma pelo nome');
+  // repetir: não duplica nem falha
+  await page.click('#impImportar');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForFunction(() => /Concluído: 0 máquinas e 0 intervenções/.test(document.querySelector('#impProg')?.textContent || ''));
+  // lista «dados a confirmar» e avisos no detalhe
+  await page.goto(BASE + '/maquinas.html');
+  await page.selectOption('#fModo', 'confirmar');
+  await page.waitForSelector('#lista a[data-m="aipor-m1"]');
+  await page.click('#lista a[data-m="aipor-m1"]');
+  await page.waitForSelector('#avisosMaq');
+  await page.waitForSelector('#historico a[data-i="aipor-222"]');
+  semErros(page); await ctx.close();
+});
+
 teste('fase 3: regras — técnico não vê guias de outros nem mexe no stock; custo só Master', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico2');

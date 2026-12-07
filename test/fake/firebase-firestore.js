@@ -250,9 +250,10 @@ function regraEscrever(dbRaw, path, antes, depois) {
       if (!staffW && mud.some((k) => ['ativo', 'clienteId'].includes(k))) negar('técnico não desativa máquinas');
       return;
     }
-    const ok = depois.maquinaId && depois.clienteId && depois.data && depois.maquina && depois.tecnicoUid && Array.isArray(depois.tipos) && depois.tipos.length >= 1
+    const ok = depois.maquinaId && depois.clienteId && depois.data && depois.maquina && typeof depois.tecnicoUid === 'string' && Array.isArray(depois.tipos) && depois.tipos.length >= 1
       && ['Por lançar', 'Lançada', 'Anulada'].includes(depois.aiporEstado);
     if (!ok) negar('intervenção inválida');
+    if (!antes && depois.importado === true && s.perfil === 'master' && depois.aiporEstado === 'Lançada' && depois.criadoPor === s.uid) return;
     if (!antes) { if (depois.aiporEstado !== 'Por lançar' || depois.tecnicoUid !== s.uid || depois.criadoPor !== s.uid || !dbRaw['maquinas/' + depois.maquinaId]) negar('intervenção nova inválida'); return; }
     if (!mud.every((k) => ['aiporEstado', 'aiporEm', 'aiporPor', 'atualizadoEm', 'atualizadoPor'].includes(k)) || antes.aiporEstado !== 'Por lançar') negar('intervenção: só o estado na AIPOR');
     if (staffW || (antes.tecnicoUid === s.uid && depois.aiporEstado === 'Lançada')) return;

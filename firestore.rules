@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-06 (2) — máquinas com gases fluorados (maquinas) e intervenções para a AIPOR (intervencoes)
+// Atualizado: 2026-12-07 — importação do histórico da AIPOR (máquinas com avisos; intervenções já lançadas, só o Master)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -289,7 +289,8 @@ service cloud.firestore {
         && d.periodicidadeMeses is int && d.periodicidadeMeses >= 0 && d.periodicidadeMeses <= 24
         && (d.proximaVerificacao == null || d.proximaVerificacao is timestamp)
         && (d.ultimaVerificacao == null || d.ultimaVerificacao is timestamp)
-        && (!('pesquisa' in d) || (d.pesquisa is list && d.pesquisa.size() <= 400));
+        && (!('pesquisa' in d) || (d.pesquisa is list && d.pesquisa.size() <= 400))
+        && (!('avisos' in d) || (d.avisos is list && d.avisos.size() <= 30));
     }
     function equipaTecnica() { return ativo() && perfil() in ['master', 'backoffice', 'tecnico']; }
     match /maquinas/{id} {
@@ -315,6 +316,10 @@ service cloud.firestore {
     }
     match /intervencoes/{id} {
       allow read: if equipaTecnica();
+      // histórico importado da AIPOR (só o Master): já lançado, de qualquer técnico
+      allow create: if eMaster() && intervencaoValida(request.resource.data)
+        && request.resource.data.get('importado', false) == true && request.resource.data.aiporEstado == 'Lançada'
+        && request.resource.data.criadoPor == request.auth.uid;
       allow create: if equipaTecnica() && intervencaoValida(request.resource.data)
         && request.resource.data.aiporEstado == 'Por lançar'
         && request.resource.data.tecnicoUid == request.auth.uid && request.resource.data.criadoPor == request.auth.uid

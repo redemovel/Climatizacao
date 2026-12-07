@@ -324,3 +324,5 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .marcador-aipor { display: inline-block; padding: 8px 12px; border: 2px dashed var(--primaria, #008689); border-radius: var(--raio); font-weight: 600; text-decoration: none; }
 .estado-por-lancar { background: #fff4e5; color: #8a4b00; }
 .estado-lancada { background: #ecfdf5; color: #065f46; }
+.barra-prog { height: 10px; background: var(--linha); border-radius: 999px; overflow: hidden; }
+.barra-prog > div { height: 100%; background: var(--primaria, #008689); transition: width .3s; }
