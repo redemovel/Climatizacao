@@ -1100,6 +1100,15 @@ partial class EscritaTeste
                     s = Convert.ToString(c.ExecuteScalar());
                 }
                 if (string.IsNullOrEmpty(s)) throw new Exception("Nao existe na base de testes.");
+                // reservas feitas pelas linhas deste documento (FO): desfazer antes de apagar
+                DataTable res = new DataTable();
+                using (SqlCommand c = new SqlCommand("SELECT ref, armazem, qtt FROM bi WHERE bostamp = @s AND rescli = 1 AND stns = 0 AND ref <> '' AND fno = 0", t, tx))
+                { c.Parameters.AddWithValue("@s", s); using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(res); }
+                foreach (DataRow r in res.Rows)
+                {
+                    Reservar(t, tx, Convert.ToString(r["ref"]).Trim(), Convert.ToInt32(r["armazem"]), -Convert.ToDecimal(r["qtt"]));
+                    o.Add("reserva desfeita: " + Convert.ToString(r["ref"]).Trim() + " -" + Convert.ToDecimal(r["qtt"]).ToString("0.###", CultureInfo.InvariantCulture));
+                }
                 int n = 0;
                 foreach (string sql in new string[] {
                     "DELETE FROM boma WHERE bostamp = @s", "DELETE FROM bi2 WHERE bi2stamp IN (SELECT bistamp FROM bi WHERE bostamp = @s)", "DELETE FROM bi WHERE bostamp = @s",
@@ -1849,6 +1858,7 @@ partial class EscritaTeste
                 fora.AddRange(Gravar(t, tx, "bo2", new Dictionary<string, object>
                 {
                     { "bo2stamp", bostamp }, { "xpdhora", x.Prevista.HasValue ? HoraMin(x.Prevista.Value) : "09:00" }, { "codpost", x.Cl["codpost"] }, { "telefone", S(x.F, "telefone") },
+                    { "contacto", S(x.F, "contacto") }, { "email", S(x.F, "clienteEmail") },
                     { "ousrinis", "PONTE" }, { "ousrdata", agora }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", HoraMin(agora) },
                 }));
                 fora.AddRange(Gravar(t, tx, "bo3", new Dictionary<string, object>
@@ -1923,6 +1933,7 @@ partial class EscritaTeste
                 Atualizar(t, tx, "bo2", "bo2stamp", bostamp, new Dictionary<string, object>
                 {
                     { "xpdhora", x.Prevista.HasValue ? HoraMin(x.Prevista.Value) : "09:00" }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", HoraMin(agora) },
+                    { "telefone", S(x.F, "telefone") }, { "contacto", S(x.F, "contacto") }, { "email", S(x.F, "clienteEmail") },
                 }, fora);
                 tx.Commit();
                 return obrano + "/" + boano;
