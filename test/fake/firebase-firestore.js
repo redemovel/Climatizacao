@@ -178,6 +178,8 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
     negar('propostas: só pelo link');
   }
   if (!s.uid) negar('sem sessão');
+  const mf = /^folhas\/([^/]+)\/fotos$/.exec(colecao);
+  if (mf) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + mf[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('fotos de outra folha'); }
   if (colecao === 'orcamentos') { if (s.perfil === 'master') return; negar('orçamentos só master'); }
   if (colecao === 'config') { if (s.perfil === 'master') return; negar('config só master'); }
   if (colecao === 'colaboradores') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('colaboradores'); }
@@ -366,6 +368,17 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (!depois.nome || !['Técnico', 'Ajudante', 'Aprendiz'].includes(depois.funcao) || typeof depois.ativo !== 'boolean') negar('colaborador inválido');
     return;
   }
+  if (colecao === 'folhas' && path.includes('/fotos/')) {
+    const fo = dbRaw['folhas/' + id];
+    if (!fo) negar('folha não existe');
+    const podeF = (s.perfil === 'master' && !['Faturada', 'Anulada'].includes(fo.estado)) || (s.perfil === 'backoffice' && !['Revista', 'Aguarda NE', 'Faturada', 'Anulada'].includes(fo.estado))
+      || (s.perfil === 'tecnico' && fo.tecnicoUid === s.uid && ['Em curso', 'Pendente'].includes(fo.estado));
+    if (!podeF) negar('fotos: folha fechada ou de outro técnico');
+    if (antes && depois) negar('fotos não se alteram');
+    if (depois && (typeof depois.imagem !== 'string' || depois.imagem.length > 750000 || depois.criadoPor !== s.uid)) negar('foto inválida');
+    if (!depois && !STAFF.includes(s.perfil) && antes.criadoPor !== s.uid) negar('foto de outro');
+    return;
+  }
   if (colecao === 'folhas') {
     if (!depois) { if (s.perfil === 'master' && ['Por agendar', 'Agendada'].includes(antes.estado)) return; negar('apagar folha'); }
     for (const k of ['clienteId', 'clienteNome', 'tipo', 'estado', 'historico', 'numero']) if (depois[k] === undefined || depois[k] === null || depois[k] === '') negar('folha sem ' + k);
@@ -526,5 +539,6 @@ window.__fake = {
   set: (p, raw) => { const db = lerDB(); db[p] = raw; gravarDB(db); },
   // como o utilizador com sessão, passando pelas regras (simula quem contorna o ecrã)
   lerComoUtilizador: async (p) => { const i = p.lastIndexOf('/'); return getDoc({ path: p, id: p.slice(i + 1), parent: { path: p.slice(0, i) } }); },
+  escreverComoUtilizador: async (p, dados) => { const i = p.lastIndexOf('/'); commit([{ tipo: 'set', ref: { path: p, id: p.slice(i + 1) }, dados }]); },
   atualizarComoUtilizador: async (p, alt) => { const i = p.lastIndexOf('/'); commit([{ tipo: 'update', ref: { path: p, id: p.slice(i + 1) }, dados: alt }]); },
 };

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 15:58 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 17:11 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -345,6 +345,10 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .barra-prog > div { height: 100%; background: var(--primaria, #008689); transition: width .3s; }
 .li-avisos { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #8a4b00; }
 .li-avisos li { margin: 2px 0; }
+.fotos-grelha { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.foto-mini { margin: 0; }
+.foto-mini img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; cursor: zoom-in; display: block; background: var(--linha); }
+.foto-mini figcaption { font-size: 12px; color: var(--texto-2, #555); display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 2px; overflow-wrap: anywhere; }
 
 </style>
 </head>
@@ -386,11 +390,11 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
-  limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion,
+  limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion, deleteDoc,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-07 15:58 UTC';
+const BUILD = '2026-12-07 17:11 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1644,6 +1648,92 @@ function dadosEmailAgendamento(f, para, reagendar = false) {
   };
 }
 
+// ===== módulo: folhas.fotos.js =====
+// Fotos da obra (sem Firebase Storage): cada foto é reduzida no telemóvel (máx. 1600 px, JPEG) e guardada
+// num documento próprio em folhas/{id}/fotos/{fotoId} (limite do Firestore: 1 MB por documento; aqui ≤ 700 KB).
+// Lidas só quando se abre a folha (uma leitura por foto). Máximo de FOTOS_MAX por folha.
+
+function fotosMax() { return 20; }
+function htmlFotos(f) {
+  const pode = podeRegistarTrabalho(f);
+  return `<div class="cartao" id="cartaoFotos">
+    <div class="cab-cartao"><h3>Fotos</h3>${pode ? `<label class="btn btn-peq btn-primario" id="btnFoto">+ Foto<input type="file" id="inFoto" accept="image/*" capture="environment" multiple hidden></label>` : ''}</div>
+    <div class="fotos-grelha" id="fotosGrelha"><p class="muted" style="margin:0">A carregar…</p></div>
+  </div>`;
+}
+
+// reduz a imagem até caber no limite (lado maior 1600 px; baixa a qualidade e o tamanho se for preciso)
+async function reduzirFoto(ficheiro) {
+  const url = URL.createObjectURL(ficheiro);
+  try {
+    const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('imagem')); i.src = url; });
+    for (const [lado, q] of [[1600, 0.75], [1600, 0.6], [1280, 0.6], [1024, 0.55], [800, 0.5]]) {
+      const k = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const dados = c.toDataURL('image/jpeg', q);
+      if (dados.length <= 700000) return { imagem: dados, largura: c.width, altura: c.height };
+    }
+    throw new Error('A foto é demasiado grande.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function carregarFotos(f) {
+  const el = $('#fotosGrelha');
+  if (!el) return;
+  const pode = podeRegistarTrabalho(f);
+  try {
+    const s = await getDocs(query(collection(db, 'folhas', f.id, 'fotos'), orderBy('criadoEm'), limit(fotosMax())));
+    const fotos = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    window.__fotos = fotos;
+    el.innerHTML = fotos.length ? fotos.map((x, i) => `<figure class="foto-mini">
+        <img src="${esc(x.imagem)}" alt="Foto ${i + 1}" data-foto="${i}" loading="lazy">
+        <figcaption>${esc(x.legenda || fmtDataHora(x.criadoEm))}${pode && (staff || x.criadoPor === sessao.uid) ? ` <button class="lixo" data-apagar-foto="${esc(x.id)}" aria-label="Apagar foto">✕</button>` : ''}</figcaption></figure>`).join('')
+      : '<p class="muted" style="margin:0">Sem fotos.</p>';
+    $$('[data-foto]', el).forEach((im) => im.onclick = () => {
+      const x = fotos[+im.dataset.foto];
+      abrirModal(x.legenda || 'Foto', `<img src="${esc(x.imagem)}" alt="" style="width:100%;height:auto;border-radius:8px">
+        <p class="muted">${esc(fmtDataHora(x.criadoEm))} · ${esc(x.nome || '')}</p>`);
+    });
+    $$('[data-apagar-foto]', el).forEach((b) => b.onclick = async () => {
+      if (!(await confirmar('Apagar esta foto?', { ok: 'Apagar', perigo: true }))) return;
+      try { await deleteDoc(doc(db, 'folhas', f.id, 'fotos', b.dataset.apagarFoto)); toast('Foto apagada.', 'ok'); carregarFotos(f); }
+      catch (e) { toast(erroFirebase(e), 'erro'); }
+    });
+    const inp = $('#inFoto');
+    if (inp) inp.onchange = async () => {
+      const lista = [...inp.files];
+      inp.value = '';
+      if (!lista.length) return;
+      if (fotos.length + lista.length > fotosMax()) { toast(`No máximo ${fotosMax()} fotos por folha.`, 'erro'); return; }
+      const legenda = lista.length === 1 ? ((await perguntarLegenda()) ?? '') : '';
+      let n = 0;
+      for (const fi of lista) {
+        try {
+          el.insertAdjacentHTML('afterbegin', '<p class="muted" id="fotoAEnviar" style="margin:0 0 6px">A enviar foto…</p>');
+          const r = await reduzirFoto(fi);
+          await setDoc(doc(collection(db, 'folhas', f.id, 'fotos')), { ...r, legenda: legenda.slice(0, 120), criadoEm: serverTimestamp(), criadoPor: sessao.uid, nome: sessao.nome || sessao.email });
+          n++;
+        } catch (e) { toast(e.code ? erroFirebase(e) : e.message, 'erro'); }
+        finally { if ($('#fotoAEnviar')) $('#fotoAEnviar').remove(); }
+      }
+      if (n) toast(n === 1 ? 'Foto guardada.' : `${n} fotos guardadas.`, 'ok');
+      carregarFotos(f);
+    };
+  } catch (e) { el.innerHTML = `<p class="muted" style="margin:0">${esc(erroFirebase(e))}</p>`; }
+}
+
+function perguntarLegenda() {
+  return new Promise((ok) => {
+    abrirModal('Legenda da foto', `<label class="campo"><span>Opcional (ex.: «antes», «unidade exterior»)</span><input id="fotoLegenda" maxlength="120" autocomplete="off"></label>
+      <div class="acoes"><button class="btn" id="fotoSemLeg">Sem legenda</button><button class="btn btn-primario" id="fotoComLeg">Guardar</button></div>`, { aoFechar: () => ok('') });
+    $('#fotoLegenda').focus();
+    $('#fotoSemLeg').onclick = () => { fecharModal(); ok(''); };
+    $('#fotoComLeg').onclick = () => { const v = $('#fotoLegenda').value.trim(); fecharModal(); ok(v); };
+  });
+}
+
 // ===== módulo: folhas.trabalho.js =====
 // Fase 2 — trabalho no local: registo de tempos, material aplicado, tarefas, relatório e assinatura do cliente.
 // Tudo fica na própria folha (campos tempos, materiais, tarefas, relatorio, assinatura).
@@ -1754,6 +1844,7 @@ function htmlTrabalho(f) {
       <div class="tarefas">${tarefasPadrao(f).map((t) => `
         <label class="tarefa"><input type="checkbox" data-tarefa="${esc(t)}" ${tarefas[t] ? 'checked' : ''} ${pode ? '' : 'disabled'}><span>${esc(t)}</span></label>`).join('')}</div>
     </div>
+    ${htmlFotos(f)}
     <div class="cartao" id="cartaoFgas">
       <div class="cab-cartao"><h3>Gases fluorados</h3><a class="btn btn-peq" id="btnMaquinas" href="${pagina('maquinas', { cliente: f.clienteId, folha: f.id })}">Máquinas do cliente</a></div>
       <p class="muted" style="margin:0">Carga, recuperação, deteção ou reparação de fugas: registe a intervenção na máquina (para a ficha da AIPOR).</p>
@@ -1776,6 +1867,7 @@ function ligarTrabalho() {
   if ($('#btnRelatorio')) $('#btnRelatorio').onclick = () => comBotao($('#btnRelatorio'), guardarRelatorio);
   if ($('#valorMO')) mostrarValorMO();   // automático, só para o Master (a tabela de preços nunca chega aos outros perfis)
   if ($('#cartaoRent')) mostrarRentabilidade();
+  carregarFotos(atual);
   $$('[data-apagar-tempo]').forEach((b) => b.onclick = async () => {
     if (!(await confirmar('Apagar este registo de tempo?', { ok: 'Apagar', perigo: true }))) return;
     alterarTrabalho((d) => ({ tempos: (d.tempos || []).filter((t) => t.id !== b.dataset.apagarTempo) }), 'Tempo apagado.');

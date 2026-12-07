@@ -1462,6 +1462,43 @@ teste('máquinas: importar histórico da AIPOR (clientes, máquinas, intervenç�
   semErros(page); await ctx.close();
 });
 
+teste('fotos da obra: técnico junta foto (reduzida), vê, apaga; folha concluída não aceita fotos', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    await fake(page, () => window.__fake.set('folhas/fo001', { ...window.__fake.doc('folhas/fo001'), estado: 'Em curso' }));
+    await page.goto(BASE + '/folhas.html?id=fo001');
+    await page.waitForSelector('#cartaoFotos #inFoto', { state: 'attached' });
+    await page.waitForFunction(() => /Sem fotos/.test(document.querySelector('#fotosGrelha')?.textContent || ''));
+    // foto grande (3000×2000) gerada no browser
+    const b64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const g = c.getContext('2d');
+      for (let i = 0; i < 400; i++) { g.fillStyle = `hsl(${i * 37 % 360},70%,${30 + i % 40}%)`; g.fillRect(Math.random() * 3000, Math.random() * 2000, 300, 200); }
+      return c.toDataURL('image/jpeg', 0.95).split(',')[1]; });
+    await page.setInputFiles('#inFoto', { name: 'obra.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
+    await page.waitForSelector('#fotoLegenda');
+    await page.fill('#fotoLegenda', 'Unidade exterior');
+    await page.click('#fotoComLeg');
+    await page.waitForSelector('#fotosGrelha img[data-foto="0"]');
+    const f = await fake(page, () => { const db = JSON.parse(localStorage.getItem('__fake_db')); const k = Object.keys(db).find((x) => x.startsWith('folhas/fo001/fotos/')); return { k, ...db[k] }; });
+    igual([f.largura, f.altura, f.legenda, f.criadoPor].join('|'), '1600|1067|Unidade exterior|u-tec1', 'foto reduzida');
+    assert(f.imagem.startsWith('data:image/jpeg') && f.imagem.length <= 700000, 'tamanho ' + f.imagem.length);
+    await semOverflow(page, 'fotos ' + vp.width);
+    await captura(page, 'fotos-' + vp.width);
+    await page.click('#fotosGrelha img[data-foto="0"]');
+    await page.waitForSelector('.modal img');
+    await page.click('.modal [data-fechar]');
+    await page.waitForSelector('.modal', { state: 'detached' });
+    await page.click('[data-apagar-foto]');
+    await page.click('.modal [data-r="1"]');
+    await page.waitForFunction(() => /Sem fotos/.test(document.querySelector('#fotosGrelha')?.textContent || ''));
+    // regras: folha concluída não aceita fotos do técnico
+    await fake(page, () => window.__fake.set('folhas/fo001', { ...window.__fake.doc('folhas/fo001'), estado: 'Concluída' }));
+    const r = await page.evaluate(async () => { try { await window.__fake.escreverComoUtilizador('folhas/fo001/fotos/x', { imagem: 'data:image/jpeg;base64,AA', criadoPor: 'u-tec1' }); return 'ok'; } catch (e) { return e.code || e.message; } });
+    igual(r, 'permission-denied', 'concluída: técnico já não junta fotos');
+    semErros(page); await ctx.close();
+  }
+});
+
 teste('fase 3: regras — técnico não vê guias de outros nem mexe no stock; custo só Master', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico2');

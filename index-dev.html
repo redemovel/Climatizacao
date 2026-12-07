@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 15:58 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 17:11 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -345,6 +345,10 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .barra-prog > div { height: 100%; background: var(--primaria, #008689); transition: width .3s; }
 .li-avisos { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #8a4b00; }
 .li-avisos li { margin: 2px 0; }
+.fotos-grelha { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.foto-mini { margin: 0; }
+.foto-mini img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; cursor: zoom-in; display: block; background: var(--linha); }
+.foto-mini figcaption { font-size: 12px; color: var(--texto-2, #555); display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 2px; overflow-wrap: anywhere; }
 
 </style>
 </head>
@@ -371,11 +375,11 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
-  limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion,
+  limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion, deleteDoc,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-07 15:58 UTC';
+const BUILD = '2026-12-07 17:11 UTC';
 const PAGINA = 'index';
 
 const FIREBASE_CONFIG = {

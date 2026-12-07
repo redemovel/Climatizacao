@@ -107,6 +107,7 @@ function htmlTrabalho(f) {
       <div class="tarefas">${tarefasPadrao(f).map((t) => `
         <label class="tarefa"><input type="checkbox" data-tarefa="${esc(t)}" ${tarefas[t] ? 'checked' : ''} ${pode ? '' : 'disabled'}><span>${esc(t)}</span></label>`).join('')}</div>
     </div>
+    ${htmlFotos(f)}
     <div class="cartao" id="cartaoFgas">
       <div class="cab-cartao"><h3>Gases fluorados</h3><a class="btn btn-peq" id="btnMaquinas" href="${pagina('maquinas', { cliente: f.clienteId, folha: f.id })}">Máquinas do cliente</a></div>
       <p class="muted" style="margin:0">Carga, recuperação, deteção ou reparação de fugas: registe a intervenção na máquina (para a ficha da AIPOR).</p>
@@ -129,6 +130,7 @@ function ligarTrabalho() {
   if ($('#btnRelatorio')) $('#btnRelatorio').onclick = () => comBotao($('#btnRelatorio'), guardarRelatorio);
   if ($('#valorMO')) mostrarValorMO();   // automático, só para o Master (a tabela de preços nunca chega aos outros perfis)
   if ($('#cartaoRent')) mostrarRentabilidade();
+  carregarFotos(atual);
   $$('[data-apagar-tempo]').forEach((b) => b.onclick = async () => {
     if (!(await confirmar('Apagar este registo de tempo?', { ok: 'Apagar', perigo: true }))) return;
     alterarTrabalho((d) => ({ tempos: (d.tempos || []).filter((t) => t.id !== b.dataset.apagarTempo) }), 'Tempo apagado.');
