@@ -28,6 +28,9 @@ Comandos (numa linha de comandos, na pasta do programa)
   PontePHC.exe /sincronizar       faz uma sincronizacao agora (respeita Simular)
   PontePHC.exe /recomecar         volta a enviar todos os clientes na proxima vez
   PontePHC.exe /escrever-teste    (Fase 5) grava ja na TESTE as folhas criadas/alteradas na plataforma
+                                  (com EscreverProducao=1 grava na PRODUCAO)
+  PontePHC.exe /producao-verificar  (Fase 5) confirma EscreverProducao, BaseProducaoPHC, DataCorte e a ligacao
+                                  a base de producao. Nao escreve nada. Usar no dia do corte, antes de ligar.
                                   (automatico com EscreverTeste=1 no .ini; resultado no campo phcTeste da folha)
   PontePHC.exe /reenviar-artigos  volta a enviar todos os artigos do armazem AC (stock, custo, PVP)
   PontePHC.exe /artigo-app REF     o que esta no Firebase para a referencia (so leitura)
@@ -51,3 +54,14 @@ Seguranca
   - So liga para fora (firestore.googleapis.com e oauth2.googleapis.com, porta 443).
   - O certificado dos servidores tem de pertencer a Google (raizes fixas no programa).
   - A senha do SQL fica cifrada (/senha). A chave do Firebase so deve estar nesta pasta.
+
+MODO DE PRODUCAO (dia do corte com a NetWorker)
+  1. Parar o servico (remover_servico.bat).
+  2. No PontePHC.ini: EscreverTeste=0, retirar ComunicarGuiasTeste, EscreverProducao=1,
+     BaseProducaoPHC=ARPURO (o nome exato da base de leitura) e DataCorte=AAAA-MM-DD (dia do corte).
+  3. PontePHC.exe /producao-verificar  -> tem de dizer OK e «Nada foi escrito».
+  4. instalar_servico.bat.
+  Na producao: folhas criadas na plataforma -> FO 114 com o mesmo n.º (se estiver livre); alteracoes regravadas;
+  folhas vindas do PHC passam a receber o material e os tempos da plataforma; guias -> 111 sem codigo AT
+  (o GuiasAT comunica; o codigo volta a plataforma e a guia fica «Comunicada»); compras -> 115 e ficam «Gravado».
+  FO fechada/faturada no PHC -> folha «Faturada» na plataforma.

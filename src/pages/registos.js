@@ -79,6 +79,7 @@ async function abrirDetalhe(id) {
     <a href="${pagina('registos')}" class="voltar" id="voltar">‹ ${staff ? 'Compras de material' : 'As minhas compras'}</a>
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detTitulo">${esc(nomeRegisto(r))}</h1><span class="tipo">Registo de Material AC</span></div>${badgeEstado(r.estado)}</div>
+      ${r.phc && ehStaff(sessao.perfil) ? htmlPHC(r.phc, 'RM') : ''}
       ${r.phcTeste && master ? `<p class="muted" id="detPhcTeste">${r.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(r.phcTeste.erro)}</span>` : `PHC (base de testes): RM n.º ${esc(String(r.phcTeste.obrano || ''))}/${esc(String(r.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(r.phcTeste.em))}</p>` : ''}
       ${r.estado === 'Por gravar' ? (r.phcTeste && !r.phcTeste.erro
         ? '<p class="aguarda-phc ok" id="aguardaPHC">Gravado na base de testes do PHC. Enquanto estivermos em testes fica «Por gravar»; em produção passa a «Gravado» sozinho.</p>'
@@ -104,7 +105,7 @@ async function abrirDetalhe(id) {
     contagemPHC($('#aguardaPHC'), r.criadoEm, PRAZO_PHC_MIN.registo, 'Gravação no PHC prevista dentro de', async () => {
       const s = await getDoc(doc(db, 'registos', id));
       const d = s.data() || {};
-      if (d.estado !== r.estado || (d.phcTeste && !r.phcTeste)) abrirDetalhe(id);
+      if (d.estado !== r.estado || (d.phcTeste && !r.phcTeste) || (d.phc && !r.phc)) abrirDetalhe(id);
     });
   }
   if ($('#btnAnular')) $('#btnAnular').onclick = () => comBotao($('#btnAnular'), async () => {

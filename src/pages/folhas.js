@@ -246,6 +246,7 @@ function renderDetalhe() {
       ${pend ? `<div class="pendencia" id="pendencia"><b>Pendente — ${esc(pend.motivo)}</b>${pend.nota ? `<div>${esc(pend.nota)}</div>` : ''}
         <div class="muted">${esc(pend.nome || '')}, ${esc(fmtDataHora(pend.em))}${pend.reverEm ? ` · rever em ${esc(fmtData(pend.reverEm))}` : ''}</div></div>` : ''}
       ${f.estado === 'Faturada' && f.numeroFatura ? `<p class="muted" style="margin-top:0">Fatura ${esc(f.numeroFatura)}</p>` : ''}
+      ${f.phc && ehStaff(sessao.perfil) ? htmlPHC(f.phc, 'FO') : ''}
       ${f.phcTeste && sessao.perfil === 'master' ? `<p class="muted" style="margin-top:0" id="detPhcTeste">${f.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(f.phcTeste.erro)}</span>` : `PHC (base de testes): FO n.º ${esc(String(f.phcTeste.obrano || ''))}/${esc(String(f.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(f.phcTeste.em))}${f.phcTeste.avisos ? ` · <span title="${esc(f.phcTeste.avisos)}">avisos</span>` : ''}</p>` : ''}
       ${f.orcamentoId && sessao.perfil === 'master' ? `<p class="muted" style="margin-top:0">Orçamento <a href="${pagina('orcamentos', { id: f.orcamentoId })}" id="detOrc">${esc(f.orcamentoNumero || '')}</a></p>` : ''}
       ${f.ne ? `<p class="muted" style="margin-top:0" id="detNE">Nota de encomenda ${esc(f.ne.numero)}${f.ne.data ? ' de ' + esc(fmtData(f.ne.data)) : ''}</p>` : ''}

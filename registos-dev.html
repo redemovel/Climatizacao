@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 17:11 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 22:54 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -349,6 +349,8 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .foto-mini { margin: 0; }
 .foto-mini img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; cursor: zoom-in; display: block; background: var(--linha); }
 .foto-mini figcaption { font-size: 12px; color: var(--texto-2, #555); display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 2px; overflow-wrap: anywhere; }
+.aviso-phc.erro { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: var(--raio); padding: 8px 10px; }
+.aviso-phc-txt { color: #8a4b00; }
 
 </style>
 </head>
@@ -392,7 +394,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-07 17:11 UTC';
+const BUILD = '2026-12-07 22:54 UTC';
 const PAGINA = 'registos';
 
 const FIREBASE_CONFIG = {
@@ -846,6 +848,13 @@ async function pedirSincronizacao(btn, aoConcluir) {
 const PRAZO_PHC_MIN = { registo: 2, guia: 8 };
 let _contagem = null;
 function pararContagem() { if (_contagem) { clearInterval(_contagem); _contagem = null; } }
+// Estado da gravação no PHC (produção: campo «phc» escrito pela PontePHC). Só para o staff.
+function htmlPHC(p, tipo, id = 'detPhc') {
+  if (!p) return '';
+  const n = p.obrano ? `${tipo} n.º ${p.obrano}/${p.ano}` : '';
+  return `<p class="${p.erro ? 'aviso-phc erro' : 'muted'}" id="${id}" style="margin-top:0">${p.erro ? `Erro ao gravar no PHC: ${esc(p.erro)}` : `PHC: ${esc(n)}`}${p.em ? ' · ' + esc(fmtDataHora(p.em)) : ''}${p.avisos ? `<br><span class="aviso-phc-txt">${esc(p.avisos)}</span>` : ''}</p>`;
+}
+
 function contagemPHC(el, desde, minutos, texto, verificar) {
   pararContagem();
   if (!el) return;
@@ -1072,6 +1081,7 @@ async function abrirDetalhe(id) {
     <a href="${pagina('registos')}" class="voltar" id="voltar">‹ ${staff ? 'Compras de material' : 'As minhas compras'}</a>
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detTitulo">${esc(nomeRegisto(r))}</h1><span class="tipo">Registo de Material AC</span></div>${badgeEstado(r.estado)}</div>
+      ${r.phc && ehStaff(sessao.perfil) ? htmlPHC(r.phc, 'RM') : ''}
       ${r.phcTeste && master ? `<p class="muted" id="detPhcTeste">${r.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(r.phcTeste.erro)}</span>` : `PHC (base de testes): RM n.º ${esc(String(r.phcTeste.obrano || ''))}/${esc(String(r.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(r.phcTeste.em))}</p>` : ''}
       ${r.estado === 'Por gravar' ? (r.phcTeste && !r.phcTeste.erro
         ? '<p class="aguarda-phc ok" id="aguardaPHC">Gravado na base de testes do PHC. Enquanto estivermos em testes fica «Por gravar»; em produção passa a «Gravado» sozinho.</p>'
@@ -1097,7 +1107,7 @@ async function abrirDetalhe(id) {
     contagemPHC($('#aguardaPHC'), r.criadoEm, PRAZO_PHC_MIN.registo, 'Gravação no PHC prevista dentro de', async () => {
       const s = await getDoc(doc(db, 'registos', id));
       const d = s.data() || {};
-      if (d.estado !== r.estado || (d.phcTeste && !r.phcTeste)) abrirDetalhe(id);
+      if (d.estado !== r.estado || (d.phcTeste && !r.phcTeste) || (d.phc && !r.phc)) abrirDetalhe(id);
     });
   }
   if ($('#btnAnular')) $('#btnAnular').onclick = () => comBotao($('#btnAnular'), async () => {

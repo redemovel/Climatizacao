@@ -1499,6 +1499,26 @@ teste('fotos da obra: técnico junta foto (reduzida), vê, apaga; folha concluí
   }
 });
 
+teste('produção (PHC): estado da gravação para o staff; guia já no PHC não se anula na app', async () => {
+  const { ctx, page } = await contexto();
+  await entrar(page, 'backoffice');
+  await fake(page, () => {
+    window.__fake.set('guias/gph', { ...window.__fake.doc('guias/g1'), estado: 'Por comunicar', codigoAT: '', numero: '', phcTeste: null, criadoEm: new Date(),
+      phc: { bostamp: 'X1', obrano: 12, ano: 2027, base: 'ARPURO', em: new Date(), erro: '' } });
+    window.__fake.set('folhas/fo001', { ...window.__fake.doc('folhas/fo001'), phc: { bostamp: '', base: 'ARPURO', em: new Date(), erro: 'A referencia ZZ nao existe no PHC.' } });
+  });
+  await page.goto(BASE + '/guias.html?id=gph');
+  await page.waitForSelector('#detPhc');
+  assert((await page.textContent('#detPhc')).includes('PHC: Guia AC n.º 12/2027'), await page.textContent('#detPhc'));
+  igual(await contar(page, '#btnAnular'), 0, 'sem anular');
+  await page.waitForSelector('#semAnular');
+  await page.goto(BASE + '/folhas.html?id=fo001');
+  await page.waitForSelector('#detPhc.erro');
+  assert((await page.textContent('#detPhc')).includes('Erro ao gravar no PHC: A referencia ZZ'), 'erro visível');
+  await semOverflow(page, 'phc erro');
+  semErros(page); await ctx.close();
+});
+
 teste('fase 3: regras — técnico não vê guias de outros nem mexe no stock; custo só Master', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico2');

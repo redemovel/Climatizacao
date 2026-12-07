@@ -465,6 +465,13 @@ async function pedirSincronizacao(btn, aoConcluir) {
 const PRAZO_PHC_MIN = { registo: 2, guia: 8 };
 let _contagem = null;
 function pararContagem() { if (_contagem) { clearInterval(_contagem); _contagem = null; } }
+// Estado da gravação no PHC (produção: campo «phc» escrito pela PontePHC). Só para o staff.
+function htmlPHC(p, tipo, id = 'detPhc') {
+  if (!p) return '';
+  const n = p.obrano ? `${tipo} n.º ${p.obrano}/${p.ano}` : '';
+  return `<p class="${p.erro ? 'aviso-phc erro' : 'muted'}" id="${id}" style="margin-top:0">${p.erro ? `Erro ao gravar no PHC: ${esc(p.erro)}` : `PHC: ${esc(n)}`}${p.em ? ' · ' + esc(fmtDataHora(p.em)) : ''}${p.avisos ? `<br><span class="aviso-phc-txt">${esc(p.avisos)}</span>` : ''}</p>`;
+}
+
 function contagemPHC(el, desde, minutos, texto, verificar) {
   pararContagem();
   if (!el) return;

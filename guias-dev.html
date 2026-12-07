@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 17:11 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 22:54 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -349,6 +349,8 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .foto-mini { margin: 0; }
 .foto-mini img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; cursor: zoom-in; display: block; background: var(--linha); }
 .foto-mini figcaption { font-size: 12px; color: var(--texto-2, #555); display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 2px; overflow-wrap: anywhere; }
+.aviso-phc.erro { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: var(--raio); padding: 8px 10px; }
+.aviso-phc-txt { color: #8a4b00; }
 
 </style>
 </head>
@@ -392,7 +394,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-07 17:11 UTC';
+const BUILD = '2026-12-07 22:54 UTC';
 const PAGINA = 'guias';
 
 const FIREBASE_CONFIG = {
@@ -846,6 +848,13 @@ async function pedirSincronizacao(btn, aoConcluir) {
 const PRAZO_PHC_MIN = { registo: 2, guia: 8 };
 let _contagem = null;
 function pararContagem() { if (_contagem) { clearInterval(_contagem); _contagem = null; } }
+// Estado da gravação no PHC (produção: campo «phc» escrito pela PontePHC). Só para o staff.
+function htmlPHC(p, tipo, id = 'detPhc') {
+  if (!p) return '';
+  const n = p.obrano ? `${tipo} n.º ${p.obrano}/${p.ano}` : '';
+  return `<p class="${p.erro ? 'aviso-phc erro' : 'muted'}" id="${id}" style="margin-top:0">${p.erro ? `Erro ao gravar no PHC: ${esc(p.erro)}` : `PHC: ${esc(n)}`}${p.em ? ' · ' + esc(fmtDataHora(p.em)) : ''}${p.avisos ? `<br><span class="aviso-phc-txt">${esc(p.avisos)}</span>` : ''}</p>`;
+}
+
 function contagemPHC(el, desde, minutos, texto, verificar) {
   pararContagem();
   if (!el) return;
@@ -1085,6 +1094,7 @@ function renderDetalhe() {
         <div>${badgeEstado(g.estado)}</div></div>
       ${g.estado === 'Por comunicar' ? `<p class="aviso-at" id="avisoAT"><b>Sem código AT.</b> A guia ainda não foi comunicada à Autoridade Tributária: o material não pode sair e a guia não pode ser impressa.</p><p class="aguarda-phc" id="aguardaPHC"></p>`
         : g.codigoAT ? `<p class="ok-at">Código AT <b id="codigoAT">${esc(g.codigoAT)}</b></p>` : ''}
+      ${g.phc && ehStaff(sessao.perfil) ? htmlPHC(g.phc, 'Guia AC') : ''}
       ${g.phcTeste && sessao.perfil === 'master' ? `<p class="muted" id="detPhcTeste">${g.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(g.phcTeste.erro)}</span>` : `PHC (base de testes): Guia n.º ${esc(String(g.phcTeste.obrano || ''))}/${esc(String(g.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(g.phcTeste.em))}</p>` : ''}
       <dl class="dl">
         <div><dt>Destinatário (cliente)</dt><dd>${esc(g.clienteNome)}${g.clienteNif ? `<br><span class="muted">NIF ${esc(g.clienteNif)}</span>` : ''}</dd></div>
@@ -1107,7 +1117,8 @@ ${esc(moradaCarga())}
     ${meu && ['Por comunicar', 'Comunicada'].includes(g.estado) ? `<div class="cartao estados-acoes">
       ${g.codigoAT ? '<button class="btn btn-sec" id="btnImprimir">Imprimir</button>' : ''}
       ${g.estado === 'Comunicada' ? '<button class="btn" id="btnFechar">Fechar guia (devolver o que sobrou)</button>' : ''}
-      ${g.estado === 'Por comunicar' ? '<button class="btn btn-perigo" id="btnAnular">Anular guia</button>' : ''}
+      ${g.estado === 'Por comunicar' && !(g.phc && g.phc.bostamp) ? '<button class="btn btn-perigo" id="btnAnular">Anular guia</button>' : ''}
+      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp ? '<p class="muted" id="semAnular" style="margin:0">Já está gravada no PHC: para anular, fale com o escritório.</p>' : ''}
     </div>` : ''}
     <div class="cartao">
       <h3 style="margin-top:0">Histórico</h3>

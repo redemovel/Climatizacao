@@ -562,6 +562,10 @@ class Documento
     {
         Transformacoes.Add("{\"fieldPath\":" + global::Json.Texto(k) + ",\"appendMissingElements\":{\"values\":[" + elemento.ComoMapa() + "]}}");
     }
+    public void Incrementar(string k, decimal v)
+    {
+        Transformacoes.Add("{\"fieldPath\":" + global::Json.Texto(k) + ",\"increment\":{\"doubleValue\":" + v.ToString(CultureInfo.InvariantCulture) + "}}");
+    }
     public void HoraServidor(string k)
     {
         Transformacoes.Add("{\"fieldPath\":" + global::Json.Texto(k) + ",\"setToServerValue\":\"REQUEST_TIME\"}");
@@ -803,8 +807,44 @@ interface IFonteClientes
 partial class EscritaTeste
 {
     Config cfg;
-    // a verificação da base de testes é feita logo ao criar, antes de qualquer ligação
-    public EscritaTeste(Config c) { cfg = c; Confirmar(); }
+    // Producao = escreve na base de produção (ARPURO), só depois do corte com a NetWorker (EscreverProducao=1).
+    // Os resultados vão para o campo «phc» (em vez de «phcTeste») e as marcas para ficheiros próprios.
+    public readonly bool Producao;
+    // a verificação da base de destino é feita logo ao criar, antes de qualquer ligação
+    public EscritaTeste(Config c) : this(c, false) { }
+    public EscritaTeste(Config c, bool producao) { cfg = c; Producao = producao; if (producao) ConfirmarProducao(); else Confirmar(); }
+    public string BaseAlvo { get { return Producao ? BaseLeitura : BaseTeste; } }
+    public string Campo { get { return Producao ? "phc" : "phcTeste"; } }
+    public string Rotulo { get { return Producao ? "PRODUCAO" : "TESTE"; } }
+    string FicheiroMarca(string nome) { return Path.Combine(cfg.Pasta, Producao ? nome.Replace("_teste", "_producao") : nome); }
+    // a produção só trata documentos criados a partir do dia do corte (DataCorte no PontePHC.ini)
+    public DateTime DataCorte
+    {
+        get
+        {
+            DateTime d;
+            if (!DateTime.TryParseExact(cfg.Get("DataCorte", "").Trim(), new[] { "yyyy-MM-dd", "yyyy-MM-dd HH:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out d))
+                throw new Exception("DataCorte em falta ou invalida no PontePHC.ini (ex.: DataCorte=2027-01-04).");
+            return d;
+        }
+    }
+    DateTime Desde(string fMarca)
+    {
+        if (File.Exists(fMarca)) return DateTime.Parse(File.ReadAllText(fMarca).Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        return Producao ? DataCorte.ToUniversalTime() : DateTime.UtcNow.AddDays(-cfg.GetInt("EscreverTesteDias", 7));
+    }
+    // Produção: três chaves no PontePHC.ini, todas obrigatórias — EscreverProducao=1, BaseProducaoPHC = o nome exato da base
+    // de leitura (ARPURO) e DataCorte; e a escrita de testes desligada.
+    void ConfirmarProducao()
+    {
+        if (cfg.Get("EscreverProducao", "0") != "1") throw new Exception("EscreverProducao=1 em falta: escrita na base de producao recusada.");
+        string b = cfg.Get("BaseProducaoPHC", "").Trim();
+        if (b == "" || !string.Equals(b, BaseLeitura, StringComparison.OrdinalIgnoreCase))
+            throw new Exception("BaseProducaoPHC=" + b + " tem de ser igual a base de leitura (" + BaseLeitura + "): recusado.");
+        if (b.IndexOf("TESTE", StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception("A base de producao nao pode ser uma base de testes (" + b + ").");
+        if (cfg.GetBool("EscreverTeste", false)) throw new Exception("EscreverTeste=1 e EscreverProducao=1 ao mesmo tempo: desligue a escrita de testes.");
+        DateTime x = DataCorte;
+    }
 
     static readonly string[] TABELAS = { "bo", "bo2", "bo3", "bot", "bi", "bi2", "boma" };
 
@@ -832,6 +872,20 @@ partial class EscritaTeste
     SqlConnection Abrir(bool teste)
     {
         SqlConnectionStringBuilder b = Base();
+        if (teste && Producao)
+        {
+            // escrita na produção: a própria base de leitura, confirmada no servidor
+            ConfirmarProducao();
+            b.ApplicationName = "PontePHC-Producao";
+            SqlConnection p = new SqlConnection(b.ConnectionString);
+            p.Open();
+            using (SqlCommand c = new SqlCommand("SELECT DB_NAME()", p))
+            {
+                string db = Convert.ToString(c.ExecuteScalar());
+                if (!string.Equals(db, cfg.Get("BaseProducaoPHC", "").Trim(), StringComparison.OrdinalIgnoreCase)) { p.Close(); throw new Exception("Ligado a " + db + " em vez de " + cfg.Get("BaseProducaoPHC", "") + ": recusado."); }
+            }
+            return p;
+        }
         if (teste) { Confirmar(); b.InitialCatalog = BaseTeste; }
         SqlConnection cn = new SqlConnection(b.ConnectionString);
         cn.Open();
@@ -1743,7 +1797,7 @@ partial class EscritaTeste
             guiasCache[guiaId] = g;
         }
         object pt = null;
-        if (g != null) g.TryGetValue("phcTeste", out pt);
+        if (g != null) g.TryGetValue(Campo, out pt);
         Dictionary<string, object> ph = pt as Dictionary<string, object>;
         object ls = null;
         if (ph != null) ph.TryGetValue("linhas", out ls);
@@ -1840,6 +1894,14 @@ partial class EscritaTeste
                 // a série 114 não recomeça no início do ano: número = maior de sempre + 1
                 using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) + 1 FROM bo WITH (UPDLOCK, HOLDLOCK) WHERE ndos = 114", t, tx))
                 { c.Parameters.AddWithValue("@a", boano); obrano = Convert.ToInt64(c.ExecuteScalar()); }
+                // produção: o mesmo n.º da folha da plataforma (a numeração da plataforma segue a do PHC), se estiver livre
+                Match mn = Regex.Match(x.Numero ?? "", @"^FO-\d{4}-(\d+)$");
+                if (Producao && mn.Success)
+                {
+                    long quer = long.Parse(mn.Groups[1].Value, CultureInfo.InvariantCulture);
+                    using (SqlCommand c = new SqlCommand("SELECT COUNT(*) FROM bo WITH (UPDLOCK, HOLDLOCK) WHERE ndos = 114 AND obrano = @n", t, tx))
+                    { c.Parameters.AddWithValue("@n", quer); if (Convert.ToInt32(c.ExecuteScalar()) == 0) obrano = quer; }
+                }
                 CopiarMestre(t, tx, "cl", "no = @a AND estab = @b", x.No, x.Estab);
                 string bostamp = NovoStamp();
                 Dictionary<string, object> bo = CabecalhoFO(x, agora);
@@ -1914,6 +1976,9 @@ partial class EscritaTeste
                 AtualizarLinhasGuia(t, tx, antigasGuia, obrano, boano);   // material que deixou de vir da guia: qtt2 recalculado
                 // cabeçalho: os campos da plataforma; os totais contam também as linhas que não são da ponte
                 Dictionary<string, object> cab = CabecalhoFO(x, agora);
+                if (x.Id.StartsWith("phc-"))
+                    foreach (string k in new[] { "trab1", "trab5", "u_davaria", "u_dinterve", "tabela1", "tabela2", "series" })
+                        if (cab.ContainsKey(k) && cab[k] is string && (string)cab[k] == "") cab.Remove(k);
                 decimal total;
                 using (SqlCommand c = new SqlCommand("SELECT ISNULL(SUM(ettdeb), 0) FROM bi WHERE bostamp = @s", t, tx))
                 { c.Parameters.AddWithValue("@s", bostamp); total = Convert.ToDecimal(c.ExecuteScalar()); }
@@ -1922,13 +1987,50 @@ partial class EscritaTeste
                 foreach (string k in new[] { "totaldeb", "sdeb4", "bo_2tvall", "bo22_bins" }) cab[k] = total * PTE;
                 cab["bo22_iva"] = total * 0.23m * PTE;
                 Atualizar(t, tx, "bo", "bostamp", bostamp, cab, fora);
-                Atualizar(t, tx, "bo2", "bo2stamp", bostamp, new Dictionary<string, object>
+                Dictionary<string, object> b2 = new Dictionary<string, object>
                 {
                     { "xpdhora", x.Prevista.HasValue ? HoraMin(x.Prevista.Value) : "09:00" }, { "usrinis", "PONTE" }, { "usrdata", agora }, { "usrhora", HoraMin(agora) },
                     { "telefone", S(x.F, "telefone") }, { "contacto", S(x.F, "contacto") }, { "email", S(x.F, "clienteEmail") },
-                }, fora);
+                };
+                if (x.Id.StartsWith("phc-")) foreach (string k in new[] { "telefone", "contacto", "email" }) if ((string)b2[k] == "") b2.Remove(k);
+                Atualizar(t, tx, "bo2", "bo2stamp", bostamp, b2, fora);
                 tx.Commit();
                 return obrano + "/" + boano;
+            }
+            catch { tx.Rollback(); throw; }
+        }
+    }
+
+    // Folha anulada na plataforma depois de gravada: retira as linhas da ponte ainda não faturadas (o PHC desfaz as reservas)
+    // e acerta os totais. O documento fica no PHC para ser fechado/anulado lá.
+    string RetirarLinhasFO(string bostamp)
+    {
+        using (SqlConnection t = Abrir(true))
+        using (SqlTransaction tx = t.BeginTransaction(IsolationLevel.Serializable))
+        {
+            try
+            {
+                int n = 0;
+                bool fechada = false;
+                using (SqlCommand c = new SqlCommand("SELECT fechada FROM bo WITH (UPDLOCK) WHERE bostamp = @s AND ndos = 114", t, tx))
+                { c.Parameters.AddWithValue("@s", bostamp); object o = c.ExecuteScalar(); if (o == null) { tx.Rollback(); return "a FO ja nao existe no PHC."; } fechada = o is bool && (bool)o; }
+                if (fechada) { tx.Rollback(); return "a FO ja esta fechada no PHC (nada alterado)."; }
+                using (SqlCommand c = new SqlCommand("DELETE FROM boma WHERE bistamp IN (SELECT bistamp FROM bi WHERE bostamp = @s AND ousrinis = 'PONTE' AND fno = 0); " +
+                    "DELETE FROM bi2 WHERE bi2stamp IN (SELECT bistamp FROM bi WHERE bostamp = @s AND ousrinis = 'PONTE' AND fno = 0); " +
+                    "DELETE FROM bi WHERE bostamp = @s AND ousrinis = 'PONTE' AND fno = 0", t, tx))
+                { c.Parameters.AddWithValue("@s", bostamp); n = c.ExecuteNonQuery(); }
+                decimal total;
+                using (SqlCommand c = new SqlCommand("SELECT ISNULL(SUM(ettdeb), 0) FROM bi WHERE bostamp = @s", t, tx))
+                { c.Parameters.AddWithValue("@s", bostamp); total = Convert.ToDecimal(c.ExecuteScalar()); }
+                Dictionary<string, object> cab = new Dictionary<string, object>();
+                foreach (string k in new[] { "etotaldeb", "esdeb4", "ebo_2tvall", "ebo22_bins" }) cab[k] = total;
+                cab["ebo22_iva"] = total * 0.23m;
+                foreach (string k in new[] { "totaldeb", "sdeb4", "bo_2tvall", "bo22_bins" }) cab[k] = total * PTE;
+                cab["bo22_iva"] = total * 0.23m * PTE;
+                cab["usrinis"] = "PONTE"; cab["usrdata"] = DateTime.Now.Date; cab["usrhora"] = HoraMin(DateTime.Now);
+                Atualizar(t, tx, "bo", "bostamp", bostamp, cab, new List<string>());
+                tx.Commit();
+                return "linhas da plataforma retiradas da FO.";
             }
             catch { tx.Rollback(); throw; }
         }
@@ -1989,10 +2091,8 @@ partial class EscritaTeste
     // O resultado volta à folha no campo phcTeste {bostamp, obrano, ano, base, em, erro} — nunca no n.º da folha.
     public int CicloFolhasTeste(Firestore fs)
     {
-        string fMarca = Path.Combine(cfg.Pasta, "estado_escrita_teste.txt");
-        DateTime desde = File.Exists(fMarca)
-            ? DateTime.Parse(File.ReadAllText(fMarca).Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
-            : DateTime.UtcNow.AddDays(-cfg.GetInt("EscreverTesteDias", 7));
+        string fMarca = FicheiroMarca("estado_escrita_teste.txt");
+        DateTime desde = Desde(fMarca);
         List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarDesde("folhas", "atualizadoEm", desde, 20);
         int n = 0;
         DateTime marca = desde;
@@ -2004,10 +2104,35 @@ partial class EscritaTeste
             foreach (KeyValuePair<string, object> c in kv.Value) f[c.Key] = FS(c.Value);
             DateTime? at = D(f, "atualizadoEm");
             if (at.HasValue && at.Value.ToUniversalTime() > marca) marca = at.Value.ToUniversalTime();
-            if (kv.Key.StartsWith("phc-")) continue;                    // folhas vindas do PHC: só depois do corte com a NetWorker
-            if (S(f, "estado") == "Anulada") continue;
-            object pt; f.TryGetValue("phcTeste", out pt);
+            bool dePHC = kv.Key.StartsWith("phc-");
+            object pt; f.TryGetValue(Campo, out pt);
             string bostamp = S(pt as Dictionary<string, object>, "bostamp");
+            if (dePHC)
+            {
+                // folhas vindas do PHC (NetWorker): só na produção, e só alterações feitas na plataforma (não as da própria sincronização)
+                if (!Producao || S(f, "atualizadoPor") == "phc" || S(f, "atualizadoPor") == "" || (f.ContainsKey("phcFechada") && f["phcFechada"] is bool && (bool)f["phcFechada"])) continue;
+                if (bostamp == "") bostamp = S(f, "phcStamp");
+                if (bostamp == "") continue;
+            }
+            else if (Producao && (D(f, "criadoEm") ?? DateTime.MinValue) < DataCorte) continue;   // folhas de antes do corte (testes) não vão para a produção
+            if (S(f, "estado") == "Anulada")
+            {
+                if (Producao && bostamp != "" && !dePHC)
+                {
+                    try
+                    {
+                        string r = RetirarLinhasFO(bostamp);
+                        Documento da = new Documento { Id = kv.Key }, ma = new Documento();
+                        ma.Texto("bostamp", bostamp); ma.Texto("base", BaseAlvo); ma.Data("em", DateTime.Now); ma.Texto("erro", "");
+                        ma.Texto("avisos", "Folha anulada na plataforma: " + r + " Feche/anule a FO no PHC.");
+                        da.Mapa(Campo, ma);
+                        fs.Gravar("folhas", new List<Documento> { da });
+                        Log.Info("Escrita " + Rotulo + ": " + S(f, "numero") + " anulada na plataforma -> " + r);
+                    }
+                    catch (Exception e) { Log.Erro("Escrita " + Rotulo + ": anular " + kv.Key + ": " + e.Message); }
+                }
+                continue;
+            }
             Documento d = new Documento { Id = kv.Key };
             Documento m = new Documento();
             try
@@ -2016,13 +2141,33 @@ partial class EscritaTeste
                 List<string> fora = new List<string>();
                 string res = null;
                 if (bostamp != "") res = AtualizarFO(x, bostamp, fora);
-                if (res == "fechada") { Log.Info("Escrita TESTE: " + x.Numero + " ja esta fechada no PHC; nao foi alterada."); continue; }
+                if (res == "fechada")
+                {
+                    Log.Info("Escrita " + Rotulo + ": " + x.Numero + " ja esta fechada no PHC; nao foi alterada.");
+                    if (!dePHC)
+                    {
+                        Documento df = new Documento { Id = kv.Key }, mf = new Documento();
+                        mf.Texto("bostamp", bostamp); mf.Texto("base", BaseAlvo); mf.Data("em", DateTime.Now); mf.Texto("erro", "");
+                        mf.Texto("avisos", "A FO ja esta fechada no PHC: as alteracoes feitas na plataforma depois disso nao foram gravadas no PHC.");
+                        df.Mapa(Campo, mf);
+                        fs.Gravar("folhas", new List<Documento> { df });
+                    }
+                    continue;
+                }
+                if (res == null && dePHC) { Log.Erro("Escrita " + Rotulo + ": a FO do PHC de " + kv.Key + " ja nao existe."); continue; }
                 if (res == null)
                 {
                     int ns;
                     string[] r = CriarFO(x, fora, out ns);
                     bostamp = r[0]; res = r[1] + "/" + r[2];
                     m.Texto("bostamp", bostamp); m.Inteiro("obrano", long.Parse(r[1], CultureInfo.InvariantCulture)); m.Inteiro("ano", long.Parse(r[2], CultureInfo.InvariantCulture));
+                    // produção: o n.º do PHC devia ser o da folha; se estava ocupado, a folha passa a ter o n.º do PHC
+                    string numPHC = "FO-" + r[2] + "-" + long.Parse(r[1], CultureInfo.InvariantCulture).ToString("0000", CultureInfo.InvariantCulture);
+                    if (Producao && numPHC != x.Numero)
+                    {
+                        d.Texto("numero", numPHC);
+                        x.Avisos.Add("O n.º " + x.Numero + " ja existia no PHC: a folha passou a " + numPHC + ".");
+                    }
                 }
                 else
                 {
@@ -2030,19 +2175,19 @@ partial class EscritaTeste
                     string[] p = res.Split('/');
                     m.Inteiro("obrano", long.Parse(p[0], CultureInfo.InvariantCulture)); m.Inteiro("ano", long.Parse(p[1], CultureInfo.InvariantCulture));
                 }
-                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", "");
+                m.Texto("base", BaseAlvo); m.Data("em", DateTime.Now); m.Texto("erro", "");
                 m.Inteiro("linhas", x.Linhas.Count);
                 m.Texto("avisos", string.Join(" | ", x.Avisos.ToArray()));
-                Log.Info("Escrita TESTE: " + x.Numero + " -> FO " + res + " (" + x.Linhas.Count + " linhas, " + x.Total.ToString("0.00", CultureInfo.InvariantCulture) + " EUR)");
+                Log.Info("Escrita " + Rotulo + ": " + x.Numero + " -> FO " + res + " (" + x.Linhas.Count + " linhas, " + x.Total.ToString("0.00", CultureInfo.InvariantCulture) + " EUR)");
                 n++;
             }
             catch (Exception e)
             {
                 if (bostamp != "") m.Texto("bostamp", bostamp);
-                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
-                Log.Erro("Escrita TESTE de " + kv.Key + ": " + e.Message);
+                m.Texto("base", BaseAlvo); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
+                Log.Erro("Escrita " + Rotulo + " de " + kv.Key + ": " + e.Message);
             }
-            d.Mapa("phcTeste", m);
+            d.Mapa(Campo, m);
             fs.Gravar("folhas", new List<Documento> { d });
         }
         File.WriteAllText(fMarca, marca.ToString("o", CultureInfo.InvariantCulture));
@@ -2109,8 +2254,9 @@ partial class EscritaTeste
                     // «Local de carga»: texto da tabela de moradas do PHC (o GuiasAT vai lá buscar a morada que comunica à AT)
                     { "carga", cfg.Get("LocalCarga111", "OAZ | Arpuro & Redemóvel") }, { "descar", cl["nome"] },
                     { "xpdviatura", viatura }, { "xpddata", saida.Date }, { "xpdhora", HoraMin(saida) }, { "assinatura", bostamp },
-                    // segunda proteção: na base de testes a guia já leva um «código AT» falso, para nenhum programa a tentar comunicar
-                    { "atcodeid", "TESTE" },
+                    // segunda proteção: na base de testes a guia já leva um «código AT» falso, para nenhum programa a tentar comunicar;
+                    // na produção fica vazio para o GuiasAT a comunicar
+                    { "atcodeid", Producao ? "" : "TESTE" },
                     { "ousrdata", agora }, { "usrdata", agora },
                 }));
                 fora.AddRange(Gravar(t, tx, "bo3", new Dictionary<string, object>
@@ -2164,10 +2310,8 @@ partial class EscritaTeste
     public int CicloGuiasTeste(Firestore fs)
     {
         if (cfg.Get("GuiasATSoArpuro", "0") != "1") return 0;
-        string fMarca = Path.Combine(cfg.Pasta, "estado_escrita_teste_guias.txt");
-        DateTime desde = File.Exists(fMarca)
-            ? DateTime.Parse(File.ReadAllText(fMarca).Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
-            : DateTime.UtcNow.AddDays(-cfg.GetInt("EscreverTesteDias", 7));
+        string fMarca = FicheiroMarca("estado_escrita_teste_guias.txt");
+        DateTime desde = Desde(fMarca);
         List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarDesde("guias", "criadoEm", desde, 20);
         int n = 0;
         DateTime marca = desde;
@@ -2178,7 +2322,8 @@ partial class EscritaTeste
             DateTime? cr = D(g, "criadoEm");
             if (cr.HasValue && cr.Value.ToUniversalTime() > marca) marca = cr.Value.ToUniversalTime();
             if (S(g, "estado") == "Anulada") continue;
-            object pt; g.TryGetValue("phcTeste", out pt);
+            if (Producao && (cr ?? DateTime.MinValue) < DataCorte) continue;
+            object pt; g.TryGetValue(Campo, out pt);
             if (S(pt as Dictionary<string, object>, "bostamp") != "") continue;
             Documento d = new Documento { Id = kv.Key };
             Documento m = new Documento();
@@ -2190,11 +2335,11 @@ partial class EscritaTeste
                 Documento ls = new Documento();
                 foreach (KeyValuePair<string, string> s in st) if (s.Key.StartsWith("l:")) ls.Texto(s.Key.Substring(2), s.Value);
                 m.Mapa("linhas", ls);
-                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", "");
-                Log.Info("Escrita TESTE: guia " + kv.Key + " -> Guia 111 n.º " + st["obrano"] + "/" + st["ano"]);
+                m.Texto("base", BaseAlvo); m.Data("em", DateTime.Now); m.Texto("erro", "");
+                Log.Info("Escrita " + Rotulo + ": guia " + kv.Key + " -> Guia 111 n.º " + st["obrano"] + "/" + st["ano"]);
                 // ComunicarGuiasTeste=1 (só para testes, antes da produção): a guia fica «Comunicada» na plataforma com o código «TESTE»,
                 // para se poder testar a importação para a folha. Nunca usar depois do corte com a NetWorker.
-                if (cfg.Get("ComunicarGuiasTeste", "0") == "1" && S(g, "estado") == "Por comunicar")
+                if (!Producao && cfg.Get("ComunicarGuiasTeste", "0") == "1" && S(g, "estado") == "Por comunicar")
                 {
                     d.Texto("estado", "Comunicada"); d.Texto("codigoAT", "TESTE"); d.Texto("numero", "GT-TESTE-" + st["obrano"]);
                     Documento h = new Documento();
@@ -2207,14 +2352,72 @@ partial class EscritaTeste
             }
             catch (Exception e)
             {
-                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
-                Log.Erro("Escrita TESTE da guia " + kv.Key + ": " + e.Message);
+                m.Texto("base", BaseAlvo); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
+                Log.Erro("Escrita " + Rotulo + " da guia " + kv.Key + ": " + e.Message);
             }
-            d.Mapa("phcTeste", m);
+            d.Mapa(Campo, m);
             fs.Gravar("guias", new List<Documento> { d });
         }
         File.WriteAllText(fMarca, marca.ToString("o", CultureInfo.InvariantCulture));
         return n;
+    }
+}
+
+// ---------------------------------------------------------------- Fase 5 (produção): código AT das guias de volta à plataforma
+partial class EscritaTeste
+{
+    // Guias «Por comunicar» já gravadas no PHC: quando o GuiasAT grava o código AT (bo2.atcodeid), a guia passa a «Comunicada»
+    // (só então pode sair e ser impressa). Só na produção.
+    public int CicloCodigosAT(Firestore fs)
+    {
+        if (!Producao) return 0;
+        int n = 0;
+        List<KeyValuePair<string, Dictionary<string, object>>> l = fs.Consultar("guias", "estado", "Por comunicar", 30);
+        if (l.Count == 0) return 0;
+        using (SqlConnection p = Abrir(false))
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in l)
+            {
+                Dictionary<string, object> g = new Dictionary<string, object>();
+                foreach (KeyValuePair<string, object> c in kv.Value) g[c.Key] = FS(c.Value);
+                object pt; g.TryGetValue(Campo, out pt);
+                Dictionary<string, object> ph = pt as Dictionary<string, object>;
+                string bostamp = S(ph, "bostamp");
+                if (bostamp == "") continue;
+                string codigo = "";
+                using (SqlCommand c = new SqlCommand("SELECT TOP 1 bo2.atcodeid FROM bo2 WHERE bo2.bo2stamp = @s", p))
+                { c.Parameters.AddWithValue("@s", bostamp); codigo = Convert.ToString(c.ExecuteScalar() ?? "").Trim(); }
+                if (codigo == "" || codigo.Equals("TESTE", StringComparison.OrdinalIgnoreCase)) continue;
+                Documento d = new Documento { Id = kv.Key };
+                d.Texto("estado", "Comunicada"); d.Texto("codigoAT", codigo);
+                d.Texto("numero", S(ph, "obrano") + "/" + S(ph, "ano"));
+                Documento h = new Documento();
+                h.Texto("estado", "Comunicada"); h.Texto("de", "Por comunicar"); h.Texto("uid", "ponte"); h.Texto("nome", "PHC / GuiasAT");
+                h.Texto("nota", "Codigo AT " + codigo); h.Data("em", DateTime.Now);
+                d.Acrescentar("historico", h);
+                d.HoraServidor("atualizadoEm"); d.Texto("atualizadoPor", "ponte");
+                fs.Gravar("guias", new List<Documento> { d });
+                Log.Info("Guia " + kv.Key + " (111 n.º " + S(ph, "obrano") + "/" + S(ph, "ano") + ") comunicada: codigo AT " + codigo);
+                n++;
+            }
+        return n;
+    }
+
+    // /producao-verificar: confirma as chaves do PontePHC.ini e a ligação à base de produção, sem escrever nada
+    public List<string> VerificarProducao()
+    {
+        List<string> o = new List<string>();
+        o.Add("EscreverProducao=1, BaseProducaoPHC=" + cfg.Get("BaseProducaoPHC", "") + " (= base de leitura " + BaseLeitura + "), DataCorte=" + DataCorte.ToString("yyyy-MM-dd HH:mm") + ": OK");
+        using (SqlConnection t = Abrir(true))
+        {
+            using (SqlCommand c = new SqlCommand("SELECT DB_NAME()", t)) o.Add("Ligado a: " + c.ExecuteScalar());
+            using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) FROM bo WHERE ndos = 114", t)) o.Add("Ultima FO (114): " + c.ExecuteScalar());
+            using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) FROM bo WHERE ndos = 111 AND boano = YEAR(GETDATE())", t)) o.Add("Ultima Guia AC (111) do ano: " + c.ExecuteScalar());
+            using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) FROM bo WHERE ndos = 115 AND boano = YEAR(GETDATE())", t)) o.Add("Ultimo Registo Material AC (115) do ano: " + c.ExecuteScalar());
+        }
+        if (cfg.Get("ComunicarGuiasTeste", "0") == "1") o.Add("ATENCAO: ComunicarGuiasTeste=1 ainda no PontePHC.ini (na producao e ignorado, mas retire-o).");
+        if (cfg.Get("GuiasATSoArpuro", "0") != "1") o.Add("ATENCAO: GuiasATSoArpuro=1 em falta: as guias nao sao gravadas.");
+        o.Add("Nada foi escrito.");
+        return o;
     }
 }
 
@@ -2414,10 +2617,8 @@ partial class EscritaTeste
     // escrita automática na TESTE (com EscreverTeste=1): compras novas «Por gravar» -> 115. Resultado em registos.phcTeste.
     public int CicloRegistosTeste(Firestore fs)
     {
-        string fMarca = Path.Combine(cfg.Pasta, "estado_escrita_teste_registos.txt");
-        DateTime desde = File.Exists(fMarca)
-            ? DateTime.Parse(File.ReadAllText(fMarca).Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
-            : DateTime.UtcNow.AddDays(-cfg.GetInt("EscreverTesteDias", 7));
+        string fMarca = FicheiroMarca("estado_escrita_teste_registos.txt");
+        DateTime desde = Desde(fMarca);
         List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarDesde("registos", "criadoEm", desde, 20);
         int n = 0;
         DateTime marca = desde;
@@ -2428,7 +2629,8 @@ partial class EscritaTeste
             DateTime? cr = D(r, "criadoEm");
             if (cr.HasValue && cr.Value.ToUniversalTime() > marca) marca = cr.Value.ToUniversalTime();
             if (S(r, "estado") != "Por gravar") continue;
-            object pt; r.TryGetValue("phcTeste", out pt);
+            if (Producao && (cr ?? DateTime.MinValue) < DataCorte) continue;
+            object pt; r.TryGetValue(Campo, out pt);
             if (S(pt as Dictionary<string, object>, "bostamp") != "") continue;
             Documento d = new Documento { Id = kv.Key };
             Documento m = new Documento();
@@ -2440,16 +2642,17 @@ partial class EscritaTeste
                 Documento refs = new Documento();
                 foreach (KeyValuePair<string, string> s in st) if (s.Key.StartsWith("r:")) refs.Texto(s.Key.Substring(2), s.Value);
                 m.Mapa("refs", refs);
-                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", "");
-                Log.Info("Escrita TESTE: compra " + kv.Key + " -> Registo Material AC n.º " + st["obrano"] + "/" + st["ano"]);
+                m.Texto("base", BaseAlvo); m.Data("em", DateTime.Now); m.Texto("erro", "");
+                if (Producao) { d.Texto("estado", "Gravado"); d.HoraServidor("atualizadoEm"); d.Texto("atualizadoPor", "ponte"); }
+                Log.Info("Escrita " + Rotulo + ": compra " + kv.Key + " -> Registo Material AC n.º " + st["obrano"] + "/" + st["ano"]);
                 n++;
             }
             catch (Exception e)
             {
-                m.Texto("base", BaseTeste); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
-                Log.Erro("Escrita TESTE da compra " + kv.Key + ": " + e.Message);
+                m.Texto("base", BaseAlvo); m.Data("em", DateTime.Now); m.Texto("erro", e.Message);
+                Log.Erro("Escrita " + Rotulo + " da compra " + kv.Key + ": " + e.Message);
             }
-            d.Mapa("phcTeste", m);
+            d.Mapa(Campo, m);
             fs.Gravar("registos", new List<Documento> { d });
         }
         File.WriteAllText(fMarca, marca.ToString("o", CultureInfo.InvariantCulture));
@@ -3001,10 +3204,10 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                     c.Parameters.AddWithValue("@dg", DateTime.Today.AddDays(-cfg.GetInt("GuiasDiasAbertas", 30)));
                     c.CommandText = "SELECT st.ref, st.design, st.unidade, st.faminome, st.inactivo, st.epcusto, st.epv1, " + (StTemNoserie(cn) ? "st.noserie" : "0") + " AS noserie, ISNULL(sa.stock, 0) AS stock, " +
                         "ISNULL((SELECT SUM(bi.qtt) FROM bi WITH (NOLOCK) JOIN bo WITH (NOLOCK) ON bo.bostamp = bi.bostamp " +
-                        "  WHERE bi.ref = st.ref AND bo.ndos = 114 AND bo.fechada = 0 AND bi.armazem = @a), 0) AS reservado, " +
+                        "  WHERE bi.ref = st.ref AND bo.ndos = 114 AND bo.fechada = 0 AND bi.armazem = @a AND bi.ousrinis <> 'PONTE'), 0) AS reservado, " +
                         // em guias abertas: o que levou (qtt) menos o que ja passou para FO (qtt2), so das guias dos ultimos GuiasDiasAbertas dias
                         "ISNULL((SELECT SUM(CASE WHEN bi.qtt > ISNULL(bi.qtt2, 0) THEN bi.qtt - ISNULL(bi.qtt2, 0) ELSE 0 END) FROM bi WITH (NOLOCK) JOIN bo WITH (NOLOCK) ON bo.bostamp = bi.bostamp " +
-                        "  WHERE bi.ref = st.ref AND bo.ndos = 111 AND bo.fechada = 0 AND bi.armazem = @a AND bo.dataobra >= @dg), 0) AS emguias " +
+                        "  WHERE bi.ref = st.ref AND bo.ndos = 111 AND bo.fechada = 0 AND bi.armazem = @a AND bo.dataobra >= @dg AND bi.ousrinis <> 'PONTE'), 0) AS emguias " +
                         "FROM st WITH (NOLOCK) LEFT JOIN sa WITH (NOLOCK) ON sa.ref = st.ref AND sa.armazem = @a WHERE st.ref IN (" + ps + ")";
                     using (SqlDataReader r = c.ExecuteReader())
                         while (r.Read())
@@ -4171,6 +4374,58 @@ class Motor
         return d;
     }
 
+    // Folha fechada/faturada no PHC: o material registado na plataforma deixa de contar como reservado (artigos.resFolhas).
+    // a = campos da folha já convertidos (EscritaTeste.FS).
+    void LibertarReservas(Dictionary<string, object> a)
+    {
+        object mt; a.TryGetValue("materiais", out mt);
+        Dictionary<string, decimal> mov = new Dictionary<string, decimal>();
+        List<object> lm = mt as List<object>;
+        if (lm == null) return;
+        foreach (object o in lm)
+        {
+            Dictionary<string, object> x = o as Dictionary<string, object>;
+            if (x == null) continue;
+            string art = x.ContainsKey("artigoId") ? Convert.ToString(x["artigoId"]) : "";
+            decimal q = x.ContainsKey("qtd") && x["qtd"] is decimal ? (decimal)x["qtd"] : 0m;
+            if (art != "" && q != 0) mov[art] = (mov.ContainsKey(art) ? mov[art] : 0m) + q;
+        }
+        List<Documento> arts = new List<Documento>();
+        foreach (KeyValuePair<string, decimal> kv in mov) { Documento ad = new Documento { Id = kv.Key }; ad.Incrementar("resFolhas", -kv.Value); arts.Add(ad); }
+        if (arts.Count > 0) fs.Gravar("artigos", arts);
+    }
+
+    // FO gravada pela PontePHC (produção): encontra a folha da plataforma (campo phc.bostamp) e devolve-lhe o estado do PHC.
+    // Fechada/faturada no PHC -> «Faturada» na plataforma, e o material deixa de estar reservado na plataforma (resFolhas).
+    int VoltarFolhaPonte(FolhaPHC f)
+    {
+        List<KeyValuePair<string, Dictionary<string, object>>> r = fs.Consultar("folhas", "phc.bostamp", f.Stamp, 1);
+        if (r.Count == 0) return 0;
+        string id = r[0].Key;
+        Dictionary<string, object> a = new Dictionary<string, object>();
+        foreach (KeyValuePair<string, object> c in r[0].Value) a[c.Key] = EscritaTeste.FS(c.Value);
+        string estado = a.ContainsKey("estado") ? Convert.ToString(a["estado"]) : "";
+        List<Documento> docs = new List<Documento>();
+        Documento d = new Documento { Id = id };
+        d.Texto("phcEstado", f.Estado ?? ""); d.Bool("phcFechada", f.Fechada); d.Inteiro("phcNumero", f.Numero);
+        if (f.Fechada && estado != "Faturada" && estado != "Anulada")
+        {
+            d.Texto("estado", "Faturada");
+            d.Nulo("pendencia");
+            Documento h = new Documento();
+            h.Texto("estado", "Faturada"); h.Texto("de", estado); h.Texto("uid", "phc"); h.Texto("nome", "PHC (FO fechada/faturada)");
+            h.Data("em", DateTime.Now);
+            d.Acrescentar("historico", h);
+            d.HoraServidor("estadoAlteradoEm");
+            LibertarReservas(a);
+        }
+        docs.Add(d);
+        Documento pv = Privado(f); pv.Id = id + "/privado/phc";
+        docs.Add(pv);
+        fs.Gravar("folhas", docs);
+        return 1;
+    }
+
     // Folha que ja existe na plataforma: so dados do PHC; se foi faturada no PHC, passa a Faturada.
     static Documento AtualizarFolha(FolhaPHC f, Dictionary<string, object> atual)
     {
@@ -4259,8 +4514,24 @@ class Motor
             {
                 int livres = limite - EscritasHoje();
                 if (livres <= 0) { Log.Info("Limite diario de escritas atingido; as folhas continuam amanha."); break; }
-                List<FolhaPHC> l = FonteFolhas.FolhasSeguintes(m, Math.Min(lote, livres));
-                if (l.Count == 0) break;
+                List<FolhaPHC> lTodas = FonteFolhas.FolhasSeguintes(m, Math.Min(lote, livres));
+                if (lTodas.Count == 0) break;
+                // FO criadas pela PontePHC (produção): pertencem a uma folha da plataforma — não se importam como «phc-…»;
+                // só voltam o estado do PHC (faturada/fechada) e os valores (para o Master).
+                List<FolhaPHC> l = new List<FolhaPHC>();
+                foreach (FolhaPHC f in lTodas)
+                {
+                    if ((f.CriadaPor ?? "").Trim().ToUpperInvariant() == "PONTE") { if (!sim) enviados += VoltarFolhaPonte(f); anos.Add(f.Ano); }
+                    else l.Add(f);
+                }
+                if (l.Count == 0)
+                {
+                    FolhaPHC u0 = lTodas[lTodas.Count - 1];
+                    m.Data = u0.AltData; m.Hora = u0.AltHora; m.No = u0.Chave;
+                    if (!sim) m.Gravar(fMarcaFolhas);
+                    if (lTodas.Count < Math.Min(lote, livres)) break;
+                    continue;
+                }
                 List<string> ids = new List<string>();
                 foreach (FolhaPHC f in l) ids.Add(IdFolha(f));
                 Dictionary<string, Dictionary<string, object>> existentes = sim ? new Dictionary<string, Dictionary<string, object>>() : fs.LerVarios("folhas", ids);
@@ -4269,19 +4540,29 @@ class Motor
                 foreach (FolhaPHC f in l)
                 {
                     Dictionary<string, object> atual;
-                    if (existentes.TryGetValue(IdFolha(f), out atual)) docs.Add(AtualizarFolha(f, atual));
+                    if (existentes.TryGetValue(IdFolha(f), out atual))
+                    {
+                        docs.Add(AtualizarFolha(f, atual));
+                        // fechada no PHC agora: o material registado na plataforma deixa de estar reservado nela
+                        if (!sim && f.Fechada && Firestore.Valor(atual, "estado") != "Faturada" && Firestore.Valor(atual, "estado") != "Anulada")
+                        {
+                            Dictionary<string, object> conv = new Dictionary<string, object>();
+                            foreach (KeyValuePair<string, object> c in atual) conv[c.Key] = EscritaTeste.FS(c.Value);
+                            try { LibertarReservas(conv); } catch (Exception e) { Log.Erro("Reservas da folha " + IdFolha(f) + ": " + e.Message); }
+                        }
+                    }
                     else { docs.Add(ConverterFolha(f, tecnicos)); novas++; }
                     anos.Add(f.Ano);
                 }
                 foreach (FolhaPHC f in l) docs.Add(Privado(f));
                 if (sim) foreach (Documento d in docs) Log.Info("SIMULACAO: enviaria folhas/" + d.Id);
                 else { fs.Gravar("folhas", docs); ContarEscritas(docs.Count); }
-                FolhaPHC u = l[l.Count - 1];
+                FolhaPHC u = lTodas[lTodas.Count - 1];
                 m.Data = u.AltData; m.Hora = u.AltHora; m.No = u.Chave;
                 if (!sim) m.Gravar(fMarcaFolhas);
                 enviados += l.Count;
                 Log.Info((sim ? "SIMULACAO: " : "") + l.Count + " folhas (" + novas + " novas). Marca: " + m);
-                if (l.Count < Math.Min(lote, livres)) break;
+                if (lTodas.Count < Math.Min(lote, livres)) break;
                 if (sim && enviados >= 1000) break;
             }
             // A numeracao da plataforma continua a do PHC (ano corrente).
@@ -4580,18 +4861,21 @@ class Motor
     EscritaTeste escritaTeste;
     public int CicloEscritaTeste(bool jaUmaVez)
     {
-        if (!jaUmaVez && !cfg.GetBool("EscreverTeste", false)) return 0;
+        bool prod = cfg.Get("EscreverProducao", "0") == "1";
+        if (!jaUmaVez && !prod && !cfg.GetBool("EscreverTeste", false)) return 0;
         if (!jaUmaVez && DateTime.Now < proxEscritaTeste) return 0;
-        proxEscritaTeste = DateTime.Now.AddSeconds(cfg.GetInt("EscreverTesteSegundos", 60));
+        proxEscritaTeste = DateTime.Now.AddSeconds(cfg.GetInt(prod ? "EscreverProducaoSegundos" : "EscreverTesteSegundos", 60));
         try
         {
             if (fs == null) fs = new Firestore(cfg);
-            if (escritaTeste == null) escritaTeste = new EscritaTeste(cfg);
+            // produção (depois do corte com a NetWorker) ou base de testes — nunca as duas
+            if (escritaTeste == null || escritaTeste.Producao != prod) escritaTeste = new EscritaTeste(cfg, prod);
             int g = escritaTeste.CicloGuiasTeste(fs);   // primeiro as guias: as folhas ligam-se às linhas delas
             int r = escritaTeste.CicloRegistosTeste(fs);
-            return g + r + escritaTeste.CicloFolhasTeste(fs);
+            int c = escritaTeste.CicloCodigosAT(fs);
+            return g + r + c + escritaTeste.CicloFolhasTeste(fs);
         }
-        catch (Exception e) { Log.Erro("Escrita TESTE: " + e.Message); return 0; }
+        catch (Exception e) { Log.Erro("Escrita " + (prod ? "PRODUCAO" : "TESTE") + ": " + e.Message); return 0; }
     }
 
     // ---- respostas dos clientes às propostas (página pública): passa a resposta para o orçamento e avisa por email
@@ -5180,7 +5464,15 @@ static class Programa
             if (cmd == "/escrever-teste")
             {
                 m.Preparar();
-                Console.WriteLine(m.CicloEscritaTeste(true) + " folhas gravadas/atualizadas na base de testes (veja o registo). Nada foi alterado na base de producao.");
+                bool prodX = cfg.Get("EscreverProducao", "0") == "1";
+                Console.WriteLine(m.CicloEscritaTeste(true) + " documentos gravados/atualizados " + (prodX ? "na base de PRODUCAO (EscreverProducao=1)" : "na base de testes. Nada foi alterado na base de producao") + " (veja o registo).");
+                return 0;
+            }
+            if (cmd == "/producao-verificar")
+            {
+                // confirma as chaves da produção e a ligação, sem escrever nada
+                try { foreach (string x in new EscritaTeste(cfg, true).VerificarProducao()) Console.WriteLine(x); }
+                catch (Exception e) { Console.WriteLine("NAO ESTA PRONTO: " + e.Message); return 1; }
                 return 0;
             }
             if (cmd == "/reenviar-artigos")
@@ -5368,6 +5660,7 @@ static class Programa
                 Console.WriteLine("  PontePHC.exe /duracoes          calcula ja a duracao real media das intervencoes (normalmente 1 vez por dia)");
                 Console.WriteLine("  PontePHC.exe /reservas-fo       linhas das FO abertas: quais reservam material no PHC (rescli), da NetWorker e do PHC");
                 Console.WriteLine("  PontePHC.exe /teste-preparar    Fase 5: cria na base de TESTES as tabelas U_ e colunas que faltam (so estrutura)");
+                Console.WriteLine("  PontePHC.exe /producao-verificar  Fase 5: confirma EscreverProducao, BaseProducaoPHC e DataCorte e a ligacao a producao (nao escreve nada)");
                 Console.WriteLine("  PontePHC.exe /teste-ligacao     Fase 5: liga a base de testes (BaseTestePHC, omissao TESTE) e mostra o que tem");
                 Console.WriteLine("  PontePHC.exe /teste-comparar    Fase 5: compara colunas e gatilhos das tabelas dos dossiers entre producao e testes");
                 Console.WriteLine("  PontePHC.exe /teste-clonar SERIE NUMERO [ANO]   Fase 5: copia um documento real para a base de TESTES (so la escreve)");

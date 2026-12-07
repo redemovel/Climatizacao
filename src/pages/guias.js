@@ -92,6 +92,7 @@ function renderDetalhe() {
         <div>${badgeEstado(g.estado)}</div></div>
       ${g.estado === 'Por comunicar' ? `<p class="aviso-at" id="avisoAT"><b>Sem código AT.</b> A guia ainda não foi comunicada à Autoridade Tributária: o material não pode sair e a guia não pode ser impressa.</p><p class="aguarda-phc" id="aguardaPHC"></p>`
         : g.codigoAT ? `<p class="ok-at">Código AT <b id="codigoAT">${esc(g.codigoAT)}</b></p>` : ''}
+      ${g.phc && ehStaff(sessao.perfil) ? htmlPHC(g.phc, 'Guia AC') : ''}
       ${g.phcTeste && sessao.perfil === 'master' ? `<p class="muted" id="detPhcTeste">${g.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(g.phcTeste.erro)}</span>` : `PHC (base de testes): Guia n.º ${esc(String(g.phcTeste.obrano || ''))}/${esc(String(g.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(g.phcTeste.em))}</p>` : ''}
       <dl class="dl">
         <div><dt>Destinatário (cliente)</dt><dd>${esc(g.clienteNome)}${g.clienteNif ? `<br><span class="muted">NIF ${esc(g.clienteNif)}</span>` : ''}</dd></div>
@@ -114,7 +115,8 @@ ${esc(moradaCarga())}
     ${meu && ['Por comunicar', 'Comunicada'].includes(g.estado) ? `<div class="cartao estados-acoes">
       ${g.codigoAT ? '<button class="btn btn-sec" id="btnImprimir">Imprimir</button>' : ''}
       ${g.estado === 'Comunicada' ? '<button class="btn" id="btnFechar">Fechar guia (devolver o que sobrou)</button>' : ''}
-      ${g.estado === 'Por comunicar' ? '<button class="btn btn-perigo" id="btnAnular">Anular guia</button>' : ''}
+      ${g.estado === 'Por comunicar' && !(g.phc && g.phc.bostamp) ? '<button class="btn btn-perigo" id="btnAnular">Anular guia</button>' : ''}
+      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp ? '<p class="muted" id="semAnular" style="margin:0">Já está gravada no PHC: para anular, fale com o escritório.</p>' : ''}
     </div>` : ''}
     <div class="cartao">
       <h3 style="margin-top:0">Histórico</h3>

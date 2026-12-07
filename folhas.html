@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 17:11 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 22:54 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -349,6 +349,8 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .foto-mini { margin: 0; }
 .foto-mini img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; cursor: zoom-in; display: block; background: var(--linha); }
 .foto-mini figcaption { font-size: 12px; color: var(--texto-2, #555); display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 2px; overflow-wrap: anywhere; }
+.aviso-phc.erro { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: var(--raio); padding: 8px 10px; }
+.aviso-phc-txt { color: #8a4b00; }
 
 </style>
 </head>
@@ -394,7 +396,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-07 17:11 UTC';
+const BUILD = '2026-12-07 22:54 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -848,6 +850,13 @@ async function pedirSincronizacao(btn, aoConcluir) {
 const PRAZO_PHC_MIN = { registo: 2, guia: 8 };
 let _contagem = null;
 function pararContagem() { if (_contagem) { clearInterval(_contagem); _contagem = null; } }
+// Estado da gravação no PHC (produção: campo «phc» escrito pela PontePHC). Só para o staff.
+function htmlPHC(p, tipo, id = 'detPhc') {
+  if (!p) return '';
+  const n = p.obrano ? `${tipo} n.º ${p.obrano}/${p.ano}` : '';
+  return `<p class="${p.erro ? 'aviso-phc erro' : 'muted'}" id="${id}" style="margin-top:0">${p.erro ? `Erro ao gravar no PHC: ${esc(p.erro)}` : `PHC: ${esc(n)}`}${p.em ? ' · ' + esc(fmtDataHora(p.em)) : ''}${p.avisos ? `<br><span class="aviso-phc-txt">${esc(p.avisos)}</span>` : ''}</p>`;
+}
+
 function contagemPHC(el, desde, minutos, texto, verificar) {
   pararContagem();
   if (!el) return;
@@ -1241,6 +1250,7 @@ function renderDetalhe() {
       ${pend ? `<div class="pendencia" id="pendencia"><b>Pendente — ${esc(pend.motivo)}</b>${pend.nota ? `<div>${esc(pend.nota)}</div>` : ''}
         <div class="muted">${esc(pend.nome || '')}, ${esc(fmtDataHora(pend.em))}${pend.reverEm ? ` · rever em ${esc(fmtData(pend.reverEm))}` : ''}</div></div>` : ''}
       ${f.estado === 'Faturada' && f.numeroFatura ? `<p class="muted" style="margin-top:0">Fatura ${esc(f.numeroFatura)}</p>` : ''}
+      ${f.phc && ehStaff(sessao.perfil) ? htmlPHC(f.phc, 'FO') : ''}
       ${f.phcTeste && sessao.perfil === 'master' ? `<p class="muted" style="margin-top:0" id="detPhcTeste">${f.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(f.phcTeste.erro)}</span>` : `PHC (base de testes): FO n.º ${esc(String(f.phcTeste.obrano || ''))}/${esc(String(f.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(f.phcTeste.em))}${f.phcTeste.avisos ? ` · <span title="${esc(f.phcTeste.avisos)}">avisos</span>` : ''}</p>` : ''}
       ${f.orcamentoId && sessao.perfil === 'master' ? `<p class="muted" style="margin-top:0">Orçamento <a href="${pagina('orcamentos', { id: f.orcamentoId })}" id="detOrc">${esc(f.orcamentoNumero || '')}</a></p>` : ''}
       ${f.ne ? `<p class="muted" style="margin-top:0" id="detNE">Nota de encomenda ${esc(f.ne.numero)}${f.ne.data ? ' de ' + esc(fmtData(f.ne.data)) : ''}</p>` : ''}
