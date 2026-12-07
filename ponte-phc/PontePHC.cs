@@ -1100,15 +1100,7 @@ partial class EscritaTeste
                     s = Convert.ToString(c.ExecuteScalar());
                 }
                 if (string.IsNullOrEmpty(s)) throw new Exception("Nao existe na base de testes.");
-                // reservas feitas pelas linhas deste documento (FO): desfazer antes de apagar
-                DataTable res = new DataTable();
-                using (SqlCommand c = new SqlCommand("SELECT ref, armazem, qtt FROM bi WHERE bostamp = @s AND rescli = 1 AND stns = 0 AND ref <> '' AND fno = 0", t, tx))
-                { c.Parameters.AddWithValue("@s", s); using (SqlDataAdapter a = new SqlDataAdapter(c)) a.Fill(res); }
-                foreach (DataRow r in res.Rows)
-                {
-                    Reservar(t, tx, Convert.ToString(r["ref"]).Trim(), Convert.ToInt32(r["armazem"]), -Convert.ToDecimal(r["qtt"]));
-                    o.Add("reserva desfeita: " + Convert.ToString(r["ref"]).Trim() + " -" + Convert.ToDecimal(r["qtt"]).ToString("0.###", CultureInfo.InvariantCulture));
-                }
+                // as reservas das linhas são desfeitas pelo próprio PHC ao apagar as linhas
                 int n = 0;
                 foreach (string sql in new string[] {
                     "DELETE FROM boma WHERE bostamp = @s", "DELETE FROM bi2 WHERE bi2stamp IN (SELECT bistamp FROM bi WHERE bostamp = @s)", "DELETE FROM bi WHERE bostamp = @s",
@@ -1419,7 +1411,7 @@ partial class EscritaTeste
 
 // ---------------------------------------------------------------- Fase 5: escrever na base TESTE a partir da plataforma
 // Folhas de Obra (114) e Guias de Transporte AC (111) gravadas ao estilo da NetWorker (o formato que o PHC já fatura),
-// com as reservas como o PHC (rescli + st.qttcli / sa.rescli). Mapeamento a partir de /fo-modelo (2026-12-05).
+// com as reservas como o PHC (bi.rescli = 1; o PHC atualiza st.qttcli / sa.rescli sozinho). Mapeamento a partir de /fo-modelo (2026-12-05).
 // Só escreve na base de testes (Confirmar + DB_NAME()); dados mestre (cl, st, sa) lidos da produção e copiados se faltarem.
 partial class EscritaTeste
 {
@@ -1817,7 +1809,7 @@ partial class EscritaTeste
                 }));
                 nSeries++;
             }
-            if (material && reservar && ln.Ref != "" && ln.Qtd != 0) Reservar(t, tx, ln.Ref, ln.Armazem, ln.Qtd);
+            // a reserva (st.qttcli / sa.rescli) é feita pelo próprio PHC ao gravar a linha com rescli = 1 (confirmado na TESTE a 07/12)
         }
         List<string> gbs = new List<string>();
         foreach (LinhaNova ln in x.Linhas) if (ln.GuiaBi != "" && !gbs.Contains(ln.GuiaBi)) gbs.Add(ln.GuiaBi);
@@ -1908,7 +1900,7 @@ partial class EscritaTeste
                 {
                     bool res = r["rescli"] is bool && (bool)r["rescli"], sv = r["stns"] is bool && (bool)r["stns"];
                     string refa = Convert.ToString(r["ref"]).Trim();
-                    if (res && !sv && refa != "") Reservar(t, tx, refa, Convert.ToInt32(r["armazem"]), -Convert.ToDecimal(r["qtt"]));
+                    // ao apagar a linha, o PHC desfaz a reserva sozinho
                     string ob = Convert.ToString(r["obistamp"]).Trim();
                     if (ob != "" && !antigasGuia.Contains(ob)) antigasGuia.Add(ob);
                     string bs = Convert.ToString(r["bistamp"]);
