@@ -296,8 +296,8 @@ function formMaquina(m) {
     if (!$('#mLoc').value) $('#mLoc').value = c.localidade || '';
   };
   const desenharCliente = () => {
-    if (cliente || !novo) {
-      $('#mCli').innerHTML = `<div class="cliente-escolhido"><div><span class="muted">Cliente</span><br><b>${esc(cliente.nome)}</b></div>${novo && staff && !ctx.cliente ? '<button class="btn" type="button" id="mTrocar">Trocar</button>' : ''}</div>`;
+    if (cliente) {
+      $('#mCli').innerHTML = `<div class="cliente-escolhido"><div><span class="muted">Cliente</span><br><b>${esc(cliente.nome)}</b></div>${staff && (!novo || !ctx.cliente) ? '<button class="btn" type="button" id="mTrocar">Trocar</button>' : ''}</div>`;
       if ($('#mTrocar')) $('#mTrocar').onclick = () => { cliente = null; desenharCliente(); };
       return;
     }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 09:11 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 15:41 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -383,7 +383,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-07 09:11 UTC';
+const BUILD = '2026-12-07 15:41 UTC';
 const PAGINA = 'maquinas';
 
 const FIREBASE_CONFIG = {
@@ -1280,8 +1280,8 @@ function formMaquina(m) {
     if (!$('#mLoc').value) $('#mLoc').value = c.localidade || '';
   };
   const desenharCliente = () => {
-    if (cliente || !novo) {
-      $('#mCli').innerHTML = `<div class="cliente-escolhido"><div><span class="muted">Cliente</span><br><b>${esc(cliente.nome)}</b></div>${novo && staff && !ctx.cliente ? '<button class="btn" type="button" id="mTrocar">Trocar</button>' : ''}</div>`;
+    if (cliente) {
+      $('#mCli').innerHTML = `<div class="cliente-escolhido"><div><span class="muted">Cliente</span><br><b>${esc(cliente.nome)}</b></div>${staff && (!novo || !ctx.cliente) ? '<button class="btn" type="button" id="mTrocar">Trocar</button>' : ''}</div>`;
       if ($('#mTrocar')) $('#mTrocar').onclick = () => { cliente = null; desenharCliente(); };
       return;
     }

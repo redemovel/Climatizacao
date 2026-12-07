@@ -1315,6 +1315,15 @@ teste('máquinas (gases fluorados): master regista máquina; t CO2eq e periodici
   const id = new URL(page.url()).searchParams.get('m');
   const m = await fake(page, (id) => window.__fake.doc('maquinas/' + id), id);
   igual(m.serie + ' ' + m.tco2 + ' ' + m.periodicidadeMeses + ' ' + m.ativo, 'ME778899 5.4 12 true', 'máquina');
+  // trocar o cliente de uma máquina (staff)
+  await page.click('#btnEditar');
+  await page.click('#mTrocar');
+  await page.fill('#mCProc', 'santa clara');
+  await page.click('#mCBtn');
+  await page.click('[data-c="0"]');
+  await page.click('#mGuardar');
+  await page.waitForSelector('#detSerie');
+  igual((await fake(page, (id) => window.__fake.doc('maquinas/' + id), id)).clienteId, 'phc-1234', 'cliente trocado');
   assert(m.proximaVerificacao, 'sem última verificação: a verificar já');
   semErros(page); await ctx.close();
 });
