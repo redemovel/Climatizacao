@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 15:41 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-07 15:58 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -343,6 +343,8 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .estado-lancada { background: #ecfdf5; color: #065f46; }
 .barra-prog { height: 10px; background: var(--linha); border-radius: 999px; overflow: hidden; }
 .barra-prog > div { height: 100%; background: var(--primaria, #008689); transition: width .3s; }
+.li-avisos { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #8a4b00; }
+.li-avisos li { margin: 2px 0; }
 
 </style>
 </head>
@@ -383,7 +385,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-07 15:41 UTC';
+const BUILD = '2026-12-07 15:58 UTC';
 const PAGINA = 'maquinas';
 
 const FIREBASE_CONFIG = {
@@ -1021,7 +1023,7 @@ function proximaVerificacao(m) {
 const fmtKg = (n) => fmtQtd(n) + ' kg';
 const fmtT = (t) => (Number(t) || 0).toLocaleString('pt-PT', { maximumFractionDigits: 2 }) + ' t CO₂eq';
 function badgePeriodo(m) {
-  if (!m.ativo) return '<span class="maq-periodo isenta">Inativa</span>';
+  if (!m.ativo) return '<span class="maq-periodo isenta">Desinstalada</span>';
   if (!m.periodicidadeMeses) return '<span class="maq-periodo isenta">Sem verificação obrigatória</span>';
   const p = paraData(m.proximaVerificacao);
   const atr = p && p < inicioDia(new Date());
@@ -1076,7 +1078,8 @@ const htmlMaquina = (m) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), m: m.id })}" data-m="${esc(m.id)}">
     <div class="li-topo"><span class="li-titulo">${esc([m.marca, m.modelo].filter(Boolean).join(' '))}${m.local ? ' · ' + esc(m.local) : ''}</span>${badgePeriodo(m)}</div>
     <div class="li-sub">${esc(m.clienteNome)}${m.serie ? ' · S/N ' + esc(m.serie) : ''}</div>
-    <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}${staff && m.aConfirmar ? ' · <b>dados a confirmar</b>' : ''}</div>
+    <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}${!m.ativo && m.inativaMotivo ? ' · ' + esc(m.inativaMotivo) : ''}</div>
+    ${staff && m.aConfirmar && (m.avisos || []).length ? `<ul class="li-avisos">${m.avisos.slice(0, 3).map((a) => `<li>${esc(a)}</li>`).join('')}${m.avisos.length > 3 ? `<li>… e mais ${m.avisos.length - 3}</li>` : ''}</ul>` : ''}
   </a>`;
 const htmlIntervencao = (i) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), i: i.id })}" data-i="${esc(i.id)}">
@@ -1193,20 +1196,33 @@ async function abrirMaquina(id, acao = '') {
         <div><dt>Verificação de fugas</dt><dd id="detPeriodo">${m.periodicidadeMeses ? `De ${m.periodicidadeMeses} em ${m.periodicidadeMeses} meses${m.detecaoFugas ? ' (com sistema de deteção)' : ''}` : 'Não obrigatória (abaixo do limite)'}${m.ultimaVerificacao ? `\n<span class="muted">Última: ${esc(fmtData(m.ultimaVerificacao))}</span>` : ''}${m.acompanhamentoAte ? `\n<span class="muted">Acompanhamento da reparação até ${esc(fmtData(m.acompanhamentoAte))}</span>` : ''}</dd></div>
       </dl>
     </div>
-    ${staff && (m.avisos || []).length ? `<div class="cartao" id="avisosMaq"><h3 style="margin-top:0">Dados a confirmar</h3><p class="muted" style="margin-top:-6px">Vindos da importação da AIPOR. Corrija em «Editar» e guarde: os avisos desaparecem.</p><ul style="margin:0;padding-left:20px">${m.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
+    ${!m.ativo ? `<div class="cartao"><p style="margin:0" id="detInativa"><b>Máquina desinstalada.</b> ${esc(m.inativaMotivo || '')}</p></div>` : ''}
+    ${staff && (m.avisos || []).length ? `<div class="cartao" id="avisosMaq"><h3 style="margin-top:0">Dados a confirmar</h3><ul style="margin:0 0 8px;padding-left:20px">${m.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
+      <p class="muted" style="margin:0 0 8px">Se os dados estão certos, carregue em «Dados conferidos». Se não, corrija em «Editar» e guarde. Nos dois casos a máquina sai da lista «Dados a confirmar».</p>
+      <button class="btn btn-primario" id="btnConferido">Dados conferidos</button></div>` : ''}
     <div class="cartao acoes" style="justify-content:flex-start">
       ${m.ativo ? '<button class="btn btn-primario" id="btnIntervencao">Registar intervenção</button>' : ''}
       <button class="btn" id="btnEditar">Editar</button>
-      ${staff ? `<button class="btn" id="btnAtivo">${m.ativo ? 'Desativar (já não existe)' : 'Reativar'}</button>` : ''}
+      ${staff ? `<button class="btn" id="btnAtivo">${m.ativo ? 'Desinstalada (já não existe)' : 'Voltar a ativar'}</button>` : ''}
     </div>
     <div class="cartao"><h3 style="margin-top:0">Intervenções</h3><div id="historico"><p class="muted">A carregar…</p></div></div>`, textoVoltarLista(), null);
   if ($('#btnIntervencao')) $('#btnIntervencao').onclick = () => irPara({ m: m.id, intervencao: 1 });
   $('#btnEditar').onclick = () => irPara({ m: m.id, editar: 1 });
-  if ($('#btnAtivo')) $('#btnAtivo').onclick = () => comBotao($('#btnAtivo'), async () => {
-    if (m.ativo && !(await confirmar('Desativar esta máquina? Deixa de aparecer nas verificações (por exemplo, foi retirada).', { ok: 'Desativar', perigo: true }))) return;
-    const novo = { ...m, ativo: !m.ativo };
+  if ($('#btnConferido')) $('#btnConferido').onclick = () => comBotao($('#btnConferido'), async () => {
     try {
-      await updateDoc(doc(db, 'maquinas', m.id), { ativo: novo.ativo, proximaVerificacao: tsOuNull(proximaVerificacao(novo)), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      await updateDoc(doc(db, 'maquinas', m.id), { avisos: [], aConfirmar: false, conferidoEm: serverTimestamp(), conferidoPor: sessao.uid, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      toast('Dados conferidos.', 'ok');
+      lista = [];
+      abrirMaquina(m.id);
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+  if ($('#btnAtivo')) $('#btnAtivo').onclick = () => comBotao($('#btnAtivo'), async () => {
+    if (m.ativo && !(await confirmar('Marcar esta máquina como desinstalada? Deixa de aparecer nas verificações e nos dados a confirmar.', { ok: 'Desinstalada', perigo: true }))) return;
+    const novo = { ...m, ativo: !m.ativo };
+    const extra = novo.ativo ? { inativaMotivo: '' }
+      : { inativaMotivo: `Marcada como desinstalada por ${sessao.nome || sessao.email} em ${fmtData(new Date())}`, avisos: [], aConfirmar: false };
+    try {
+      await updateDoc(doc(db, 'maquinas', m.id), { ativo: novo.ativo, ...extra, proximaVerificacao: tsOuNull(proximaVerificacao(novo)), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
       lista = [];
       abrirMaquina(m.id);
     } catch (e) { toast(erroFirebase(e), 'erro'); }
@@ -1673,6 +1689,7 @@ function vistaImportar() {
     if (!f) return;
     try {
       const d = JSON.parse(await f.text());
+      if (d.tipo === 'ajustes-aipor') { impAjustes(d); return; }
       if (d.versao !== 1 || !Array.isArray(d.clientes) || !Array.isArray(d.maquinas) || !Array.isArray(d.intervencoes)) throw new Error('formato');
       st.dados = d;
       impDesenhar();
@@ -1812,7 +1829,7 @@ async function impImportar() {
           marca: m.marca || '—', modelo: m.modelo || '', serie: m.serie || '', ano: m.ano || '0000', tipoInstalacao: m.tipoInstalacao || '', hermetico: !!m.hermetico,
           potE: m.potE || 0, potC: m.potC || 0, potF: m.potF || 0, fluido: m.fluido || '', cargaKg: m.cargaKg || 0, detecaoFugas: false,
           ultimaVerificacao: impTs(m.ultimaVerificacao), acompanhamentoAte: m.acompanhamentoDesde ? Timestamp.fromDate(addMeses(deIsoLocal(m.acompanhamentoDesde, '12:00'), 1)) : null,
-          ativo: true, avisos: (m.avisos || []).slice(0, 30), aConfirmar: !!(m.avisos || []).length, origem: 'aipor',
+          ativo: !m.inativa, inativaMotivo: m.inativa || '', avisos: m.inativa ? [] : (m.avisos || []).slice(0, 30), aConfirmar: !m.inativa && !!(m.avisos || []).length, origem: 'aipor',
           pesquisa: tokensPesquisa(c.nome, m.proprietario, m.marca, m.modelo, m.serie, m.local, m.localidade).slice(0, 400),
           criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
         };
@@ -1857,6 +1874,40 @@ async function impImportar() {
     $('#impProg').textContent = 'Parou: ' + erroFirebase(e) + '. Pode carregar outra vez em Importar: continua onde parou.';
     $('#impImportar').disabled = false;
   }
+}
+
+// Correções às máquinas já importadas (ficheiro aipor-ajustes.json): desinstaladas segundo a AIPOR e avisos revistos.
+// Avisos: só se acrescentam os novos às máquinas já conferidas; as desinstaladas saem das verificações e dos dados a confirmar.
+function impAjustes(a) {
+  const ids = Object.keys(a.maquinas || {});
+  const nIn = ids.filter((k) => a.maquinas[k].inativa).length;
+  $('#impResumo').innerHTML = `<p style="margin:0 0 8px">Correções para <b>${ids.length}</b> máquinas importadas: <b>${nIn}</b> desinstaladas segundo a AIPOR; nas restantes, avisos revistos.</p>
+    <button class="btn btn-primario" id="impAplicar">Aplicar correções</button><p id="impAjProg" class="muted"></p>`;
+  $('#impClientes').innerHTML = '';
+  $('#impAplicar').onclick = () => comBotao($('#impAplicar'), async () => {
+    let feitas = 0, naoExiste = 0;
+    try {
+      for (const id of ids) {
+        const aj = a.maquinas[id];
+        const s = await getDoc(doc(db, 'maquinas', id));
+        if (!s.exists()) { naoExiste++; continue; }
+        const m = s.data();
+        const mud = { atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+        if (aj.inativa) {
+          if (m.ativo || !m.inativaMotivo) Object.assign(mud, { ativo: false, inativaMotivo: aj.inativa, proximaVerificacao: null, avisos: [], aConfirmar: false });
+        } else {
+          const atuais = (m.avisos || []).filter((x) => !(aj.removidos || []).includes(x));
+          const avisos = [...atuais, ...(aj.novos || []).filter((x) => !atuais.includes(x))].slice(0, 30);
+          Object.assign(mud, { avisos, aConfirmar: avisos.length > 0 });
+        }
+        await updateDoc(doc(db, 'maquinas', id), mud);
+        feitas++;
+        $('#impAjProg').textContent = `${feitas} de ${ids.length}…`;
+      }
+      $('#impAjProg').innerHTML = `<b id="impAjOk">Concluído: ${feitas} máquinas corrigidas${naoExiste ? ` (${naoExiste} não estavam importadas)` : ''}.</b>`;
+      lista = [];
+    } catch (e) { $('#impAjProg').textContent = 'Parou: ' + erroFirebase(e) + '. Pode carregar outra vez: repetir não estraga.'; }
+  });
 }
 
 </script>

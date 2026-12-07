@@ -37,7 +37,7 @@ function proximaVerificacao(m) {
 const fmtKg = (n) => fmtQtd(n) + ' kg';
 const fmtT = (t) => (Number(t) || 0).toLocaleString('pt-PT', { maximumFractionDigits: 2 }) + ' t CO₂eq';
 function badgePeriodo(m) {
-  if (!m.ativo) return '<span class="maq-periodo isenta">Inativa</span>';
+  if (!m.ativo) return '<span class="maq-periodo isenta">Desinstalada</span>';
   if (!m.periodicidadeMeses) return '<span class="maq-periodo isenta">Sem verificação obrigatória</span>';
   const p = paraData(m.proximaVerificacao);
   const atr = p && p < inicioDia(new Date());
@@ -92,7 +92,8 @@ const htmlMaquina = (m) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), m: m.id })}" data-m="${esc(m.id)}">
     <div class="li-topo"><span class="li-titulo">${esc([m.marca, m.modelo].filter(Boolean).join(' '))}${m.local ? ' · ' + esc(m.local) : ''}</span>${badgePeriodo(m)}</div>
     <div class="li-sub">${esc(m.clienteNome)}${m.serie ? ' · S/N ' + esc(m.serie) : ''}</div>
-    <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}${staff && m.aConfirmar ? ' · <b>dados a confirmar</b>' : ''}</div>
+    <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}${!m.ativo && m.inativaMotivo ? ' · ' + esc(m.inativaMotivo) : ''}</div>
+    ${staff && m.aConfirmar && (m.avisos || []).length ? `<ul class="li-avisos">${m.avisos.slice(0, 3).map((a) => `<li>${esc(a)}</li>`).join('')}${m.avisos.length > 3 ? `<li>… e mais ${m.avisos.length - 3}</li>` : ''}</ul>` : ''}
   </a>`;
 const htmlIntervencao = (i) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), i: i.id })}" data-i="${esc(i.id)}">
@@ -209,20 +210,33 @@ async function abrirMaquina(id, acao = '') {
         <div><dt>Verificação de fugas</dt><dd id="detPeriodo">${m.periodicidadeMeses ? `De ${m.periodicidadeMeses} em ${m.periodicidadeMeses} meses${m.detecaoFugas ? ' (com sistema de deteção)' : ''}` : 'Não obrigatória (abaixo do limite)'}${m.ultimaVerificacao ? `\n<span class="muted">Última: ${esc(fmtData(m.ultimaVerificacao))}</span>` : ''}${m.acompanhamentoAte ? `\n<span class="muted">Acompanhamento da reparação até ${esc(fmtData(m.acompanhamentoAte))}</span>` : ''}</dd></div>
       </dl>
     </div>
-    ${staff && (m.avisos || []).length ? `<div class="cartao" id="avisosMaq"><h3 style="margin-top:0">Dados a confirmar</h3><p class="muted" style="margin-top:-6px">Vindos da importação da AIPOR. Corrija em «Editar» e guarde: os avisos desaparecem.</p><ul style="margin:0;padding-left:20px">${m.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
+    ${!m.ativo ? `<div class="cartao"><p style="margin:0" id="detInativa"><b>Máquina desinstalada.</b> ${esc(m.inativaMotivo || '')}</p></div>` : ''}
+    ${staff && (m.avisos || []).length ? `<div class="cartao" id="avisosMaq"><h3 style="margin-top:0">Dados a confirmar</h3><ul style="margin:0 0 8px;padding-left:20px">${m.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
+      <p class="muted" style="margin:0 0 8px">Se os dados estão certos, carregue em «Dados conferidos». Se não, corrija em «Editar» e guarde. Nos dois casos a máquina sai da lista «Dados a confirmar».</p>
+      <button class="btn btn-primario" id="btnConferido">Dados conferidos</button></div>` : ''}
     <div class="cartao acoes" style="justify-content:flex-start">
       ${m.ativo ? '<button class="btn btn-primario" id="btnIntervencao">Registar intervenção</button>' : ''}
       <button class="btn" id="btnEditar">Editar</button>
-      ${staff ? `<button class="btn" id="btnAtivo">${m.ativo ? 'Desativar (já não existe)' : 'Reativar'}</button>` : ''}
+      ${staff ? `<button class="btn" id="btnAtivo">${m.ativo ? 'Desinstalada (já não existe)' : 'Voltar a ativar'}</button>` : ''}
     </div>
     <div class="cartao"><h3 style="margin-top:0">Intervenções</h3><div id="historico"><p class="muted">A carregar…</p></div></div>`, textoVoltarLista(), null);
   if ($('#btnIntervencao')) $('#btnIntervencao').onclick = () => irPara({ m: m.id, intervencao: 1 });
   $('#btnEditar').onclick = () => irPara({ m: m.id, editar: 1 });
-  if ($('#btnAtivo')) $('#btnAtivo').onclick = () => comBotao($('#btnAtivo'), async () => {
-    if (m.ativo && !(await confirmar('Desativar esta máquina? Deixa de aparecer nas verificações (por exemplo, foi retirada).', { ok: 'Desativar', perigo: true }))) return;
-    const novo = { ...m, ativo: !m.ativo };
+  if ($('#btnConferido')) $('#btnConferido').onclick = () => comBotao($('#btnConferido'), async () => {
     try {
-      await updateDoc(doc(db, 'maquinas', m.id), { ativo: novo.ativo, proximaVerificacao: tsOuNull(proximaVerificacao(novo)), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      await updateDoc(doc(db, 'maquinas', m.id), { avisos: [], aConfirmar: false, conferidoEm: serverTimestamp(), conferidoPor: sessao.uid, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      toast('Dados conferidos.', 'ok');
+      lista = [];
+      abrirMaquina(m.id);
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+  if ($('#btnAtivo')) $('#btnAtivo').onclick = () => comBotao($('#btnAtivo'), async () => {
+    if (m.ativo && !(await confirmar('Marcar esta máquina como desinstalada? Deixa de aparecer nas verificações e nos dados a confirmar.', { ok: 'Desinstalada', perigo: true }))) return;
+    const novo = { ...m, ativo: !m.ativo };
+    const extra = novo.ativo ? { inativaMotivo: '' }
+      : { inativaMotivo: `Marcada como desinstalada por ${sessao.nome || sessao.email} em ${fmtData(new Date())}`, avisos: [], aConfirmar: false };
+    try {
+      await updateDoc(doc(db, 'maquinas', m.id), { ativo: novo.ativo, ...extra, proximaVerificacao: tsOuNull(proximaVerificacao(novo)), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
       lista = [];
       abrirMaquina(m.id);
     } catch (e) { toast(erroFirebase(e), 'erro'); }

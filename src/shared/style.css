@@ -326,3 +326,5 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .estado-lancada { background: #ecfdf5; color: #065f46; }
 .barra-prog { height: 10px; background: var(--linha); border-radius: 999px; overflow: hidden; }
 .barra-prog > div { height: 100%; background: var(--primaria, #008689); transition: width .3s; }
+.li-avisos { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #8a4b00; }
+.li-avisos li { margin: 2px 0; }

@@ -244,7 +244,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
         && typeof depois.cargaKg === 'number' && typeof depois.hermetico === 'boolean' && typeof depois.detecaoFugas === 'boolean' && typeof depois.ativo === 'boolean'
         && Number.isInteger(depois.periodicidadeMeses) && depois.periodicidadeMeses >= 0 && depois.periodicidadeMeses <= 24;
       if (!ok) negar('máquina inválida');
-      if (!antes) { if (depois.ativo !== true || depois.criadoPor !== s.uid || depois.atualizadoPor !== s.uid || !dbRaw['clientes/' + depois.clienteId]) negar('máquina nova inválida'); return; }
+      if (!antes) { if ((depois.ativo !== true && s.perfil !== 'master') || depois.criadoPor !== s.uid || depois.atualizadoPor !== s.uid || !dbRaw['clientes/' + depois.clienteId]) negar('máquina nova inválida'); return; }
       if (mud.some((k) => ['criadoEm', 'criadoPor', 'criadoPorNome'].includes(k))) negar('máquina: campos imutáveis');
       if (mud.includes('atualizadoPor') && depois.atualizadoPor !== s.uid) negar('atualizadoPor');
       if (!staffW && mud.some((k) => ['ativo', 'clienteId'].includes(k))) negar('técnico não desativa máquinas');

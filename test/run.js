@@ -1440,9 +1440,25 @@ teste('máquinas: importar histórico da AIPOR (clientes, máquinas, intervenç�
   await page.goto(BASE + '/maquinas.html');
   await page.selectOption('#fModo', 'confirmar');
   await page.waitForSelector('#lista a[data-m="aipor-m1"]');
+  assert((await page.textContent('#lista a[data-m="aipor-m1"] .li-avisos')).includes('carga diferente'), 'motivo na lista');
   await page.click('#lista a[data-m="aipor-m1"]');
   await page.waitForSelector('#avisosMaq');
   await page.waitForSelector('#historico a[data-i="aipor-222"]');
+  // aceitar os dados como estão: sai da lista
+  await page.click('#btnConferido');
+  await page.waitForSelector('#avisosMaq', { state: 'detached' });
+  igual((await fake(page, () => window.__fake.doc('maquinas/aipor-m1'))).aConfirmar, false, 'conferida');
+  // correções: desinstalada segundo a AIPOR
+  await page.goto(BASE + '/maquinas.html?importar=1');
+  await page.setInputFiles('#impFicheiro', { name: 'aipor-ajustes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ versao: 1, tipo: 'ajustes-aipor',
+    maquinas: { 'aipor-m1': { avisos: [], inativa: 'Desinstalada para abate (ficha AIPOR n.º 222 de 10/01/2026)', removidos: [], novos: [] }, 'aipor-zz': { avisos: ['x'], inativa: '', removidos: [], novos: ['x'] } } })) });
+  await page.click('#impAplicar');
+  await page.waitForSelector('#impAjOk');
+  assert((await page.textContent('#impAjOk')).includes('1 máquinas corrigidas (1 não estavam importadas)'), await page.textContent('#impAjOk'));
+  const mi = await fake(page, () => window.__fake.doc('maquinas/aipor-m1'));
+  igual([mi.ativo, mi.proximaVerificacao, mi.inativaMotivo.slice(0, 23)].join('|'), 'false||Desinstalada para abate', 'desinstalada');
+  await page.goto(BASE + '/maquinas.html?m=aipor-m1');
+  await page.waitForSelector('#detInativa');
   semErros(page); await ctx.close();
 });
 

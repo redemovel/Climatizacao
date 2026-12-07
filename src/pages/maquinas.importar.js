@@ -64,6 +64,7 @@ function vistaImportar() {
     if (!f) return;
     try {
       const d = JSON.parse(await f.text());
+      if (d.tipo === 'ajustes-aipor') { impAjustes(d); return; }
       if (d.versao !== 1 || !Array.isArray(d.clientes) || !Array.isArray(d.maquinas) || !Array.isArray(d.intervencoes)) throw new Error('formato');
       st.dados = d;
       impDesenhar();
@@ -203,7 +204,7 @@ async function impImportar() {
           marca: m.marca || '—', modelo: m.modelo || '', serie: m.serie || '', ano: m.ano || '0000', tipoInstalacao: m.tipoInstalacao || '', hermetico: !!m.hermetico,
           potE: m.potE || 0, potC: m.potC || 0, potF: m.potF || 0, fluido: m.fluido || '', cargaKg: m.cargaKg || 0, detecaoFugas: false,
           ultimaVerificacao: impTs(m.ultimaVerificacao), acompanhamentoAte: m.acompanhamentoDesde ? Timestamp.fromDate(addMeses(deIsoLocal(m.acompanhamentoDesde, '12:00'), 1)) : null,
-          ativo: true, avisos: (m.avisos || []).slice(0, 30), aConfirmar: !!(m.avisos || []).length, origem: 'aipor',
+          ativo: !m.inativa, inativaMotivo: m.inativa || '', avisos: m.inativa ? [] : (m.avisos || []).slice(0, 30), aConfirmar: !m.inativa && !!(m.avisos || []).length, origem: 'aipor',
           pesquisa: tokensPesquisa(c.nome, m.proprietario, m.marca, m.modelo, m.serie, m.local, m.localidade).slice(0, 400),
           criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
         };
@@ -248,4 +249,38 @@ async function impImportar() {
     $('#impProg').textContent = 'Parou: ' + erroFirebase(e) + '. Pode carregar outra vez em Importar: continua onde parou.';
     $('#impImportar').disabled = false;
   }
+}
+
+// Correções às máquinas já importadas (ficheiro aipor-ajustes.json): desinstaladas segundo a AIPOR e avisos revistos.
+// Avisos: só se acrescentam os novos às máquinas já conferidas; as desinstaladas saem das verificações e dos dados a confirmar.
+function impAjustes(a) {
+  const ids = Object.keys(a.maquinas || {});
+  const nIn = ids.filter((k) => a.maquinas[k].inativa).length;
+  $('#impResumo').innerHTML = `<p style="margin:0 0 8px">Correções para <b>${ids.length}</b> máquinas importadas: <b>${nIn}</b> desinstaladas segundo a AIPOR; nas restantes, avisos revistos.</p>
+    <button class="btn btn-primario" id="impAplicar">Aplicar correções</button><p id="impAjProg" class="muted"></p>`;
+  $('#impClientes').innerHTML = '';
+  $('#impAplicar').onclick = () => comBotao($('#impAplicar'), async () => {
+    let feitas = 0, naoExiste = 0;
+    try {
+      for (const id of ids) {
+        const aj = a.maquinas[id];
+        const s = await getDoc(doc(db, 'maquinas', id));
+        if (!s.exists()) { naoExiste++; continue; }
+        const m = s.data();
+        const mud = { atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+        if (aj.inativa) {
+          if (m.ativo || !m.inativaMotivo) Object.assign(mud, { ativo: false, inativaMotivo: aj.inativa, proximaVerificacao: null, avisos: [], aConfirmar: false });
+        } else {
+          const atuais = (m.avisos || []).filter((x) => !(aj.removidos || []).includes(x));
+          const avisos = [...atuais, ...(aj.novos || []).filter((x) => !atuais.includes(x))].slice(0, 30);
+          Object.assign(mud, { avisos, aConfirmar: avisos.length > 0 });
+        }
+        await updateDoc(doc(db, 'maquinas', id), mud);
+        feitas++;
+        $('#impAjProg').textContent = `${feitas} de ${ids.length}…`;
+      }
+      $('#impAjProg').innerHTML = `<b id="impAjOk">Concluído: ${feitas} máquinas corrigidas${naoExiste ? ` (${naoExiste} não estavam importadas)` : ''}.</b>`;
+      lista = [];
+    } catch (e) { $('#impAjProg').textContent = 'Parou: ' + erroFirebase(e) + '. Pode carregar outra vez: repetir não estraga.'; }
+  });
 }
