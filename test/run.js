@@ -1523,6 +1523,11 @@ teste('máquinas: várias de uma vez a partir da folha (verificação de fugas);
     igual((await page.textContent('#selN')).trim(), '1 escolhida', 'tirou uma');
     igual(new URL(page.url()).searchParams.get('m'), null, 'não abriu');
     await page.click('#lista a[data-m="maq1"]');
+    // o técnico também guarda as máquinas na folha
+    await page.click('#lista a[data-m="maq2"]');
+    await page.click('#selGuardarFolha');
+    await page.waitForFunction(() => (window.__fake.doc('folhas/fo001').maquinas || []).join() === 'maq1');
+    await page.click('#lista a[data-m="maq2"]');
     await semOverflow(page, 'escolher várias ' + vp.width);
     await captura(page, 'maquinas-varias-lista-' + vp.width);
     await page.click('#selRegistar');

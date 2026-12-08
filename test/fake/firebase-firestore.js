@@ -416,7 +416,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (s.perfil === 'tecnico') {
       if (antes.tecnicoUid !== s.uid) negar('folha de outro técnico');
       const trabalho = ['tempos', 'materiais', 'tarefas', 'relatorio', 'assinatura'];
-      const permitidos = ['estado', 'historico', 'estadoAlteradoEm', 'pendencia', 'observacoesTecnico', 'atualizadoEm', 'atualizadoPor', 'relatorioCliente', ...trabalho];
+      const permitidos = ['estado', 'historico', 'estadoAlteradoEm', 'pendencia', 'observacoesTecnico', 'atualizadoEm', 'atualizadoPor', 'relatorioCliente', 'maquinas', ...trabalho];
       const proibidos = mudou.filter((k) => !permitidos.includes(k));
       if (proibidos.length) negar('técnico não pode alterar ' + proibidos.join(','));
       if (mudou.some((k) => trabalho.includes(k)) && !['Em curso', 'Pendente'].includes(antes.estado)) negar('trabalho só em curso/pendente');

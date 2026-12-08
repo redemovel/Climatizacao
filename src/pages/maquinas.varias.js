@@ -17,7 +17,7 @@ function desenharSelecao(visiveis) {
   if (!em) return;
   $('#selN').textContent = `${selecao.size} escolhida${selecao.size === 1 ? '' : 's'}`;
   $('#selRegistar').disabled = !selecao.size;
-  $('#selGuardarFolha').classList.toggle('oculto', !(staff && ctx.folha && ctxCliente && ctxCliente.folhaNumero));
+  $('#selGuardarFolha').classList.toggle('oculto', !(ctx.folha && ctxCliente && ctxCliente.folhaNumero && !['Concluída', 'Revista', 'Aguarda NE', 'Faturada', 'Anulada'].includes(ctxCliente.folhaEstado)));
   $('#selTodas').onclick = () => { for (const m of (visiveis || lista)) if (m.ativo) selecao.add(m.id); desenharCliente(); };
   $('#selNenhuma').onclick = () => { selecao.clear(); desenharCliente(); };
   $('#selSair').onclick = () => { selecao = null; desenharCliente(); };
@@ -27,7 +27,7 @@ function desenharSelecao(visiveis) {
       const ids = [...selecao].slice(0, 100);
       await updateDoc(doc(db, 'folhas', ctx.folha), { maquinas: ids, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
       ctxCliente.maquinasFolha = ids;
-      toast(`${ids.length} máquina${ids.length === 1 ? '' : 's'} guardada${ids.length === 1 ? '' : 's'} na folha: o técnico já as encontra escolhidas.`, 'ok');
+      toast(`${ids.length} máquina${ids.length === 1 ? '' : 's'} guardada${ids.length === 1 ? '' : 's'} na folha: da próxima vez abrem já escolhidas.`, 'ok');
     } catch (e) { toast(erroFirebase(e), 'erro'); }
   });
 }
