@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-07 (3) — fotos da obra (folhas/{id}/fotos)
+// Atualizado: 2026-12-08 — trocar o cliente de uma folha (staff), antes de começar o trabalho
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -164,7 +164,13 @@ service cloud.firestore {
       allow get, list: if eStaff() || (eTecnico() && resource.data.tecnicoUid == request.auth.uid);
       allow create: if eStaff() && folhaValida(request.resource.data) && folhaNovaValida(request.resource.data);
       allow update: if folhaValida(request.resource.data)
-        && !alterados().hasAny(['numero', 'criadoEm', 'criadoPor', 'criadoPorNome', 'clienteId'])
+        && !alterados().hasAny(['numero', 'criadoEm', 'criadoPor', 'criadoPorNome'])
+        // trocar o cliente: só o staff, antes de começar o trabalho, em folhas criadas na plataforma
+        && (!alterados().hasAny(['clienteId']) || (eStaff()
+            && resource.data.estado in ['Por agendar', 'Agendada'] && request.resource.data.estado == resource.data.estado
+            && resource.data.get('tempos', []).size() == 0 && resource.data.get('materiais', []).size() == 0
+            && resource.data.get('origem', '') != 'phc'
+            && exists(/databases/$(database)/documents/clientes/$(request.resource.data.clienteId))))
         && historicoValido()
         && quemAlterouCerto()
         && (atualizacaoStaff() || atualizacaoTecnico());

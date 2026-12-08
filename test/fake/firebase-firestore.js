@@ -397,7 +397,9 @@ function regraEscrever(dbRaw, path, antes, depois) {
       return;
     }
     const mudou = Object.keys({ ...antes, ...depois }).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(depois[k]));
-    for (const k of ['numero', 'criadoEm', 'criadoPor', 'clienteId']) if (mudou.includes(k)) negar('campo imutável ' + k);
+    for (const k of ['numero', 'criadoEm', 'criadoPor']) if (mudou.includes(k)) negar('campo imutável ' + k);
+    if (mudou.includes('clienteId') && !(STAFF.includes(s.perfil) && ['Por agendar', 'Agendada'].includes(antes.estado) && depois.estado === antes.estado
+        && !(antes.tempos || []).length && !(antes.materiais || []).length && antes.origem !== 'phc' && dbRaw['clientes/' + depois.clienteId])) negar('trocar cliente');
     const mudouEstado = antes.estado !== depois.estado;
     if (mudouEstado) {
       if (depois.historico.length !== antes.historico.length + 1) negar('histórico tem de crescer 1');

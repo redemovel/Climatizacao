@@ -1541,6 +1541,31 @@ teste('manual (Ajuda): técnico vê os passos do técnico; master vê tudo', asy
   semErros(page); await ctx.close();
 });
 
+teste('folha: staff troca o cliente antes de começar; depois de começar não', async () => {
+  const { ctx, page } = await contexto({ viewport: { width: 375, height: 800 } });
+  await entrar(page, 'backoffice');
+  const id = await fake(page, () => { const db = JSON.parse(localStorage.getItem('__fake_db')); return Object.keys(db).find((k) => k.startsWith('folhas/') && !k.includes('/', 7) && db[k].estado === 'Por agendar' && !k.startsWith('folhas/phc-') && !(db[k].materiais || []).length && !(db[k].tempos || []).length); });
+  assert(id, 'há folha por agendar');
+  const antes = await fake(page, (id) => window.__fake.doc(id), id);
+  await page.goto(BASE + '/folhas.html?id=' + id.split('/')[1]);
+  await page.click('#btnEditar');
+  await page.click('#cliTrocar');
+  const outro = antes.clienteId === 'phc-28' ? 'lar idosos' : 'moldes azemeis';
+  await page.fill('#cliQ', outro);
+  await page.click('#cliProcurar');
+  await page.click('#cliRes [data-i="0"]');
+  await page.click('#ffGuardar');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForFunction(([id, c]) => window.__fake.doc(id).clienteId !== c, [id, antes.clienteId]);
+  const depois = await fake(page, (id) => window.__fake.doc(id), id);
+  assert(depois.clienteId !== antes.clienteId && depois.numero === antes.numero, 'cliente trocado, mesmo n.º: ' + depois.clienteId);
+  // regras: com material registado já não se troca
+  await fake(page, (id) => window.__fake.set(id, { ...window.__fake.doc(id), estado: 'Agendada', materiais: [{ id: 'm1', artigoId: 'TC14', ref: 'TC14', design: 'x', qtd: 1 }] }), id);
+  const r = await page.evaluate(async (id) => { try { await window.__fake.atualizarComoUtilizador(id, { clienteId: 'phc-1234', clienteNome: 'X' }); return 'ok'; } catch (e) { return e.code; } }, id);
+  igual(r, 'permission-denied', 'com material: não troca');
+  semErros(page); await ctx.close();
+});
+
 teste('fase 3: regras — técnico não vê guias de outros nem mexe no stock; custo só Master', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico2');

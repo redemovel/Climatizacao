@@ -448,6 +448,8 @@ async function guardarObs() {
 async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}) {
   const ed = !!folha;
   let cliente = ed ? { id: folha.clienteId, nome: folha.clienteNome, nif: folha.clienteNif } : null;
+  // trocar o cliente (master/backoffice): só antes de começar o trabalho e em folhas criadas na plataforma
+  const podeTrocar = !ed || (['Por agendar', 'Agendada'].includes(folha.estado) && !(folha.tempos || []).length && !(folha.materiais || []).length && folha.origem !== 'phc' && !String(folha.id).startsWith('phc-'));
   const dp = ed ? paraData(folha.dataPrevista) : addDias(inicioDia(new Date()), 1);
   const horaIni = ed && folha.dataPrevista ? fmtHora(folha.dataPrevista) : '09:00';
   const corpo = abrirModal(ed ? 'Editar ' + folha.numero : 'Nova folha de obra', `
@@ -489,8 +491,9 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
   }).catch((e) => { $('#ffErro', corpo).textContent = erroFirebase(e); });
 
   // Escolha de cliente
-  function preencherDoCliente(c) {
-    if ($('#ffMorada', corpo).value) return; // não apaga o que já foi escrito
+  function preencherDoCliente(c, forcar = false) {
+    if ($('#ffMorada', corpo).value && !forcar) return; // não apaga o que já foi escrito
+    if (forcar) $('#ffEmail', corpo).value = '';
     $('#ffMorada', corpo).value = c.morada || '';
     $('#ffCP', corpo).value = c.codigoPostal || '';
     $('#ffLoc', corpo).value = c.localidade || '';
@@ -502,8 +505,8 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
     const box = $('#cliBox', corpo);
     if (cliente) {
       box.innerHTML = `<div class="cliente-escolhido"><div><b>${esc(cliente.nome)}</b><br><span class="muted">NIF ${esc(cliente.nif || '—')}</span></div>
-        ${ed ? '' : '<button type="button" class="btn btn-peq" id="cliTrocar">Trocar</button>'}</div>`;
-      if (!ed) $('#cliTrocar', corpo).onclick = () => { cliente = null; renderCliente(); };
+        ${podeTrocar ? '<button type="button" class="btn btn-peq" id="cliTrocar">Trocar</button>' : ''}</div>`;
+      if (podeTrocar) $('#cliTrocar', corpo).onclick = () => { cliente = null; renderCliente(); };
       return;
     }
     box.innerHTML = `<div class="barra" style="margin:0"><input id="cliQ" placeholder="Nome, localidade ou NIF" autocomplete="off">
@@ -516,7 +519,7 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
         $('#cliRes', corpo).innerHTML = res.length
           ? `<div class="resultados">${res.map((c, i) => `<button type="button" data-i="${i}"><b>${esc(c.nome)}</b><br><span class="muted">${esc(c.nif)} · ${esc(c.localidade || '')}</span></button>`).join('')}</div>`
           : `<p class="muted">Nenhum cliente encontrado. <a href="${pagina('clientes', { novo: 1 })}">Criar cliente</a></p>`;
-        $$('#cliRes [data-i]', corpo).forEach((b) => b.onclick = () => { cliente = res[+b.dataset.i]; preencherDoCliente(cliente); renderCliente(); });
+        $$('#cliRes [data-i]', corpo).forEach((b) => b.onclick = () => { cliente = res[+b.dataset.i]; preencherDoCliente(cliente, ed); renderCliente(); });
       } catch (e) { $('#cliRes', corpo).innerHTML = `<p class="msg-erro">${esc(erroFirebase(e))}</p>`; }
     });
     $('#cliProcurar', corpo).onclick = procurar;
@@ -563,10 +566,18 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
       atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
     };
     if (dados.clienteEmail && !emailValido(dados.clienteEmail)) return erro('Email do cliente inválido.');
-    if (ed) dados.pesquisa = tokensFolha(folha.numero, folha.clienteNome, folha.clienteNif, dados.descricao);
+    const trocou = ed && cliente.id !== folha.clienteId;
+    if (trocou) Object.assign(dados, { clienteId: cliente.id, clienteNome: cliente.nome, clienteNif: cliente.nif || '' });
+    if (ed) dados.pesquisa = tokensFolha(folha.numero, trocou ? cliente.nome : folha.clienteNome, trocou ? (cliente.nif || '') : folha.clienteNif, dados.descricao);
     comBotao($('#ffGuardar', corpo), async () => {
       try {
         if (ed) {
+          if (trocou) {
+            // com guia de transporte já feita para esta folha, a guia teria o cliente antigo
+            const g = await getDocs(query(collection(db, 'guias'), where('folhaId', '==', folha.id), limit(1)));
+            if (!g.empty && !['Anulada'].includes(g.docs[0].data().estado)) return erro('Esta folha já tem uma guia de transporte com o cliente anterior: anule a guia primeiro.');
+            if (!(await confirmar(`Trocar o cliente para «${cliente.nome}»? A morada, o contacto e o email passam a ser os deste cliente (confira antes de guardar).`, { ok: 'Trocar' }))) return;
+          }
           // «Por agendar» continua «Por agendar» até carregar em «Agendar» (decisão 2026-11-03).
           const antes = { tec: folha.tecnicoUid, data: folha.dataPrevista ? paraData(folha.dataPrevista).getTime() : 0 };
           await updateDoc(doc(db, 'folhas', folha.id), dados);
