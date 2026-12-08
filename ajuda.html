@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 10:30 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 10:35 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -391,7 +391,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-08 10:30 UTC';
+const BUILD = '2026-12-08 10:35 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -1065,14 +1065,49 @@ const SECCOES = [
       <li>Fica «Por gravar» e passa a «Gravado» quando entrar no PHC (1–3 min). Os preços só o Master os vê depois.</li>
       <li>Enganou-se? Enquanto estiver «Por gravar», pode anular.</li>
     </ol>` },
-  { id: 'aipor', perfis: [...T, ...S], titulo: '8. Lançar a intervenção na AIPOR', html: `
+  { id: 'aipormarcador', perfis: [...T, ...S], titulo: '8. AIPOR: instalar o marcador «Preencher AIPOR» (só uma vez)', html: `
+    <p>O marcador é um favorito do browser que preenche sozinho a ficha da AIPOR com os dados da plataforma. Instala-se <b>uma vez em cada telemóvel ou computador</b>.</p>
+    <p><b>Onde está o código do marcador:</b> abra uma intervenção ainda «Por lançar» (técnico: Máquinas › «As minhas intervenções»; escritório: Máquinas › «Intervenções por lançar na AIPOR»). No quadro «Lançar na AIPOR», toque em <b>«Instalar o marcador «Preencher AIPOR»»</b>.</p>
+    <p><b>Android (Chrome)</b></p>
     <ol>
-      <li>Uma vez em cada telemóvel/computador: na intervenção, abra «Instalar o marcador «Preencher AIPOR»» e siga os passos (Android, iPhone ou computador).</li>
-      <li>Na intervenção: <b>Copiar dados</b>.</li>
-      <li>Abra a nova intervenção na AIPOR (com a sua conta) e use o marcador <b>Preencher AIPOR</b>.</li>
-      <li>Confira tudo (sobretudo a data) e grave na AIPOR.</li>
-      <li>Volte à plataforma e carregue em <b>Marcar como lançada</b>.</li>
+      <li>Toque em <b>Copiar código do marcador</b>.</li>
+      <li>Toque em ⋮ (canto de cima, à direita) e na estrela ☆: fica criado um favorito desta página.</li>
+      <li>Toque outra vez em ⋮ › <b>Marcadores</b>, mantenha o dedo no favorito que acabou de criar e escolha <b>Editar</b>.</li>
+      <li>Em <b>Nome</b> escreva: <b>Preencher AIPOR</b>.</li>
+      <li>Em <b>URL</b>: apague tudo, mantenha o dedo no campo e escolha <b>Colar</b>. Deve começar por <i>javascript:</i>.</li>
+      <li>Volte atrás para gravar.</li>
+    </ol>
+    <p><b>iPhone (Safari)</b></p>
+    <ol>
+      <li>Toque em <b>Copiar código do marcador</b>.</li>
+      <li>Toque no botão de partilhar (quadrado com seta para cima) › <b>Adicionar marcador</b> › Guardar.</li>
+      <li>Toque no ícone do livro (Marcadores) › <b>Editar</b> e toque no marcador que acabou de criar.</li>
+      <li>Mude o nome para <b>Preencher AIPOR</b>.</li>
+      <li>No endereço: apague tudo, toque no campo e escolha <b>Colar</b>. Deve começar por <i>javascript:</i>. Toque em OK/Feito.</li>
+    </ol>
+    <p><b>Computador (Chrome ou Edge)</b></p>
+    <ol>
+      <li>Mostre a barra de favoritos com <b>Ctrl+Shift+B</b>.</li>
+      <li>Arraste o botão <b>Preencher AIPOR</b> (com moldura tracejada) para a barra de favoritos.</li>
     </ol>` },
+  { id: 'aipor', perfis: [...T, ...S], titulo: '9. AIPOR: lançar uma intervenção', html: `
+    <ol>
+      <li><b>Abra a intervenção</b> na plataforma. Logo a seguir a gravá-la já está nela. Mais tarde: Máquinas › «As minhas intervenções» (técnico) ou «Intervenções por lançar na AIPOR» (escritório).</li>
+      <li>No quadro «Lançar na AIPOR», toque em <b>Copiar dados</b>. Aparece «Dados copiados».</li>
+      <li>Toque no link <b>nova intervenção na AIPOR</b> e entre com a <b>sua</b> conta da AIPOR. Fica na página da nova intervenção (o formulário vazio).</li>
+      <li>Use o marcador:
+        <ul>
+          <li><b>Android:</b> toque na barra de endereço, escreva <b>Preencher</b> e toque em «Preencher AIPOR» na lista que aparece (abrir pelos Marcadores não funciona no Android).</li>
+          <li><b>iPhone:</b> ícone do livro › Preencher AIPOR.</li>
+          <li><b>Computador:</b> clique em Preencher AIPOR na barra de favoritos.</li>
+        </ul></li>
+      <li>Se o telemóvel perguntar se a página pode ver a área de transferência: <b>Permitir</b>. Se aparecer uma caixa a pedir os dados: toque nela, <b>Colar</b> e OK.</li>
+      <li>Aparece «Ficha preenchida». <b>Confira tudo antes de gravar</b>: a data, o cliente, a marca, o fluido e os kg. Se a mensagem disser «Falta preencher à mão: …», preencha esses campos (por exemplo a marca, quando não existe na lista da AIPOR).</li>
+      <li>Grave na AIPOR.</li>
+      <li>Volte à plataforma e toque em <b>Marcar como lançada</b>. A intervenção sai da lista «Por lançar».</li>
+    </ol>
+    <p><b>Se o marcador não preencher nada</b>: confirme que está na página da nova intervenção da AIPOR e que copiou os dados primeiro. Se mesmo assim não funcionar, preencha a ficha à mão com os dados da intervenção (estão todos na plataforma), grave na AIPOR, marque como lançada e avise o escritório, para corrigirmos.</p>
+    <p class="muted">O preenchimento automático é novo: nas primeiras fichas, confira com atenção e diga ao escritório o que não ficou bem preenchido.</p>` },
 
   // ---------- Escritório ----------
   { id: 'novafolha', perfis: S, titulo: 'Folhas: criar, agendar, acompanhar', html: `
