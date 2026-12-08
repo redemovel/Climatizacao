@@ -160,6 +160,10 @@ function gerar() {
     marca: 'Daikin', modelo: 'RZAG140', serie: 'DK9900123', ano: '2019', tipoInstalacao: '1', hermetico: false, potE: 4.1, potC: 15.5, potF: 13.4,
     fluido: '43', cargaKg: 6, detecaoFugas: false, tco2: 12.528, periodicidadeMeses: 12, ultimaVerificacao: ts(ult), acompanhamentoAte: null, proximaVerificacao: ts(prox), ativo: true,
     pesquisa: tokens('Lar de Idosos Santa Clara', 'Daikin', 'RZAG140', 'DK9900123', 'Cobertura', 'Feira'), criadoEm: ts(dia(-400, 9)), criadoPor: 'u-master', atualizadoPor: 'u-master' };
+  db['maquinas/maq2'] = { clienteId: 'phc-1234', clienteNome: 'Lar de Idosos Santa Clara', proprietario: '', local: 'Refeitório', morada: 'Rua do Lar 5', codigoPostal: '4520-000', localidade: 'Feira',
+    codigoCliente: 'ACN-0057', marca: 'Mitsubishi Electric', modelo: 'PUZ-ZM100', serie: 'ME5544', ano: '2021', tipoInstalacao: '1', hermetico: false, potE: 3, potC: 11, potF: 10,
+    fluido: '3', cargaKg: 8, detecaoFugas: false, tco2: 5.4, periodicidadeMeses: 12, ultimaVerificacao: null, acompanhamentoAte: null, proximaVerificacao: ts(dia(0, 0)), ativo: true,
+    pesquisa: tokens('Lar de Idosos Santa Clara', 'Mitsubishi Electric', 'PUZ-ZM100', 'ME5544', 'Refeitório', 'Feira', 'ACN-0057', 'ACN0057', 'ACN-57'), criadoEm: ts(dia(-300, 9)), criadoPor: 'u-master', atualizadoPor: 'u-master' };
   // duração real (PontePHC): cli006 em Instalação 3 h (4 intervenções); por tipo AT 1,5 h
   db['listas/duracoes'] = { porTipo: { AT: { h: 1.5, n: 40 }, 'Manutenção': { h: 2, n: 30 }, 'Instalação': { h: 5, n: 12 } },
     porCliente: { cli006: { 'Instalação': { h: 3, n: 4 } } }, folhas: 82 };

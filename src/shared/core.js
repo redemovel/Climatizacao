@@ -562,6 +562,9 @@ async function gerarVisitaContrato(ctId, { forcar = false } = {}) {
     descricao: descricaoVisita(ct0), tarefasExtra: (ct0.tarefas || []).slice(0, 30),
     origem: 'contrato', contratoId: ctId, contratoNumero: ct0.numero, atualizadoEm: serverTimestamp(), atualizadoPor: SESSAO.uid,
   };
+  // máquinas com gases fluorados do contrato: a folha leva-as, para o técnico registar a verificação de fugas em todas de uma vez
+  const maqs = (ct0.equipamentos || []).map((e) => e.maquinaId).filter(Boolean).slice(0, 100);
+  if (maqs.length) dados.maquinas = maqs;
   let gerada = null;
   const id = await criarFolhaNova(cliente, dados, async (tx) => {
     const s = await tx.get(ctRef);

@@ -80,7 +80,8 @@ function badgePeriodo(m) {
 // ---------- Contexto (aberta a partir de uma folha de obra ou de um cliente) ----------
 const P0 = new URLSearchParams(location.search);
 const ctx = { cliente: P0.get('cliente') || '', folha: P0.get('folha') || '' };
-let ctxCliente = null;   // { id, nome, morada, codigoPostal, localidade, folhaNumero }
+let ctxCliente = null;   // { id, nome, morada, codigoPostal, localidade, folhaNumero, maquinasFolha }
+let selecao = null;      // Set de ids quando está a escolher várias máquinas (maquinas.varias.js)
 async function carregarContexto() {
   if (!ctx.cliente && !ctx.folha) return;
   try {
@@ -89,7 +90,7 @@ async function carregarContexto() {
       if (s.exists()) {
         const f = s.data();
         ctx.cliente = f.clienteId;
-        ctxCliente = { id: f.clienteId, nome: f.clienteNome, morada: f.morada || '', codigoPostal: f.codigoPostal || '', localidade: f.localidade || '', folhaNumero: f.numero, dataFolha: f.dataPrevista };
+        ctxCliente = { id: f.clienteId, nome: f.clienteNome, morada: f.morada || '', codigoPostal: f.codigoPostal || '', localidade: f.localidade || '', folhaNumero: f.numero, dataFolha: f.dataPrevista, maquinasFolha: f.maquinas || [], folhaEstado: f.estado };
       }
     } else if (staff) {
       const s = await getDoc(doc(db, 'clientes', ctx.cliente));
@@ -123,8 +124,8 @@ function mostrarBarra() {
 }
 
 const htmlMaquina = (m) => `
-  <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), m: m.id })}" data-m="${esc(m.id)}">
-    <div class="li-topo"><span class="li-titulo">${m.codigoCliente ? `<b>${esc(m.codigoCliente)}</b> · ` : ''}${esc([m.marca, m.modelo].filter(Boolean).join(' '))}${m.local ? ' · ' + esc(m.local) : ''}</span>${badgePeriodo(m)}</div>
+  <a class="lista-item${selecao && m.ativo ? ' li-sel' + (selecao.has(m.id) ? ' marcada' : '') : ''}" href="${pagina('maquinas', { ...ctxParams(), m: m.id })}" data-m="${esc(m.id)}">
+    <div class="li-topo">${selecao && m.ativo ? `<input type="checkbox" class="chk-sel" tabindex="-1" ${selecao.has(m.id) ? 'checked' : ''} aria-label="Escolher">` : ''}<span class="li-titulo">${m.codigoCliente ? `<b>${esc(m.codigoCliente)}</b> · ` : ''}${esc([m.marca, m.modelo].filter(Boolean).join(' '))}${m.local ? ' · ' + esc(m.local) : ''}</span>${badgePeriodo(m)}</div>
     <div class="li-sub">${esc(m.clienteNome)}${m.serie ? ' · S/N ' + esc(m.serie) : ''}</div>
     <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}${!m.ativo && m.inativaMotivo ? ' · ' + esc(m.inativaMotivo) : ''}</div>
     ${staff && m.aConfirmar && (m.avisos || []).length ? `<ul class="li-avisos">${m.avisos.slice(0, 3).map((a) => `<li>${esc(a)}</li>`).join('')}${m.avisos.length > 3 ? `<li>… e mais ${m.avisos.length - 3}</li>` : ''}</ul>` : ''}
@@ -179,16 +180,19 @@ async function carregarLista(mais = false) {
 }
 // máquinas do cliente: já estão todas carregadas, por isso filtra-se no telemóvel (sem leituras)
 function desenharCliente() {
+  iniciarSelecaoFolha();
   const ps = normalizar($('#fCli').value).split(/[^a-z0-9]+/).filter(Boolean);
   const l = ps.length ? lista.filter((m) => { const t = normalizar([m.codigoCliente, ...pesqCodigo(m.codigoCliente), m.marca, m.modelo, m.serie, m.local, m.morada, m.proprietario, (FLUIDO[m.fluido] || {}).nome].join(' ')); return ps.every((p) => t.includes(p)); }) : lista;
   $('#lista').innerHTML = l.length ? l.map(htmlMaquina).join('')
     : `<div class="vazio">${lista.length ? 'Nenhuma máquina corresponde à procura.' : 'Este cliente ainda não tem máquinas registadas.'}</div>`;
+  desenharSelecao(l);
 }
 $('#fCli').addEventListener('input', () => { if (modo() === 'cliente') desenharCliente(); });
 $('#lista').addEventListener('click', (ev) => {
   const a = ev.target.closest('a[data-m], a[data-i]');
   if (!a || ev.metaKey || ev.ctrlKey) return;
   ev.preventDefault();
+  if (selecao && a.dataset.m && a.classList.contains('li-sel')) { alternarSelecao(a.dataset.m); return; }
   irPara(a.dataset.m ? { m: a.dataset.m } : { i: a.dataset.i });
 });
 
@@ -204,6 +208,7 @@ function rota() {
   if (p.get('nova')) { formMaquina(null); return; }
   if (p.get('m') && p.get('editar')) { abrirMaquina(p.get('m'), 'editar'); return; }
   if (p.get('m') && p.get('intervencao')) { abrirMaquina(p.get('m'), 'intervencao'); return; }
+  if (p.get('varias')) { formIntervencaoVarias(p.get('varias').split(',')); return; }
   if (p.get('m')) { abrirMaquina(p.get('m')); return; }
   if (p.get('i')) { abrirIntervencao(p.get('i')); return; }
   $('#vDetalhe').classList.add('oculto');
@@ -440,6 +445,29 @@ function formMaquina(m) {
   };
 }
 
+// cópia dos dados da máquina no dia da intervenção (para a ficha da AIPOR)
+function snapMaquina(m) {
+  const snap = {};
+  for (const k of ['codigoCliente', 'proprietario', 'local', 'morada', 'codigoPostal', 'localidade', 'marca', 'modelo', 'serie', 'ano', 'potE', 'potC', 'potF', 'tipoInstalacao', 'hermetico', 'fluido', 'cargaKg', 'tco2']) snap[k] = m[k] ?? '';
+  return snap;
+}
+// calendário de verificação de fugas da máquina depois de uma intervenção: só os campos que mudam
+function mudancaMaquina(m, t, data) {
+  const novo = { ...m };
+  if (t.includes('search_or_leak_detection') || t.includes('accompaniment')) {
+    const u = paraData(m.ultimaVerificacao);
+    if (!u || data > u) novo.ultimaVerificacao = data;
+  }
+  if (t.includes('accompaniment')) novo.acompanhamentoAte = null;
+  if (t.includes('leak_repair') && !t.includes('accompaniment')) novo.acompanhamentoAte = addMeses(data, 1);
+  const prox = proximaVerificacao(novo);
+  const mud = {};
+  if (paraData(novo.ultimaVerificacao)?.getTime() !== paraData(m.ultimaVerificacao)?.getTime()) mud.ultimaVerificacao = tsOuNull(paraData(novo.ultimaVerificacao));
+  if (paraData(novo.acompanhamentoAte)?.getTime() !== paraData(m.acompanhamentoAte)?.getTime()) mud.acompanhamentoAte = tsOuNull(paraData(novo.acompanhamentoAte));
+  if (prox?.getTime() !== paraData(m.proximaVerificacao)?.getTime()) mud.proximaVerificacao = tsOuNull(prox);
+  return mud;
+}
+
 // ---------- Intervenção: nova ----------
 function formIntervencao(m) {
   const hoje = isoLocal(new Date());
@@ -534,10 +562,8 @@ function formIntervencao(m) {
     if (t.includes('fluid_recovery') && !destinos().length) return erro('Indique o destino do fluido recuperado.');
     if (destinos().includes('destruction') && $('#iDestr').value.trim().length < 3) return erro('Indique onde foi destruído o fluido.');
     comBotao($('#iGuardar'), async () => {
-      const snap = {};
-      for (const k of ['codigoCliente', 'proprietario', 'local', 'morada', 'codigoPostal', 'localidade', 'marca', 'modelo', 'serie', 'ano', 'potE', 'potC', 'potF', 'tipoInstalacao', 'hermetico', 'fluido', 'cargaKg', 'tco2']) snap[k] = m[k] ?? '';
       const iv = {
-        maquinaId: m.id, clienteId: m.clienteId, clienteNome: m.clienteNome, maquina: snap,
+        maquinaId: m.id, clienteId: m.clienteId, clienteNome: m.clienteNome, maquina: snapMaquina(m),
         data: Timestamp.fromDate(data), tipos: t, outroDescricao: t.includes('other') ? $('#iOutro').value.trim() : '',
         carga, recuperadoKg, destinos: t.includes('fluid_recovery') ? destinos() : [],
         destruicaoDescricao: destinos().includes('destruction') ? $('#iDestr').value.trim() : '',
@@ -548,23 +574,11 @@ function formIntervencao(m) {
         aiporEstado: 'Por lançar',
         criadoEm: serverTimestamp(), criadoPor: sessao.uid, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
       };
-      // calendário de verificação de fugas da máquina
-      const novo = { ...m };
-      if (t.includes('search_or_leak_detection') || t.includes('accompaniment')) {
-        const u = paraData(m.ultimaVerificacao);
-        if (!u || data > u) novo.ultimaVerificacao = data;
-      }
-      if (t.includes('accompaniment')) novo.acompanhamentoAte = null;
-      if (t.includes('leak_repair') && !t.includes('accompaniment')) novo.acompanhamentoAte = addMeses(data, 1);
-      const prox = proximaVerificacao(novo);
       try {
         const ref = doc(collection(db, 'intervencoes'));
         const b = writeBatch(db);
         b.set(ref, iv);
-        const mud = {};
-        if (paraData(novo.ultimaVerificacao)?.getTime() !== paraData(m.ultimaVerificacao)?.getTime()) mud.ultimaVerificacao = tsOuNull(paraData(novo.ultimaVerificacao));
-        if (paraData(novo.acompanhamentoAte)?.getTime() !== paraData(m.acompanhamentoAte)?.getTime()) mud.acompanhamentoAte = tsOuNull(paraData(novo.acompanhamentoAte));
-        if (prox?.getTime() !== paraData(m.proximaVerificacao)?.getTime()) mud.proximaVerificacao = tsOuNull(prox);
+        const mud = mudancaMaquina(m, t, data);
         if (Object.keys(mud).length) b.update(doc(db, 'maquinas', m.id), { ...mud, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
         await b.commit();
         toast('Intervenção registada.', 'ok');
@@ -712,4 +726,5 @@ async function abrirIntervencao(id) {
 await carregarContexto();
 desenharContexto();
 mostrarBarra();
+ligarSelecao();
 rota();

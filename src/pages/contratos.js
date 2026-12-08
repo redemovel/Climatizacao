@@ -215,7 +215,7 @@ async function abrirForm(ct, clienteIdInicial) {
     <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cRen" style="width:auto;min-height:0" ${ct?.renovacaoAutomatica !== false ? 'checked' : ''}><span style="margin:0">Renova automaticamente por mais um ano</span></label>
     <label class="campo"><span>Email do cliente (avisos e relatórios)</span><input type="email" id="cEmail" inputmode="email" autocomplete="off" value="${esc(ct?.clienteEmail || cliente?.email || '')}"></label>
     <label class="campo"><span>Âmbito do contrato</span><textarea id="cAmb" placeholder="Ex.: limpeza de filtros, verificação de pressões e drenagens, relatório">${esc(ct?.ambito || '')}</textarea></label>
-    <div class="campo"><span>Equipamentos</span><div id="cEquip"></div><button type="button" class="btn btn-peq" id="cMaisEq" style="margin-top:6px">+ Equipamento</button></div>
+    <div class="campo"><span>Equipamentos</span><div id="cEquip"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn btn-peq" id="cMaisEq">+ Equipamento</button><button type="button" class="btn btn-peq" id="cMaqCli">+ Máquinas do cliente</button></div><div id="cMaqPainel"></div></div>
     <label class="campo"><span>Tarefas de cada visita (uma por linha)</span><textarea id="cTar" placeholder="Limpeza de filtros\nVerificação de pressões\nLimpeza de condensadores">${esc((ct?.tarefas || []).join('\n'))}</textarea></label>
     ${master ? `<label class="campo"><span>Valor anual (€, s/IVA) — só o Master vê</span><input type="number" id="cValor" min="0" step="0.01" inputmode="decimal" value="${esc(String(valorAnual))}"></label>` : ''}
     <div class="msg-erro" id="cErro"></div>
@@ -242,6 +242,7 @@ async function abrirForm(ct, clienteIdInicial) {
   });
   const desenharEquip = () => {
     $('#cEquip', c).innerHTML = equip.map((e, i) => `<div class="equip-linha" data-eq="${i}">
+      ${e.maquinaId ? '<span class="maq-periodo" style="justify-self:start">Máquina com gases fluorados</span>' : ''}
       <input data-k="descricao" placeholder="Equipamento * (ex.: Split Daikin 3,5 kW)" value="${esc(e.descricao || '')}">
       <div class="grelha-2"><input data-k="marca" placeholder="Marca / modelo" value="${esc(e.marca || '')}"><input data-k="serie" placeholder="N.º de série" value="${esc(e.serie || '')}"></div>
       <div style="display:flex;gap:8px"><input data-k="local" placeholder="Localização (ex.: sala de reuniões)" value="${esc(e.local || '')}"><button type="button" class="lixo" data-xeq="${i}" aria-label="Tirar">✕</button></div>
@@ -250,6 +251,42 @@ async function abrirForm(ct, clienteIdInicial) {
   };
   desenharEquip();
   $('#cMaisEq', c).onclick = () => { lerEquip(); equip.push({ id: Date.now().toString(36) + equip.length }); desenharEquip(); };
+  // máquinas do cliente (gases fluorados): escolher várias de uma vez; as folhas das visitas levam-nas para a verificação de fugas
+  $('#cMaqCli', c).onclick = () => {
+    if (!cliente) { $('#cErro', c).textContent = 'Escolha primeiro o cliente.'; return; }
+    comBotao($('#cMaqCli', c), async () => {
+      let ms;
+      try {
+        const s = await getDocs(query(collection(db, 'maquinas'), where('clienteId', '==', cliente.id), limit(100)));
+        ms = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((m) => m.ativo)
+          .sort((a, b) => String(a.codigoCliente || a.local).localeCompare(String(b.codigoCliente || b.local), 'pt', { numeric: true }));
+      } catch (e) { $('#cErro', c).textContent = erroFirebase(e); return; }
+      lerEquip();
+      const ja = new Set(equip.map((e) => e.maquinaId).filter(Boolean));
+      const nome = (m) => `${m.codigoCliente ? m.codigoCliente + ' · ' : ''}${[m.marca, m.modelo].filter(Boolean).join(' ')}`;
+      const p = $('#cMaqPainel', c);
+      if (!ms.length) { p.innerHTML = '<p class="muted">Este cliente não tem máquinas registadas (Máquinas › Nova máquina).</p>'; return; }
+      p.innerHTML = `<div class="cartao" style="margin:8px 0 0;padding:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn btn-peq" id="cMqTodas">Todas</button><button type="button" class="btn btn-peq" id="cMqNenhuma">Nenhuma</button></div>
+        <div class="check-grelha">${ms.map((m, k) => `<label><input type="checkbox" data-mq="${k}" ${ja.has(m.id) ? 'checked disabled' : ''}> <span><b>${esc(nome(m))}</b><br><span class="muted">${esc([m.local, m.serie ? 'S/N ' + m.serie : ''].filter(Boolean).join(' · '))}${ja.has(m.id) ? ' · já no contrato' : ''}</span></span></label>`).join('')}</div>
+        <div class="acoes"><button type="button" class="btn" id="cMqFechar">Fechar</button><button type="button" class="btn btn-primario" id="cMqJuntar">Juntar escolhidas</button></div></div>`;
+      const caixas = () => $$('[data-mq]', p).filter((x) => !x.disabled);
+      $('#cMqTodas', p).onclick = () => caixas().forEach((x) => { x.checked = true; });
+      $('#cMqNenhuma', p).onclick = () => caixas().forEach((x) => { x.checked = false; });
+      $('#cMqFechar', p).onclick = () => { p.innerHTML = ''; };
+      $('#cMqJuntar', p).onclick = () => {
+        lerEquip();
+        const novas = caixas().filter((x) => x.checked).map((x) => ms[+x.dataset.mq]);
+        for (const m of novas) {
+          if (equip.length >= 100) break;
+          equip.push({ id: 'maq-' + m.id, maquinaId: m.id, descricao: nome(m) || 'Máquina', marca: [m.marca, m.modelo].filter(Boolean).join(' '), serie: m.serie || '', local: m.local || '' });
+        }
+        p.innerHTML = '';
+        desenharEquip();
+        toast(`${novas.length} máquina${novas.length === 1 ? '' : 's'} juntada${novas.length === 1 ? '' : 's'} ao contrato.`, 'ok');
+      };
+    });
+  };
   $('#cGuardar', c).onclick = () => {
     const erro = (m) => { $('#cErro', c).textContent = m; };
     lerEquip();
@@ -275,7 +312,7 @@ async function abrirForm(ct, clienteIdInicial) {
       horaPreferida: $('#cHora', c).value || '09:00', duracaoPrevista: Math.max(0, Number(String($('#cDur', c).value).replace(',', '.')) || 0),
       tecnicoUid: tecUid, tecnicoNome: tecUid ? ((tecnicos.find((t) => t.uid === tecUid) || {}).nome || '') : '',
       dataInicio: Timestamp.fromDate(ini), dataFim: fim ? Timestamp.fromDate(fim) : null, renovacaoAutomatica: $('#cRen', c).checked,
-      ambito: $('#cAmb', c).value.trim(), equipamentos: eqs.map((e, i) => ({ id: e.id || String(i), descricao: e.descricao, marca: e.marca || '', serie: e.serie || '', local: e.local || '' })),
+      ambito: $('#cAmb', c).value.trim(), equipamentos: eqs.slice(0, 100).map((e, i) => ({ id: e.id || String(i), descricao: e.descricao, marca: e.marca || '', serie: e.serie || '', local: e.local || '', ...(e.maquinaId ? { maquinaId: e.maquinaId } : {}) })),
       tarefas: $('#cTar', c).value.split(/\r?\n/).map((t) => t.trim()).filter(Boolean).slice(0, 30),
       atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
     };

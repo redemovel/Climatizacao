@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-08 (2) — máquinas: código da máquina no cliente; intervenções: resultado sem/com fuga
+// Atualizado: 2026-12-08 (3) — folhas: lista de máquinas (do contrato ou escolhidas pelo escritório)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -95,6 +95,7 @@ service cloud.firestore {
         && (!('descricao' in d) || (d.descricao is string && d.descricao.size() <= 5000))
         && (!('pesquisa' in d) || (d.pesquisa is list && d.pesquisa.size() <= 400))
         && (!('clienteEmail' in d) || (d.clienteEmail is string && d.clienteEmail.size() <= 200))
+        && (!('maquinas' in d) || (d.maquinas is list && d.maquinas.size() <= 100))
         && (!('duracaoPrevista' in d) || (d.duracaoPrevista is number && d.duracaoPrevista >= 0 && d.duracaoPrevista <= 200))
         // folhas geradas por contrato de manutenção
         && (!('tarefasExtra' in d) || (d.tarefasExtra is list && d.tarefasExtra.size() <= 30))

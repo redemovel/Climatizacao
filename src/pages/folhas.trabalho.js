@@ -109,8 +109,8 @@ function htmlTrabalho(f) {
     </div>
     ${htmlFotos(f)}
     <div class="cartao" id="cartaoFgas">
-      <div class="cab-cartao"><h3>Gases fluorados</h3><a class="btn btn-peq" id="btnMaquinas" href="${pagina('maquinas', { cliente: f.clienteId, folha: f.id })}">Máquinas do cliente</a></div>
-      <p class="muted" style="margin:0">Carga, recuperação, deteção ou reparação de fugas: registe a intervenção na máquina (para a ficha da AIPOR).</p>
+      <div class="cab-cartao"><h3>Gases fluorados</h3><a class="btn btn-peq" id="btnMaquinas" href="${pagina('maquinas', { cliente: f.clienteId, folha: f.id })}">${(f.maquinas || []).length ? `Máquinas desta folha (${f.maquinas.length})` : 'Máquinas do cliente'}</a></div>
+      <p class="muted" style="margin:0">${(f.maquinas || []).length ? `Esta folha tem ${f.maquinas.length} máquina${f.maquinas.length === 1 ? '' : 's'} para verificar: abrem já escolhidas, para registar a intervenção em todas de uma vez.` : 'Carga, recuperação, deteção ou reparação de fugas: registe a intervenção na máquina (para a ficha da AIPOR). «Escolher várias» regista em várias de uma vez.'}</p>
     </div>
     <div class="cartao" id="cartaoRelatorio">
       <h3 style="margin-top:0">Relatório de intervenção</h3>

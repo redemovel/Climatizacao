@@ -1492,6 +1492,67 @@ teste('máquinas: importar histórico da AIPOR (clientes, máquinas, intervenç�
   semErros(page); await ctx.close();
 });
 
+teste('máquinas: várias de uma vez a partir da folha (verificação de fugas); escritório guarda as máquinas na folha', async () => {
+  // escritório: escolhe as máquinas e guarda-as na folha
+  {
+    const { ctx, page } = await contexto({ viewport: DESKTOP });
+    await entrar(page, 'backoffice');
+    await fake(page, () => window.__fake.set('folhas/fo001', { ...window.__fake.db()['folhas/fo001'], clienteId: 'phc-1234', clienteNome: 'Lar de Idosos Santa Clara' }));
+    await page.goto(BASE + '/maquinas.html?folha=fo001');
+    await page.waitForSelector('#lista a[data-m="maq2"]');
+    await page.click('#btnSelVarias');
+    await page.waitForSelector('#barraSel:not(.oculto)');
+    await page.click('#selTodas');
+    igual((await page.textContent('#selN')).trim(), '2 escolhidas', 'todas');
+    await page.click('#selGuardarFolha');
+    await page.waitForFunction(() => (window.__fake.doc('folhas/fo001').maquinas || []).length === 2);
+    semErros(page); await ctx.close();
+  }
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    await fake(page, () => window.__fake.set('folhas/fo001', { ...window.__fake.db()['folhas/fo001'], estado: 'Em curso', clienteId: 'phc-1234', clienteNome: 'Lar de Idosos Santa Clara', maquinas: ['maq1', 'maq2'] }));
+    await page.goto(BASE + '/folhas.html?id=fo001');
+    await page.waitForSelector('#btnMaquinas');
+    assert((await page.textContent('#btnMaquinas')).includes('(2)'), 'botão com as máquinas da folha');
+    await page.click('#btnMaquinas');
+    await page.waitForSelector('#barraSel:not(.oculto)');
+    igual((await page.textContent('#selN')).trim(), '2 escolhidas', 'já escolhidas');
+    // tirar e voltar a pôr uma (toque no item não abre a máquina)
+    await page.click('#lista a[data-m="maq1"]');
+    igual((await page.textContent('#selN')).trim(), '1 escolhida', 'tirou uma');
+    igual(new URL(page.url()).searchParams.get('m'), null, 'não abriu');
+    await page.click('#lista a[data-m="maq1"]');
+    await semOverflow(page, 'escolher várias ' + vp.width);
+    await captura(page, 'maquinas-varias-lista-' + vp.width);
+    await page.click('#selRegistar');
+    await page.waitForSelector('#vGuardar');
+    igual(await contar(page, '[data-t="fluid_charge"]'), 0, 'sem carga em lote');
+    await page.check('[data-t="search_or_leak_detection"]');
+    await page.click('#vGuardar');
+    assert((await page.textContent('#vErro')).includes('sem fuga ou com fuga'), 'pede o resultado de cada');
+    await page.click('#vTodasSem');
+    // a do refeitório (maq2, ACN-0057) tem fuga
+    const k2 = await page.evaluate(() => [...document.querySelectorAll('.maq-varias')].findIndex((x) => x.textContent.includes('ACN-0057')));
+    await page.check(`[name="vf${k2}"][value="1"]`);
+    await page.fill(`.maq-varias[data-k="${k2}"] .onde-fuga`, 'válvula de serviço');
+    await page.fill('#vExtra', 'Relatório entregue.');
+    assert((await page.textContent(`.maq-varias[data-k="${k2}"] .obs-prev`)).startsWith('ACN-0057 Pesquisa e deteção') , 'pré-visualização com o código');
+    await semOverflow(page, 'intervenção em várias ' + vp.width);
+    await captura(page, 'maquinas-varias-form-' + vp.width);
+    await page.click('#vGuardar');
+    await page.waitForSelector('#lista a[data-m="maq1"]');
+    const ivs = await fake(page, () => Object.entries(window.__fake.db()).filter(([k, v]) => k.startsWith('intervencoes/') && v.emLote).map(([k]) => window.__fake.doc(k)));
+    igual(ivs.length, 2, 'uma intervenção por máquina');
+    const i2 = ivs.filter((i) => i.maquinaId === 'maq2').pop(), i1 = ivs.filter((i) => i.maquinaId === 'maq1').pop();
+    igual([i2.fuga, i2.comentarios.endsWith('Com Fuga: válvula de serviço. Relatório entregue.'), i2.comentarios.startsWith('ACN-0057 Pesquisa'), i1.fuga, i1.comentarios.includes('Sem Fuga.'), i1.folhaNumero.slice(-4)].join('|'),
+      'true|true|true|false|true|0001', 'resultado e observações por máquina');
+    const m2 = await fake(page, () => window.__fake.doc('maquinas/maq2'));
+    assert(m2.ultimaVerificacao, 'última verificação atualizada');
+    semErros(page); await ctx.close();
+  }
+});
+
 teste('fotos da obra: técnico junta foto (reduzida), vê, apaga; folha concluída não aceita fotos', async () => {
   for (const vp of MOVEIS) {
     const { ctx, page } = await contexto({ viewport: vp });
@@ -1674,7 +1735,7 @@ teste('contratos: master cria contrato com equipamentos e valor; «gerar já»; 
   await page.waitForSelector('#lista a[data-id="ct1"]');
   await page.click('#btnNovo');
   await page.waitForSelector('#cCliProc');
-  await page.fill('#cCliProc', 'santa');
+  await page.fill('#cCliProc', 'lar de idosos');
   await page.click('#cCliBtn');
   await page.click('[data-c="0"]');
   await page.waitForSelector('.cliente-escolhido');
@@ -1686,6 +1747,13 @@ teste('contratos: master cria contrato com equipamentos e valor; «gerar já»; 
   await page.click('#cMaisEq');
   await page.fill('[data-eq="0"] [data-k="descricao"]', 'Chiller Carrier');
   await page.fill('[data-eq="0"] [data-k="serie"]', 'CH-555');
+  // máquinas do cliente (gases fluorados): escolher várias de uma vez
+  await page.click('#cMaqCli');
+  await page.waitForSelector('#cMqJuntar');
+  await page.click('#cMqTodas');
+  await page.click('#cMqJuntar');
+  await page.waitForSelector('[data-eq="2"]');
+  igual(await page.inputValue('[data-eq="0"] [data-k="serie"]'), 'CH-555', 'equipamento escrito mantém-se');
   await page.fill('#cTar', 'Análise de água\nLimpeza de filtros');
   await page.fill('#cValor', '1200');
   await captura(page, 'contratos-form-414');
@@ -1699,6 +1767,8 @@ teste('contratos: master cria contrato com equipamentos e valor; «gerar já»; 
   const id = new URLSearchParams(new URL(page.url()).search).get('id');
   let ct = await fake(page, (p) => window.__fake.doc(p), 'contratos/' + id);
   igual(ct.estado, 'Ativo', 'ativo'); igual(ct.equipamentos[0].serie, 'CH-555', 'equipamento'); igual(ct.tarefas.length, 2, 'tarefas');
+  igual(ct.equipamentos.map((e) => e.maquinaId || '').sort().join(','), ',maq1,maq2', 'máquinas no contrato');
+  assert(ct.equipamentos.some((e) => e.descricao.startsWith('ACN-0057 · Mitsubishi')), 'descrição com o código');
   assert(!ct.folhas.length, 'ainda sem folha (visita a 90 dias)');
   igual((await fake(page, (p) => window.__fake.doc(p), 'contratos/' + id + '/privado/valores')).valorAnual, 1200, 'valor no privado');
   // gerar já
@@ -1707,6 +1777,7 @@ teste('contratos: master cria contrato com equipamentos e valor; «gerar já»; 
   await page.waitForSelector('#folhasContrato a');
   ct = await fake(page, (p) => window.__fake.doc(p), 'contratos/' + id);
   igual(ct.folhas.length, 1, 'folha gerada');
+  igual((await fake(page, (p) => window.__fake.doc(p), 'folhas/' + ct.folhas[0].folhaId)).maquinas.sort().join(','), 'maq1,maq2', 'a folha leva as máquinas do contrato');
   // suspender, reativar, terminar
   await page.click('#btnSuspender'); await page.click('.modal [data-r="1"]');
   await page.waitForSelector('#btnReativar');

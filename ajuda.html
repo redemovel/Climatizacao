@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 19:01 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 19:19 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -359,6 +359,15 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .ajuda-grupo { font-size: 15px; margin: 18px 0 8px; color: var(--texto-2, #555); }
 @media print { .ajuda-sec { break-inside: avoid; border: 0; box-shadow: none; } #btnImprimir { display: none; } }
 
+/* máquinas: escolher várias */
+.lista-item.li-sel .li-topo { justify-content: flex-start; }
+.lista-item.li-sel .li-topo .li-titulo { flex: 1; }
+.lista-item.li-sel .chk-sel { width: 22px; height: 22px; min-height: 0; flex: 0 0 22px; margin: 0; pointer-events: none; }
+.lista-item.marcada { border-color: var(--azul); background: var(--azul-claro); }
+.maq-varias { border-top: 1px solid var(--linha); padding: 10px 0; display: grid; gap: 6px; }
+.maq-varias:first-child { border-top: 0; }
+#barraSel .btn { flex: 0 0 auto; }
+
 </style>
 </head>
 <body class="env-prod pagina-ajuda">
@@ -391,7 +400,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-08 19:01 UTC';
+const BUILD = '2026-12-08 19:19 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -942,6 +951,9 @@ async function gerarVisitaContrato(ctId, { forcar = false } = {}) {
     descricao: descricaoVisita(ct0), tarefasExtra: (ct0.tarefas || []).slice(0, 30),
     origem: 'contrato', contratoId: ctId, contratoNumero: ct0.numero, atualizadoEm: serverTimestamp(), atualizadoPor: SESSAO.uid,
   };
+  // máquinas com gases fluorados do contrato: a folha leva-as, para o técnico registar a verificação de fugas em todas de uma vez
+  const maqs = (ct0.equipamentos || []).map((e) => e.maquinaId).filter(Boolean).slice(0, 100);
+  if (maqs.length) dados.maquinas = maqs;
   let gerada = null;
   const id = await criarFolhaNova(cliente, dados, async (tx) => {
     const s = await tx.get(ctRef);
@@ -1037,7 +1049,7 @@ const SECCOES = [
       <li><b>Material:</b> «Importar da guia» para o que levou na guia (escolha só o que gastou), ou «+ Material» para outro artigo do armazém. Os equipamentos pedem o n.º de série (aparecem os que estão em armazém).</li>
       <li><b>Tarefas:</b> marque as que fez.</li>
       <li><b>Fotos:</b> «+ Foto» abre a câmara (pode pôr uma legenda: «antes», «unidade exterior»…). Até 20 por folha.</li>
-      <li><b>Gases fluorados:</b> se fez carga, recuperação, deteção ou reparação de fugas, carregue em «Máquinas do cliente», escolha a máquina (ou crie-a) e «Registar intervenção». Marque o que fez; na pesquisa de fugas e no acompanhamento indique <b>Sem fuga</b> ou <b>Com fuga</b> (e onde). As observações para a AIPOR escrevem-se sozinhas, a começar pelo código da máquina no cliente; pode acrescentar ou corrigir.</li>
+      <li><b>Gases fluorados:</b> se fez carga, recuperação, deteção ou reparação de fugas, carregue em «Máquinas do cliente», escolha a máquina (ou crie-a) e «Registar intervenção». Marque o que fez; na pesquisa de fugas e no acompanhamento indique <b>Sem fuga</b> ou <b>Com fuga</b> (e onde). As observações para a AIPOR escrevem-se sozinhas, a começar pelo código da máquina no cliente; pode acrescentar ou corrigir. <b>Várias máquinas de uma vez</b> (ex.: verificação de fugas de todo o parque): «Escolher várias», marque as máquinas, «Registar intervenção»; indique sem/com fuga em cada uma (ou «Todas sem fuga»). Se a folha já trouxer máquinas (do contrato ou do escritório), abrem já escolhidas. Cada máquina fica com a sua ficha para lançar na AIPOR.</li>
       <li><b>Relatório:</b> escreva o que fez e carregue em «Guardar relatório».</li>
     </ol>
     <p class="muted">Não vê preços: só regista quantidades e horas.</p>` },
@@ -1137,6 +1149,7 @@ const SECCOES = [
       <li><b>Máquinas com dados a confirmar</b>: cada uma diz o motivo. «Dados conferidos» (está certo), «Editar» (corrigir) ou «Desinstalada (já não existe)».</li>
       <li><b>Intervenções por lançar na AIPOR</b>: o que os técnicos registaram e falta lançar.</li>
       <li>A periodicidade é calculada sozinha pelas t CO₂eq (Reg. UE 2024/573).</li>
+      <li><b>Máquinas na folha</b>: na folha, «Máquinas do cliente» › «Escolher várias» › «Guardar na folha»: o técnico encontra-as já escolhidas. <b>Nos contratos</b>, «+ Máquinas do cliente» junta várias de uma vez; cada visita gerada leva essas máquinas na folha.</li>
       <li><b>Código da máquina no cliente</b> (ex.: ACN-0056): na ficha da máquina, «Editar». Aparece na lista, encontra-se na procura e abre as observações de cada intervenção na AIPOR.</li>
     </ul>` },
   { id: 'clientes', perfis: S, titulo: 'Clientes', html: `

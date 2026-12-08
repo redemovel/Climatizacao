@@ -341,3 +341,12 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .ajuda-txt li { margin: 4px 0; }
 .ajuda-grupo { font-size: 15px; margin: 18px 0 8px; color: var(--texto-2, #555); }
 @media print { .ajuda-sec { break-inside: avoid; border: 0; box-shadow: none; } #btnImprimir { display: none; } }
+
+/* máquinas: escolher várias */
+.lista-item.li-sel .li-topo { justify-content: flex-start; }
+.lista-item.li-sel .li-topo .li-titulo { flex: 1; }
+.lista-item.li-sel .chk-sel { width: 22px; height: 22px; min-height: 0; flex: 0 0 22px; margin: 0; pointer-events: none; }
+.lista-item.marcada { border-color: var(--azul); background: var(--azul-claro); }
+.maq-varias { border-top: 1px solid var(--linha); padding: 10px 0; display: grid; gap: 6px; }
+.maq-varias:first-child { border-top: 0; }
+#barraSel .btn { flex: 0 0 auto; }
