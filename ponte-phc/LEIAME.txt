@@ -29,6 +29,8 @@ Comandos (numa linha de comandos, na pasta do programa)
   PontePHC.exe /recomecar         volta a enviar todos os clientes na proxima vez
   PontePHC.exe /escrever-teste    (Fase 5) grava ja na TESTE as folhas criadas/alteradas na plataforma
                                   (com EscreverProducao=1 grava na PRODUCAO)
+  PontePHC.exe /apagar-testes [SIM]  lista as folhas, guias e compras criadas na plataforma antes de DataCorte (testes);
+                                  com SIM apaga-as (liberta n.º de serie e reservas) e acerta a numeracao das folhas
   PontePHC.exe /producao-verificar  (Fase 5) confirma EscreverProducao, BaseProducaoPHC, DataCorte e a ligacao
                                   a base de producao. Nao escreve nada. Usar no dia do corte, antes de ligar.
                                   (automatico com EscreverTeste=1 no .ini; resultado no campo phcTeste da folha)

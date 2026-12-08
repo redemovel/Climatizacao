@@ -703,10 +703,41 @@ class Firestore
 
     // Documentos com campo (data) depois de «desde», por ordem crescente desse campo.
     public List<KeyValuePair<string, Dictionary<string, object>>> ConsultarDesde(string colecao, string campo, DateTime desde, int max)
+    { return ConsultarData(colecao, campo, "GREATER_THAN", desde, max); }
+    public List<KeyValuePair<string, Dictionary<string, object>>> ConsultarAntes(string colecao, string campo, DateTime ate, int max)
+    { return ConsultarData(colecao, campo, "LESS_THAN", ate, max); }
+    // campo diferente de um texto (ex.: folhas que não vieram do PHC: criadoPor != 'phc')
+    public List<KeyValuePair<string, Dictionary<string, object>>> ConsultarDiferente(string colecao, string campo, string valor, int max)
+    {
+        string q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":" + Json.Texto(colecao) + "}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":" +
+                   Json.Texto(campo) + "},\"op\":\"NOT_EQUAL\",\"value\":{\"stringValue\":" + Json.Texto(valor) + "}}},\"limit\":" + max + "}}";
+        return CorrerConsulta(colecao, q);
+    }
+    List<KeyValuePair<string, Dictionary<string, object>>> CorrerConsulta(string colecao, string q)
+    {
+        List<KeyValuePair<string, Dictionary<string, object>>> r = new List<KeyValuePair<string, Dictionary<string, object>>>();
+        Resposta res = Https.Pedir(cfg, host, "POST", Base + ":runQuery", "application/json; charset=utf-8", q, conta.Token());
+        if (res.Estado != 200) throw new Exception("Firestore recusou a consulta de " + colecao + " (HTTP " + res.Estado + "): " + ContaServico.Resumir(res.Corpo));
+        List<object> l = Json.Ler(res.Corpo) as List<object>;
+        if (l == null) return r;
+        foreach (object o in l)
+        {
+            Dictionary<string, object> e = o as Dictionary<string, object>;
+            object dd;
+            if (e == null || !e.TryGetValue("document", out dd)) continue;
+            Dictionary<string, object> doc = (Dictionary<string, object>)dd;
+            string nome = Json.Campo(doc, "name");
+            object campos;
+            doc.TryGetValue("fields", out campos);
+            r.Add(new KeyValuePair<string, Dictionary<string, object>>(nome.Substring(nome.LastIndexOf('/') + 1), (campos as Dictionary<string, object>) ?? new Dictionary<string, object>()));
+        }
+        return r;
+    }
+    List<KeyValuePair<string, Dictionary<string, object>>> ConsultarData(string colecao, string campo, string op, DateTime desde, int max)
     {
         List<KeyValuePair<string, Dictionary<string, object>>> r = new List<KeyValuePair<string, Dictionary<string, object>>>();
         string q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":" + Json.Texto(colecao) + "}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":" +
-                   Json.Texto(campo) + "},\"op\":\"GREATER_THAN\",\"value\":{\"timestampValue\":" + Json.Texto(desde.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture)) + "}}}," +
+                   Json.Texto(campo) + "},\"op\":" + Json.Texto(op) + ",\"value\":{\"timestampValue\":" + Json.Texto(desde.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture)) + "}}}," +
                    "\"orderBy\":[{\"field\":{\"fieldPath\":" + Json.Texto(campo) + "},\"direction\":\"ASCENDING\"}],\"limit\":" + max + "}}";
         Resposta res = Https.Pedir(cfg, host, "POST", Base + ":runQuery", "application/json; charset=utf-8", q, conta.Token());
         if (res.Estado != 200) throw new Exception("Firestore recusou a consulta de " + colecao + " (HTTP " + res.Estado + "): " + ContaServico.Resumir(res.Corpo));
@@ -3061,7 +3092,8 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
     public long MaiorNumero(int ano)
     {
         using (SqlConnection cn = Abrir())
-        using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) FROM bo WITH (NOLOCK) WHERE ndos = @n AND boano = @a", cn))
+        // a série 114 não recomeça no ano: o maior de sempre (o ano fica só no nome do contador da plataforma)
+        using (SqlCommand c = new SqlCommand("SELECT ISNULL(MAX(obrano), 0) FROM bo WITH (NOLOCK) WHERE ndos = @n", cn))
         {
             c.Parameters.AddWithValue("@n", cfg.GetInt("SerieFolhas", 114));
             c.Parameters.AddWithValue("@a", ano);
@@ -5032,6 +5064,94 @@ class Motor
         catch (Exception e) { Log.Erro("Falha ao concluir o pedido de sincronizacao: " + e.Message); }
     }
 
+    // /apagar-testes [SIM]: documentos criados na plataforma antes do corte (DataCorte) — folhas (não as vindas do PHC),
+    // guias e compras — são testes: lista-os e, com SIM, apaga-os (com os n.º de série e as reservas que tinham na plataforma)
+    // e põe a numeração das folhas igual à última FO do PHC.
+    public List<string> ApagarTestes(bool apagar)
+    {
+        List<string> o = new List<string>();
+        DateTime corte;
+        if (!DateTime.TryParseExact(cfg.Get("DataCorte", "").Trim(), new[] { "yyyy-MM-dd", "yyyy-MM-dd HH:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out corte))
+            throw new Exception("DataCorte em falta no PontePHC.ini.");
+        if (fs == null) fs = new Firestore(cfg);
+        Dictionary<string, decimal> resF = new Dictionary<string, decimal>(), resG = new Dictionary<string, decimal>();
+        List<string> folhas = new List<string>(), guias = new List<string>(), registos = new List<string>();
+        Func<object, string> T = x => x == null ? "" : Convert.ToString(x, CultureInfo.InvariantCulture);
+        Func<Dictionary<string, object>, string, decimal> Nm = (x, k) => x != null && x.ContainsKey(k) && x[k] is decimal ? (decimal)x[k] : 0m;
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarDiferente("folhas", "criadoPor", "phc", 1000))
+        {
+            if (kv.Key.StartsWith("phc-")) continue;
+            Dictionary<string, object> f = new Dictionary<string, object>();
+            foreach (KeyValuePair<string, object> c in kv.Value) f[c.Key] = EscritaTeste.FS(c.Value);
+            if (!f.ContainsKey("criadoEm") || !(f["criadoEm"] is DateTime) || (DateTime)f["criadoEm"] >= corte) continue;
+            string est = f.ContainsKey("estado") ? T(f["estado"]) : "";
+            o.Add("Folha " + (f.ContainsKey("numero") ? T(f["numero"]) : kv.Key) + " · " + (f.ContainsKey("clienteNome") ? T(f["clienteNome"]) : "") + " · " + est +
+                  (f.ContainsKey("contratoNumero") ? " · contrato " + T(f["contratoNumero"]) : ""));
+            folhas.Add(kv.Key);
+            if (est != "Faturada" && est != "Anulada" && f.ContainsKey("materiais") && f["materiais"] is List<object>)
+                foreach (object m in (List<object>)f["materiais"])
+                {
+                    Dictionary<string, object> x = m as Dictionary<string, object>;
+                    string art = x != null && x.ContainsKey("artigoId") ? T(x["artigoId"]) : "";
+                    if (art != "") resF[art] = (resF.ContainsKey(art) ? resF[art] : 0m) + Nm(x, "qtd");
+                }
+        }
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarAntes("guias", "criadoEm", corte, 500))
+        {
+            Dictionary<string, object> g = new Dictionary<string, object>();
+            foreach (KeyValuePair<string, object> c in kv.Value) g[c.Key] = EscritaTeste.FS(c.Value);
+            string est = g.ContainsKey("estado") ? T(g["estado"]) : "";
+            o.Add("Guia " + (g.ContainsKey("numero") && T(g["numero"]) != "" ? T(g["numero"]) : kv.Key) + " · " + (g.ContainsKey("clienteNome") ? T(g["clienteNome"]) : "") + " · " + est);
+            guias.Add(kv.Key);
+            if (est != "Fechada" && est != "Anulada" && g.ContainsKey("linhas") && g["linhas"] is List<object>)
+                foreach (object l in (List<object>)g["linhas"])
+                {
+                    Dictionary<string, object> x = l as Dictionary<string, object>;
+                    string art = x != null && x.ContainsKey("artigoId") ? T(x["artigoId"]) : "";
+                    decimal saldo = Nm(x, "qtd") - Nm(x, "consumido") - Nm(x, "devolvido");
+                    if (art != "" && saldo > 0) resG[art] = (resG.ContainsKey(art) ? resG[art] : 0m) + saldo;
+                }
+        }
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarAntes("registos", "criadoEm", corte, 500))
+        {
+            o.Add("Compra " + Firestore.Valor(kv.Value, "documento") + " · " + Firestore.Valor(kv.Value, "fornecedorNome") + " · " + Firestore.Valor(kv.Value, "estado"));
+            registos.Add(kv.Key);
+        }
+        int ano = DateTime.Now.Year;
+        long maior = FonteFolhas.MaiorNumero(ano);
+        o.Add(folhas.Count + " folhas, " + guias.Count + " guias e " + registos.Count + " compras de antes de " + corte.ToString("yyyy-MM-dd") + ".");
+        o.Add("Numeracao: a proxima folha da plataforma passa a ser a FO " + (maior + 1) + " (ultima no PHC: " + maior + ").");
+        if (!apagar) { o.Add("Nada foi apagado. Para apagar: PontePHC.exe /apagar-testes SIM"); return o; }
+        // n.º de série presos a estas guias/folhas
+        List<string> series = new List<string>();
+        foreach (string g in guias) foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar("series", "guiaId", g, 100)) if (!series.Contains(kv.Key)) series.Add(kv.Key);
+        foreach (string f in folhas) foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar("series", "folhaId", f, 100)) if (!series.Contains(kv.Key)) series.Add(kv.Key);
+        // reservas na plataforma
+        List<Documento> arts = new List<Documento>();
+        foreach (KeyValuePair<string, decimal> kv in resF) { Documento d = new Documento { Id = kv.Key }; d.Incrementar("resFolhas", -kv.Value); arts.Add(d); }
+        foreach (KeyValuePair<string, decimal> kv in resG)
+        {
+            Documento d = arts.Find(x => x.Id == kv.Key);
+            if (d == null) { d = new Documento { Id = kv.Key }; arts.Add(d); }
+            d.Incrementar("resGuias", -kv.Value);
+        }
+        for (int i = 0; i < arts.Count; i += 100) fs.Gravar("artigos", arts.GetRange(i, Math.Min(100, arts.Count - i)));
+        List<string> apagarF = new List<string>(folhas);
+        foreach (string f in folhas) { apagarF.Add(f + "/privado/phc"); apagarF.Add(f + "/privado/valores"); }
+        List<string> apagarR = new List<string>(registos);
+        foreach (string r in registos) apagarR.Add(r + "/privado/valores");
+        for (int i = 0; i < apagarF.Count; i += 200) fs.Apagar("folhas", apagarF.GetRange(i, Math.Min(200, apagarF.Count - i)));
+        for (int i = 0; i < guias.Count; i += 200) fs.Apagar("guias", guias.GetRange(i, Math.Min(200, guias.Count - i)));
+        for (int i = 0; i < apagarR.Count; i += 200) fs.Apagar("registos", apagarR.GetRange(i, Math.Min(200, apagarR.Count - i)));
+        for (int i = 0; i < series.Count; i += 200) fs.Apagar("series", series.GetRange(i, Math.Min(200, series.Count - i)));
+        Documento ct = new Documento { Id = "folhas-" + ano };
+        ct.Inteiro("valor", maior);
+        fs.Gravar("contadores", new List<Documento> { ct });
+        o.Add("Apagado. " + series.Count + " n.º de serie libertados; reservas de " + arts.Count + " artigos acertadas; proxima folha: FO " + (maior + 1) + ".");
+        Log.Info("Testes apagados: " + folhas.Count + " folhas, " + guias.Count + " guias, " + registos.Count + " compras; contador folhas-" + ano + " = " + maior + ".");
+        return o;
+    }
+
     void AcertarContador(int ano)
     {
         long maior = FonteFolhas.MaiorNumero(ano);
@@ -5468,6 +5588,14 @@ static class Programa
                 Console.WriteLine(m.CicloEscritaTeste(true) + " documentos gravados/atualizados " + (prodX ? "na base de PRODUCAO (EscreverProducao=1)" : "na base de testes. Nada foi alterado na base de producao") + " (veja o registo).");
                 return 0;
             }
+            if (cmd == "/apagar-testes")
+            {
+                // folhas, guias e compras criados na plataforma antes do corte: sem SIM só lista
+                bool sim2 = args.Length > 1 && args[1].ToUpperInvariant() == "SIM";
+                try { foreach (string x in m.ApagarTestes(sim2)) Console.WriteLine(x); }
+                catch (Exception e) { Console.WriteLine("ERRO: " + e.Message); return 1; }
+                return 0;
+            }
             if (cmd == "/producao-verificar")
             {
                 // confirma as chaves da produção e a ligação, sem escrever nada
@@ -5660,6 +5788,7 @@ static class Programa
                 Console.WriteLine("  PontePHC.exe /duracoes          calcula ja a duracao real media das intervencoes (normalmente 1 vez por dia)");
                 Console.WriteLine("  PontePHC.exe /reservas-fo       linhas das FO abertas: quais reservam material no PHC (rescli), da NetWorker e do PHC");
                 Console.WriteLine("  PontePHC.exe /teste-preparar    Fase 5: cria na base de TESTES as tabelas U_ e colunas que faltam (so estrutura)");
+                Console.WriteLine("  PontePHC.exe /apagar-testes [SIM]  lista (e com SIM apaga) folhas, guias e compras da plataforma de antes de DataCorte e acerta a numeracao das folhas");
                 Console.WriteLine("  PontePHC.exe /producao-verificar  Fase 5: confirma EscreverProducao, BaseProducaoPHC e DataCorte e a ligacao a producao (nao escreve nada)");
                 Console.WriteLine("  PontePHC.exe /teste-ligacao     Fase 5: liga a base de testes (BaseTestePHC, omissao TESTE) e mostra o que tem");
                 Console.WriteLine("  PontePHC.exe /teste-comparar    Fase 5: compara colunas e gatilhos das tabelas dos dossiers entre producao e testes");
