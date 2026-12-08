@@ -334,3 +334,10 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .foto-mini figcaption { font-size: 12px; color: var(--texto-2, #555); display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 2px; overflow-wrap: anywhere; }
 .aviso-phc.erro { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: var(--raio); padding: 8px 10px; }
 .aviso-phc-txt { color: #8a4b00; }
+.ajuda-sec { padding: 0; }
+.ajuda-sec > summary { padding: 14px 16px; font-weight: 600; cursor: pointer; list-style-position: inside; }
+.ajuda-txt { padding: 0 16px 12px; line-height: 1.5; }
+.ajuda-txt ol, .ajuda-txt ul { padding-left: 20px; margin: 0 0 8px; }
+.ajuda-txt li { margin: 4px 0; }
+.ajuda-grupo { font-size: 15px; margin: 18px 0 8px; color: var(--texto-2, #555); }
+@media print { .ajuda-sec { break-inside: avoid; border: 0; box-shadow: none; } #btnImprimir { display: none; } }

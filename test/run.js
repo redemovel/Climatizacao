@@ -161,7 +161,7 @@ teste('sessão: sem login, páginas internas redirecionam para o login', async (
 // =====================================================================
 // MENU POR PERFIL
 // =====================================================================
-for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'contratos', 'clientes']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas']]]) {
+for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'ajuda']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'contratos', 'clientes', 'ajuda']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'ajuda']]]) {
   teste(`menu: ${quem} vê ${menus.join(', ')}`, async () => {
     const { ctx, page } = await contexto();
     await entrar(page, quem);
@@ -1516,6 +1516,28 @@ teste('produção (PHC): estado da gravação para o staff; guia já no PHC não
   await page.waitForSelector('#detPhc.erro');
   assert((await page.textContent('#detPhc')).includes('Erro ao gravar no PHC: A referencia ZZ'), 'erro visível');
   await semOverflow(page, 'phc erro');
+  semErros(page); await ctx.close();
+});
+
+teste('manual (Ajuda): técnico vê os passos do técnico; master vê tudo', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    await page.goto(BASE + '/ajuda.html');
+    await page.waitForSelector('#aj-guia');
+    igual(await contar(page, '#aj-master'), 0, 'técnico não vê o do Master');
+    igual(await contar(page, '#aj-novafolha'), 0, 'técnico não vê o do escritório');
+    await page.click('#aj-concluir summary');
+    assert((await page.textContent('#aj-concluir')).includes('Cliente ausente'), 'conteúdo');
+    await semOverflow(page, 'ajuda ' + vp.width);
+    await captura(page, 'ajuda-' + vp.width);
+    semErros(page); await ctx.close();
+  }
+  const { ctx, page } = await contexto();
+  await entrar(page, 'master');
+  await page.goto(BASE + '/ajuda.html');
+  await page.waitForSelector('#aj-master');
+  await page.waitForSelector('#aj-guia');
   semErros(page); await ctx.close();
 });
 
