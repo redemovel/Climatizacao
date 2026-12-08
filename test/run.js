@@ -1298,6 +1298,7 @@ teste('máquinas (gases fluorados): master regista máquina; t CO2eq e periodici
   await page.waitForSelector('.cliente-escolhido');
   igual(await page.inputValue('#mMorada'), 'Rua do Lar 5', 'morada do cliente');
   await page.fill('#mLocal', 'Sala de convívio');
+  await page.fill('#mCodigo', '  AC_EXT   3.2 ');
   await page.fill('#mMarca', 'Mitsubishi Electric');
   await page.fill('#mModelo', 'PUZ-ZM100');
   await page.fill('#mSerie', 'me 7788 99');
@@ -1315,6 +1316,7 @@ teste('máquinas (gases fluorados): master regista máquina; t CO2eq e periodici
   const id = new URL(page.url()).searchParams.get('m');
   const m = await fake(page, (id) => window.__fake.doc('maquinas/' + id), id);
   igual(m.serie + ' ' + m.tco2 + ' ' + m.periodicidadeMeses + ' ' + m.ativo, 'ME778899 5.4 12 true', 'máquina');
+  igual([m.codigoCliente, await page.textContent('#detCodigo'), m.pesquisa.includes('acext3.2') || m.pesquisa.includes('acext3')].join('|'), 'AC_EXT 3.2|AC_EXT 3.2|true', 'código da máquina no cliente');
   // trocar o cliente de uma máquina (staff)
   await page.click('#btnEditar');
   await page.click('#mTrocar');
@@ -1333,6 +1335,7 @@ teste('máquinas: técnico, a partir da folha, regista intervenção (deteção 
     const { ctx, page } = await contexto({ viewport: vp });
     await entrar(page, 'tecnico1');
     await fake(page, () => window.__fake.set('folhas/fo001', { ...window.__fake.doc('folhas/fo001'), clienteId: 'phc-1234', clienteNome: 'Lar de Idosos Santa Clara' }));
+    await fake(page, () => window.__fake.set('maquinas/maq1', { ...window.__fake.db()['maquinas/maq1'], codigoCliente: 'ACN-0056' }));
     await page.goto(BASE + '/folhas.html?id=fo001');
     await page.waitForSelector('#btnMaquinas');
     await page.click('#btnMaquinas');
@@ -1340,6 +1343,9 @@ teste('máquinas: técnico, a partir da folha, regista intervenção (deteção 
     assert((await page.textContent('#subLista')).includes('Santa Clara'), 'contexto do cliente');
     await page.fill('#fCli', 'xyz-nada');
     await page.waitForFunction(() => !document.querySelector('#lista a[data-m]'));
+    await page.fill('#fCli', '56');
+    await page.waitForSelector('#lista a[data-m="maq1"]');
+    assert((await page.textContent('#lista a[data-m="maq1"] .li-titulo')).startsWith('ACN-0056 · Daikin'), 'código na lista');
     await page.fill('#fCli', 'dk9900');
     await page.waitForSelector('#lista a[data-m="maq1"]');
     await semOverflow(page, 'máquinas do cliente ' + vp.width);
@@ -1350,16 +1356,35 @@ teste('máquinas: técnico, a partir da folha, regista intervenção (deteção 
     await captura(page, 'maquina-' + vp.width);
     await page.click('#btnIntervencao');
     await page.waitForSelector('#iGuardar');
+    igual(await page.inputValue('#iComent'), 'ACN-0056', 'observações começam pelo código');
     await page.check('[data-t="search_or_leak_detection"]');
     await page.check('[data-t="fluid_charge"]');
     await page.fill('#iVirgem', '0.5');
-    await page.fill('#iComent', 'Sem fugas.');
+    await page.click('#iGuardar');
+    assert((await page.textContent('#iErro')).includes('sem fuga ou com fuga'), 'pede o resultado');
+    // com fuga: pede onde, sugere reparação; depois muda para sem fuga
+    await page.check('[name="iFuga"][value="1"]');
+    await page.waitForSelector('#iFugaLocal', { state: 'visible' });
+    await page.waitForSelector('#iNotaFuga', { state: 'visible' });
+    await page.fill('#iFugaLocal', 'porca da válvula');
+    assert((await page.inputValue('#iComent')).includes('Com Fuga: porca da válvula.'), 'texto com fuga');
+    await page.check('[name="iFuga"][value="0"]');
+    igual(await page.inputValue('#iComent'), 'ACN-0056 Pesquisa e deteção de fugas usando dispositivos de deteção de gases, soluções de espuma com sabão e controlo visual e manual de todo o sistema. Sem Fuga. Carga de 0,5 kg de R-410A.', 'observações automáticas');
+    // editar à mão: deixa de ser reescrito; repor volta ao automático
+    await page.fill('#iComent', 'Texto meu.');
+    await page.waitForSelector('#iRepor', { state: 'visible' });
+    await page.fill('#iVirgem', '0.6');
+    igual(await page.inputValue('#iComent'), 'Texto meu.', 'não reescreve o texto editado');
+    await page.click('#iRepor');
+    assert((await page.inputValue('#iComent')).endsWith('Carga de 0,6 kg de R-410A.'), 'repor');
+    await page.fill('#iVirgem', '0.5');
     await semOverflow(page, 'intervenção ' + vp.width);
     await captura(page, 'intervencao-nova-' + vp.width);
     await page.click('#iGuardar');
     await page.waitForSelector('#detTipos');
     const iid = new URL(page.url()).searchParams.get('i');
     const iv = await fake(page, (id) => window.__fake.doc('intervencoes/' + id), iid);
+    igual([iv.fuga, iv.maquina.codigoCliente, iv.comentarios.slice(-30)].join('|'), 'false|ACN-0056|' + 'Sem Fuga. Carga de 0,5 kg de R-410A.'.slice(-30), 'resultado e código');
     igual(iv.tipos.join(',') + ' ' + iv.carga.virgem + ' ' + iv.folhaNumero.slice(-4) + ' ' + iv.aiporEstado + ' ' + iv.maquina.serie, 'fluid_charge,search_or_leak_detection 0.5 0001 Por lançar DK9900123', 'intervenção');
     const m = await fake(page, () => window.__fake.doc('maquinas/maq1'));
     const prox = new Date(m.proximaVerificacao.seconds ? m.proximaVerificacao.seconds * 1000 : m.proximaVerificacao);
@@ -1371,6 +1396,7 @@ teste('máquinas: técnico, a partir da folha, regista intervenção (deteção 
     const d = JSON.parse(await page.inputValue('#txtAipor')).aipor;
     igual([d.fluid_existent_id, d.fluid_existent_weight, d.fluid_charged_type_id, d.fluid_charged_virgin_weight, d.fluid_intervention_type_search_or_leak_detection, d.fluid_intervention_type_leak_repair, d.equipment_brand_id, d.client_post_code].join('|'),
       '43|6|43|0.5|true|false|Daikin|4520-000', 'dados AIPOR');
+    assert(d.fluid_intervention_comments.startsWith('ACN-0056 Pesquisa') && d.fluid_intervention_comments.includes('Sem Fuga.') && /FO ?0*1$|0001$/.test(d.fluid_intervention_comments), d.fluid_intervention_comments);
     assert((await page.getAttribute('#marcadorAipor', 'href')).startsWith('javascript:'), 'marcador');
     await page.click('#instMarcador summary');
     await page.click('#btnCopiarMarcador');
@@ -1455,12 +1481,12 @@ teste('máquinas: importar histórico da AIPOR (clientes, máquinas, intervenç�
   // correções: desinstalada segundo a AIPOR
   await page.goto(BASE + '/maquinas.html?importar=1');
   await page.setInputFiles('#impFicheiro', { name: 'aipor-ajustes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ versao: 1, tipo: 'ajustes-aipor',
-    maquinas: { 'aipor-m1': { avisos: [], inativa: 'Desinstalada para abate (ficha AIPOR n.º 222 de 10/01/2026)', removidos: [], novos: [] }, 'aipor-zz': { avisos: ['x'], inativa: '', removidos: [], novos: ['x'] } } })) });
+    maquinas: { 'aipor-m1': { avisos: [], inativa: 'Desinstalada para abate (ficha AIPOR n.º 222 de 10/01/2026)', removidos: [], novos: [], codigoCliente: 'AC_EXT 3.2' }, 'aipor-zz': { avisos: ['x'], inativa: '', removidos: [], novos: ['x'] } } })) });
   await page.click('#impAplicar');
   await page.waitForSelector('#impAjOk');
   assert((await page.textContent('#impAjOk')).includes('1 máquinas corrigidas (1 não estavam importadas)'), await page.textContent('#impAjOk'));
   const mi = await fake(page, () => window.__fake.doc('maquinas/aipor-m1'));
-  igual([mi.ativo, mi.proximaVerificacao, mi.inativaMotivo.slice(0, 23)].join('|'), 'false||Desinstalada para abate', 'desinstalada');
+  igual([mi.ativo, mi.proximaVerificacao, mi.inativaMotivo.slice(0, 23), mi.codigoCliente, mi.pesquisa.includes('acext3')].join('|'), 'false||Desinstalada para abate|AC_EXT 3.2|true', 'desinstalada e código');
   await page.goto(BASE + '/maquinas.html?m=aipor-m1');
   await page.waitForSelector('#detInativa');
   semErros(page); await ctx.close();

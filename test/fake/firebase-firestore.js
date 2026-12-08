@@ -244,7 +244,8 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (colecao === 'maquinas') {
       const ok = depois.clienteId && depois.clienteNome && depois.marca && typeof depois.serie === 'string' && typeof depois.local === 'string' && depois.fluido
         && typeof depois.cargaKg === 'number' && typeof depois.hermetico === 'boolean' && typeof depois.detecaoFugas === 'boolean' && typeof depois.ativo === 'boolean'
-        && Number.isInteger(depois.periodicidadeMeses) && depois.periodicidadeMeses >= 0 && depois.periodicidadeMeses <= 24;
+        && Number.isInteger(depois.periodicidadeMeses) && depois.periodicidadeMeses >= 0 && depois.periodicidadeMeses <= 24
+        && (!('codigoCliente' in depois) || (typeof depois.codigoCliente === 'string' && depois.codigoCliente.length <= 40));
       if (!ok) negar('máquina inválida');
       if (!antes) { if ((depois.ativo !== true && s.perfil !== 'master') || depois.criadoPor !== s.uid || depois.atualizadoPor !== s.uid || !dbRaw['clientes/' + depois.clienteId]) negar('máquina nova inválida'); return; }
       if (mud.some((k) => ['criadoEm', 'criadoPor', 'criadoPorNome'].includes(k))) negar('máquina: campos imutáveis');
@@ -253,7 +254,9 @@ function regraEscrever(dbRaw, path, antes, depois) {
       return;
     }
     const ok = depois.maquinaId && depois.clienteId && depois.data && depois.maquina && typeof depois.tecnicoUid === 'string' && Array.isArray(depois.tipos) && depois.tipos.length >= 1
-      && ['Por lançar', 'Lançada', 'Anulada'].includes(depois.aiporEstado);
+      && ['Por lançar', 'Lançada', 'Anulada'].includes(depois.aiporEstado)
+      && (!('fuga' in depois) || depois.fuga === null || typeof depois.fuga === 'boolean')
+      && (!('fugaLocal' in depois) || (typeof depois.fugaLocal === 'string' && depois.fugaLocal.length <= 150));
     if (!ok) negar('intervenção inválida');
     if (!antes && depois.importado === true && s.perfil === 'master' && depois.aiporEstado === 'Lançada' && depois.criadoPor === s.uid) return;
     if (!antes) { if (depois.aiporEstado !== 'Por lançar' || depois.tecnicoUid !== s.uid || depois.criadoPor !== s.uid || !dbRaw['maquinas/' + depois.maquinaId]) negar('intervenção nova inválida'); return; }

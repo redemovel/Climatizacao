@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 10:53 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 19:01 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -391,7 +391,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-08 10:53 UTC';
+const BUILD = '2026-12-08 19:01 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -1037,7 +1037,7 @@ const SECCOES = [
       <li><b>Material:</b> «Importar da guia» para o que levou na guia (escolha só o que gastou), ou «+ Material» para outro artigo do armazém. Os equipamentos pedem o n.º de série (aparecem os que estão em armazém).</li>
       <li><b>Tarefas:</b> marque as que fez.</li>
       <li><b>Fotos:</b> «+ Foto» abre a câmara (pode pôr uma legenda: «antes», «unidade exterior»…). Até 20 por folha.</li>
-      <li><b>Gases fluorados:</b> se fez carga, recuperação, deteção ou reparação de fugas, carregue em «Máquinas do cliente», escolha a máquina (ou crie-a) e «Registar intervenção».</li>
+      <li><b>Gases fluorados:</b> se fez carga, recuperação, deteção ou reparação de fugas, carregue em «Máquinas do cliente», escolha a máquina (ou crie-a) e «Registar intervenção». Marque o que fez; na pesquisa de fugas e no acompanhamento indique <b>Sem fuga</b> ou <b>Com fuga</b> (e onde). As observações para a AIPOR escrevem-se sozinhas, a começar pelo código da máquina no cliente; pode acrescentar ou corrigir.</li>
       <li><b>Relatório:</b> escreva o que fez e carregue em «Guardar relatório».</li>
     </ol>
     <p class="muted">Não vê preços: só regista quantidades e horas.</p>` },
@@ -1137,6 +1137,7 @@ const SECCOES = [
       <li><b>Máquinas com dados a confirmar</b>: cada uma diz o motivo. «Dados conferidos» (está certo), «Editar» (corrigir) ou «Desinstalada (já não existe)».</li>
       <li><b>Intervenções por lançar na AIPOR</b>: o que os técnicos registaram e falta lançar.</li>
       <li>A periodicidade é calculada sozinha pelas t CO₂eq (Reg. UE 2024/573).</li>
+      <li><b>Código da máquina no cliente</b> (ex.: ACN-0056): na ficha da máquina, «Editar». Aparece na lista, encontra-se na procura e abre as observações de cada intervenção na AIPOR.</li>
     </ul>` },
   { id: 'clientes', perfis: S, titulo: 'Clientes', html: `
     <ul><li>Os clientes vêm do PHC (não se duplicam). Para mudar um nome, mude-o no PHC. Clientes criados à mão pedem NIF válido.</li></ul>` },

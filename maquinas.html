@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 10:53 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 19:01 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -399,7 +399,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-08 10:53 UTC';
+const BUILD = '2026-12-08 19:01 UTC';
 const PAGINA = 'maquinas';
 
 const FIREBASE_CONFIG = {
@@ -1026,6 +1026,39 @@ const DESTINOS = [['same_equipment', 'Reutilizado no mesmo equipamento'], ['othe
 const nomeTipoInt = (k) => (TIPOS_INT.find((t) => t[0] === k) || [k, k])[1];
 const DIAS_AVISO = 60;
 
+// ---------- Código da máquina no cliente e observações para a AIPOR ----------
+// O código é o que o cliente dá à máquina (ex.: ACN-0056, AC_EXT3.2). Guarda-se como está, só sem espaços a mais.
+const limparCodigo = (c) => String(c || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+// variantes para a procura: «ACN-0056» também se encontra por «acn0056» e por «56»
+const pesqCodigo = (c) => c ? [c, c.replace(/[\s_-]/g, ''), c.replace(/(^|\D)0+(\d)/g, '$1$2')] : [];
+const FRASE_PESQUISA = 'Pesquisa e deteção de fugas usando dispositivos de deteção de gases, soluções de espuma com sabão e controlo visual e manual de todo o sistema.';
+const NOMES_DESTINO = { same_equipment: 'reutilizado no mesmo equipamento', other_equipment: 'reutilizado noutro equipamento', recycle: 'reciclagem', valued: 'valorização', destruction: 'destruição' };
+// Observações montadas a partir do que o técnico marcou; começam sempre pelo código da máquina no cliente (se existir).
+function textoObservacoes(codigo, o) {
+  const t = o.tipos || [], partes = [];
+  const kg = (n) => fmtQtd(n) + ' kg';
+  const resultado = () => o.fuga === true ? `Com Fuga${o.fugaLocal ? ': ' + o.fugaLocal.replace(/\.$/, '') : ''}.` : o.fuga === false ? 'Sem Fuga.' : '';
+  if (t.includes('instalation')) partes.push('Instalação de máquina nova.');
+  if (t.includes('search_or_leak_detection')) partes.push(FRASE_PESQUISA, resultado());
+  if (t.includes('leak_repair')) partes.push(`Reparação de fuga${o.fugaLocal ? ': ' + o.fugaLocal.replace(/\.$/, '') : ''}.`);
+  if (t.includes('accompaniment')) partes.push('Ação de acompanhamento após reparação de fuga.', t.includes('search_or_leak_detection') ? '' : resultado());
+  if (t.includes('verification_test')) partes.push('Teste de verificação do sistema de deteção de fugas.');
+  if (t.includes('fluid_charge') && o.carga) {
+    const total = (o.carga.virgem || 0) + (o.carga.reciclado || 0) + (o.carga.valorizado || 0);
+    if (total > 0) partes.push(`Carga de ${kg(total)} de ${(FLUIDO[o.carga.fluido] || {}).nome || 'fluido'}.`);
+  }
+  if (t.includes('fluid_recovery') && o.recuperadoKg > 0) partes.push(`Recuperação de ${kg(o.recuperadoKg)} de fluido${(o.destinos || []).length ? ' (' + o.destinos.map((d) => NOMES_DESTINO[d] || d).join(', ') + ')' : ''}.`);
+  if (t.includes('other') && o.outro) partes.push(o.outro.replace(/([^.!?])$/, '$1.'));
+  return [codigo, ...partes].filter(Boolean).join(' ');
+}
+// garante que as observações começam pelo código da máquina (o técnico pode ter apagado ou escrito à mão)
+function comCodigo(codigo, texto) {
+  const c = limparCodigo(codigo), t = String(texto || '').trim();
+  if (!c) return t;
+  const n = (x) => normalizar(x).replace(/[^a-z0-9.]/g, '').replace(/(^|\D)0+(\d)/g, '$1$2');
+  return n(t.slice(0, c.length + 4)).startsWith(n(c)) ? t : (c + ' ' + t).trim();
+}
+
 // ---------- Regras de verificação de fugas ----------
 // t CO2eq = carga (kg) × GWP / 1000. Isenta: < 5 t (hermeticamente fechada: < 10 t).
 // 5–50 t: 12 meses · 50–500 t: 6 meses · ≥ 500 t: 3 meses; com sistema de deteção de fugas, o dobro.
@@ -1100,7 +1133,7 @@ function mostrarBarra() {
 
 const htmlMaquina = (m) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), m: m.id })}" data-m="${esc(m.id)}">
-    <div class="li-topo"><span class="li-titulo">${esc([m.marca, m.modelo].filter(Boolean).join(' '))}${m.local ? ' · ' + esc(m.local) : ''}</span>${badgePeriodo(m)}</div>
+    <div class="li-topo"><span class="li-titulo">${m.codigoCliente ? `<b>${esc(m.codigoCliente)}</b> · ` : ''}${esc([m.marca, m.modelo].filter(Boolean).join(' '))}${m.local ? ' · ' + esc(m.local) : ''}</span>${badgePeriodo(m)}</div>
     <div class="li-sub">${esc(m.clienteNome)}${m.serie ? ' · S/N ' + esc(m.serie) : ''}</div>
     <div class="li-meta">${esc((FLUIDO[m.fluido] || {}).nome || '')} · ${esc(fmtKg(m.cargaKg))} · ${esc(fmtT(m.tco2))}${!m.ativo && m.inativaMotivo ? ' · ' + esc(m.inativaMotivo) : ''}</div>
     ${staff && m.aConfirmar && (m.avisos || []).length ? `<ul class="li-avisos">${m.avisos.slice(0, 3).map((a) => `<li>${esc(a)}</li>`).join('')}${m.avisos.length > 3 ? `<li>… e mais ${m.avisos.length - 3}</li>` : ''}</ul>` : ''}
@@ -1108,7 +1141,7 @@ const htmlMaquina = (m) => `
 const htmlIntervencao = (i) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), i: i.id })}" data-i="${esc(i.id)}">
     <div class="li-topo"><span class="li-titulo">${esc(fmtData(i.data))} · ${esc(i.clienteNome)}</span>${badgeEstado(i.aiporEstado)}</div>
-    <div class="li-sub">${esc([i.maquina?.marca, i.maquina?.modelo].filter(Boolean).join(' '))}${i.maquina?.serie ? ' · S/N ' + esc(i.maquina.serie) : ''}</div>
+    <div class="li-sub">${i.maquina?.codigoCliente ? esc(i.maquina.codigoCliente) + ' · ' : ''}${esc([i.maquina?.marca, i.maquina?.modelo].filter(Boolean).join(' '))}${i.maquina?.serie ? ' · S/N ' + esc(i.maquina.serie) : ''}</div>
     <div class="li-meta">${esc((i.tipos || []).map(nomeTipoInt).join(', '))} · ${esc(i.tecnicoNome || '')}</div>
   </a>`;
 
@@ -1156,7 +1189,7 @@ async function carregarLista(mais = false) {
 // máquinas do cliente: já estão todas carregadas, por isso filtra-se no telemóvel (sem leituras)
 function desenharCliente() {
   const ps = normalizar($('#fCli').value).split(/[^a-z0-9]+/).filter(Boolean);
-  const l = ps.length ? lista.filter((m) => { const t = normalizar([m.marca, m.modelo, m.serie, m.local, m.morada, m.proprietario, (FLUIDO[m.fluido] || {}).nome].join(' ')); return ps.every((p) => t.includes(p)); }) : lista;
+  const l = ps.length ? lista.filter((m) => { const t = normalizar([m.codigoCliente, ...pesqCodigo(m.codigoCliente), m.marca, m.modelo, m.serie, m.local, m.morada, m.proprietario, (FLUIDO[m.fluido] || {}).nome].join(' ')); return ps.every((p) => t.includes(p)); }) : lista;
   $('#lista').innerHTML = l.length ? l.map(htmlMaquina).join('')
     : `<div class="vazio">${lista.length ? 'Nenhuma máquina corresponde à procura.' : 'Este cliente ainda não tem máquinas registadas.'}</div>`;
 }
@@ -1223,6 +1256,7 @@ async function abrirMaquina(id, acao = '') {
       <dl class="dl">
         <div><dt>Cliente</dt><dd>${esc(m.clienteNome)}${m.proprietario && m.proprietario !== m.clienteNome ? `\n<span class="muted">Proprietário: ${esc(m.proprietario)}</span>` : ''}</dd></div>
         <div><dt>Localização</dt><dd>${esc(m.local || '—')}\n<span class="muted">${esc([m.morada, [m.codigoPostal, m.localidade].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span></dd></div>
+        ${m.codigoCliente ? `<div><dt>Código no cliente</dt><dd id="detCodigo"><b>${esc(m.codigoCliente)}</b></dd></div>` : ''}
         <div><dt>N.º de série</dt><dd id="detSerie">${esc(m.serie || '—')}${m.ano && m.ano !== '0000' ? ` · ${esc(m.ano)}` : ''}</dd></div>
         <div><dt>Potência</dt><dd>${esc([m.potE ? 'elétrica ' + fmtQtd(m.potE) + ' kW' : '', m.potC ? 'calor ' + fmtQtd(m.potC) + ' kW' : '', m.potF ? 'frio ' + fmtQtd(m.potF) + ' kW' : ''].filter(Boolean).join(' · ') || '—')}</dd></div>
         <div><dt>Fluido</dt><dd id="detFluido">${esc(f.nome || '—')} · ${esc(fmtKg(m.cargaKg))} · <b>${esc(fmtT(m.tco2))}</b>${m.hermetico ? '\n<span class="muted">Hermeticamente fechado</span>' : ''}</dd></div>
@@ -1285,6 +1319,7 @@ function formMaquina(m) {
         <label class="campo"><span>Proprietário do equipamento</span><input id="mProp" maxlength="120" value="${esc(v.proprietario || '')}" placeholder="Se for diferente do cliente"></label>
         <label class="campo"><span>Localização do equipamento *</span><input id="mLocal" maxlength="80" value="${esc(v.local || '')}" placeholder="ex.: Sala de reuniões, piso 1"></label>
       </div>
+      <label class="campo"><span>Código da máquina no cliente</span><input id="mCodigo" maxlength="40" autocomplete="off" value="${esc(v.codigoCliente || '')}" placeholder="ex.: ACN-0056 (como o cliente a identifica)"></label>
       <label class="campo"><span>Morada *</span><input id="mMorada" maxlength="150" value="${esc(v.morada || '')}"></label>
       <div class="grelha-2">
         <label class="campo"><span>Código postal *</span><input id="mCP" maxlength="8" inputmode="numeric" placeholder="0000-000" value="${esc(v.codigoPostal || '')}"></label>
@@ -1349,6 +1384,7 @@ function formMaquina(m) {
   const ler = () => {
     const num = (id) => r3(String($(id).value).replace(',', '.'));
     const d = {
+      codigoCliente: limparCodigo($('#mCodigo').value),
       proprietario: $('#mProp').value.trim(), local: $('#mLocal').value.trim(), morada: $('#mMorada').value.trim(),
       codigoPostal: $('#mCP').value.trim(), localidade: $('#mLoc').value.trim(),
       marca: $('#mMarca').value.trim(), modelo: $('#mModelo').value.trim(), serie: limparSerie($('#mSerie').value), ano: $('#mAno').value,
@@ -1389,7 +1425,7 @@ function formMaquina(m) {
         ultimaVerificacao: tsOuNull(d.ultimaVerificacao),
         acompanhamentoAte: novo ? null : (m.acompanhamentoAte || null),
         ativo: novo ? true : m.ativo,
-        pesquisa: tokensPesquisa(cliente.nome, d.proprietario, d.marca, d.modelo, d.serie, d.local, d.localidade).slice(0, 400),
+        pesquisa: tokensPesquisa(cliente.nome, d.proprietario, d.marca, d.modelo, d.serie, d.local, d.localidade, ...pesqCodigo(d.codigoCliente)).slice(0, 400),
         avisos: [], aConfirmar: false,
         atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
       };
@@ -1425,6 +1461,12 @@ function formIntervencao(m) {
       <h3>Tipo de intervenção *</h3>
       <div class="check-grelha">${TIPOS_INT.map(([k, t]) => `<label><input type="checkbox" data-t="${k}"> ${esc(t)}</label>`).join('')}</div>
       <label class="campo oculto" id="iOutroWrap"><span>Descreva a outra intervenção *</span><textarea id="iOutro" maxlength="500" rows="2"></textarea></label>
+      <div class="oculto" id="iFugaWrap">
+        <h3>Resultado da verificação *</h3>
+        <div class="check-grelha"><label><input type="radio" name="iFuga" value="0"> Sem fuga</label><label><input type="radio" name="iFuga" value="1"> Com fuga</label></div>
+      </div>
+      <label class="campo oculto" id="iFugaLocalWrap"><span>Onde estava a fuga</span><input id="iFugaLocal" maxlength="150" placeholder="ex.: porca da válvula de serviço"></label>
+      <p class="aguarda-phc oculto" id="iNotaFuga">Encontrou fuga: marque também «Reparação de fugas» se a reparou.</p>
       <p class="aguarda-phc oculto" id="iNotaRep">Depois de uma reparação de fugas, tem de fazer uma ação de acompanhamento até um mês depois.</p>
     </div>
     <div class="cartao oculto" id="iCargaWrap">
@@ -1444,22 +1486,46 @@ function formIntervencao(m) {
       <label class="campo oculto" id="iDestrWrap"><span>Onde foi destruído *</span><textarea id="iDestr" maxlength="500" rows="2"></textarea></label>
     </div>
     <div class="cartao">
-      <label class="campo" style="margin:0"><span>Observações</span><textarea id="iComent" maxlength="2000" rows="3"></textarea></label>
+      <label class="campo" style="margin:0"><span>Observações (vão para a AIPOR)</span><textarea id="iComent" maxlength="2000" rows="6"></textarea></label>
+      <p class="muted" id="iComentNota" style="margin:6px 0 0">Preenchido automaticamente com o que marcou. Pode acrescentar ou corrigir.</p>
+      <button class="btn oculto" type="button" id="iRepor" style="margin-top:6px">Repor texto automático</button>
     </div>
     <div class="msg-erro" id="iErro"></div>
     <div class="acoes"><button class="btn" id="iCancelar">Cancelar</button><button class="btn btn-primario" id="iGuardar">Guardar intervenção</button></div>`, 'Máquina', { m: m.id });
   $('#iCancelar').onclick = () => irPara({ m: m.id });
   const tipos = () => $$('[data-t]').filter((c) => c.checked).map((c) => c.dataset.t);
   const destinos = () => $$('[data-dest]').filter((c) => c.checked).map((c) => c.dataset.dest);
+  const numI = (id) => r3(String($(id).value).replace(',', '.'));
+  const fugaSel = () => { const r = $$('[name="iFuga"]').find((x) => x.checked); return r ? r.value === '1' : null; };
+  const pedeResultado = (t) => t.includes('search_or_leak_detection') || t.includes('accompaniment');
+  const lerObs = () => {
+    const t = tipos();
+    return {
+      tipos: t, fuga: pedeResultado(t) ? fugaSel() : null, fugaLocal: $('#iFugaLocal').value.trim(),
+      carga: t.includes('fluid_charge') ? { fluido: $('#iFluidoC').value, virgem: numI('#iVirgem'), reciclado: numI('#iReciclado'), valorizado: numI('#iValorizado') } : null,
+      recuperadoKg: t.includes('fluid_recovery') ? numI('#iRecuperado') : 0, destinos: destinos(), outro: $('#iOutro').value.trim(),
+    };
+  };
+  let editado = false;
+  const gerar = () => { if (!editado) $('#iComent').value = textoObservacoes(m.codigoCliente, lerObs()); };
+  $('#iComent').addEventListener('input', () => { editado = true; $('#iRepor').classList.remove('oculto'); $('#iComentNota').textContent = 'Texto alterado à mão: já não é atualizado automaticamente.'; });
+  $('#iRepor').onclick = () => { editado = false; gerar(); $('#iRepor').classList.add('oculto'); $('#iComentNota').textContent = 'Preenchido automaticamente com o que marcou. Pode acrescentar ou corrigir.'; };
   const mostrarSeccoes = () => {
     const t = tipos();
+    const comFuga = pedeResultado(t) && fugaSel() === true;
+    $('#iFugaWrap').classList.toggle('oculto', !pedeResultado(t));
+    $('#iFugaLocalWrap').classList.toggle('oculto', !(comFuga || t.includes('leak_repair')));
+    $('#iNotaFuga').classList.toggle('oculto', !(comFuga && !t.includes('leak_repair')));
     $('#iOutroWrap').classList.toggle('oculto', !t.includes('other'));
     $('#iCargaWrap').classList.toggle('oculto', !t.includes('fluid_charge'));
     $('#iRecWrap').classList.toggle('oculto', !t.includes('fluid_recovery'));
     $('#iNotaRep').classList.toggle('oculto', !(t.includes('leak_repair') && !t.includes('accompaniment')));
     $('#iDestrWrap').classList.toggle('oculto', !destinos().includes('destruction'));
   };
-  $$('[data-t], [data-dest]').forEach((c) => c.onchange = mostrarSeccoes);
+  $$('[data-t], [data-dest], [name="iFuga"]').forEach((c) => c.onchange = () => { $('#iErro').textContent = ''; mostrarSeccoes(); gerar(); });
+  ['#iFugaLocal', '#iOutro', '#iVirgem', '#iReciclado', '#iValorizado', '#iRecuperado'].forEach((sel) => $(sel).addEventListener('input', gerar));
+  $('#iFluidoC').addEventListener('change', gerar);
+  gerar();
 
   $('#iGuardar').onclick = () => {
     const erro = (t) => { $('#iErro').textContent = t; };
@@ -1469,6 +1535,7 @@ function formIntervencao(m) {
     if (!data || data > addDias(new Date(), 1)) return erro('Indique a data da intervenção (não pode ser no futuro).');
     if (!t.length) return erro('Escolha pelo menos um tipo de intervenção.');
     if (t.includes('other') && $('#iOutro').value.trim().length < 3) return erro('Descreva a outra intervenção.');
+    if (pedeResultado(t) && fugaSel() === null) return erro('Indique o resultado da verificação: sem fuga ou com fuga.');
     const carga = t.includes('fluid_charge') ? { fluido: $('#iFluidoC').value, virgem: num('#iVirgem'), reciclado: num('#iReciclado'), valorizado: num('#iValorizado') } : null;
     if (carga && !(carga.virgem + carga.reciclado + carga.valorizado > 0)) return erro('Indique quanto fluido carregou (kg).');
     const recuperadoKg = t.includes('fluid_recovery') ? num('#iRecuperado') : 0;
@@ -1477,13 +1544,14 @@ function formIntervencao(m) {
     if (destinos().includes('destruction') && $('#iDestr').value.trim().length < 3) return erro('Indique onde foi destruído o fluido.');
     comBotao($('#iGuardar'), async () => {
       const snap = {};
-      for (const k of ['proprietario', 'local', 'morada', 'codigoPostal', 'localidade', 'marca', 'modelo', 'serie', 'ano', 'potE', 'potC', 'potF', 'tipoInstalacao', 'hermetico', 'fluido', 'cargaKg', 'tco2']) snap[k] = m[k] ?? '';
+      for (const k of ['codigoCliente', 'proprietario', 'local', 'morada', 'codigoPostal', 'localidade', 'marca', 'modelo', 'serie', 'ano', 'potE', 'potC', 'potF', 'tipoInstalacao', 'hermetico', 'fluido', 'cargaKg', 'tco2']) snap[k] = m[k] ?? '';
       const iv = {
         maquinaId: m.id, clienteId: m.clienteId, clienteNome: m.clienteNome, maquina: snap,
         data: Timestamp.fromDate(data), tipos: t, outroDescricao: t.includes('other') ? $('#iOutro').value.trim() : '',
         carga, recuperadoKg, destinos: t.includes('fluid_recovery') ? destinos() : [],
         destruicaoDescricao: destinos().includes('destruction') ? $('#iDestr').value.trim() : '',
-        comentarios: $('#iComent').value.trim(),
+        comentarios: comCodigo(m.codigoCliente, $('#iComent').value).slice(0, 2000),
+        fuga: pedeResultado(t) ? fugaSel() : null, fugaLocal: $('#iFugaLocal').value.trim(),
         folhaId: ctx.folha || '', folhaNumero: (ctxCliente && ctxCliente.folhaNumero) || '',
         tecnicoUid: sessao.uid, tecnicoNome: sessao.nome || sessao.email,
         aiporEstado: 'Por lançar',
@@ -1582,9 +1650,9 @@ async function abrirIntervencao(id) {
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detTitulo">Intervenção de ${esc(fmtData(i.data))}</h1><span class="tipo">${esc(i.tecnicoNome || '')}${i.folhaNumero ? ' · ' + esc(nFO(i.folhaNumero)) : ''}</span></div>${badgeEstado(i.aiporEstado)}</div>
       <dl class="dl">
-        <div><dt>Máquina</dt><dd><a href="${pagina('maquinas', { ...ctxParams(), m: i.maquinaId })}" id="linkMaquina">${esc([m.marca, m.modelo].filter(Boolean).join(' '))}</a>\n<span class="muted">S/N ${esc(m.serie || '—')} · ${esc(m.local || '')}</span></dd></div>
+        <div><dt>Máquina</dt><dd><a href="${pagina('maquinas', { ...ctxParams(), m: i.maquinaId })}" id="linkMaquina">${m.codigoCliente ? esc(m.codigoCliente) + ' · ' : ''}${esc([m.marca, m.modelo].filter(Boolean).join(' '))}</a>\n<span class="muted">S/N ${esc(m.serie || '—')} · ${esc(m.local || '')}</span></dd></div>
         <div><dt>Cliente</dt><dd>${esc(i.clienteNome)}</dd></div>
-        <div><dt>Intervenção</dt><dd id="detTipos">${esc((i.tipos || []).map(nomeTipoInt).join(', '))}${i.outroDescricao ? '\n' + esc(i.outroDescricao) : ''}</dd></div>
+        <div><dt>Intervenção</dt><dd id="detTipos">${esc((i.tipos || []).map(nomeTipoInt).join(', '))}${i.outroDescricao ? '\n' + esc(i.outroDescricao) : ''}${i.fuga === true ? '\n<b>Com fuga</b>' + (i.fugaLocal ? ': ' + esc(i.fugaLocal) : '') : i.fuga === false ? '\nSem fuga' : ''}</dd></div>
         ${carga ? `<div><dt>Fluido carregado</dt><dd>${esc((FLUIDO[i.carga.fluido] || {}).nome || '')} · ${esc(carga)}</dd></div>` : ''}
         ${i.recuperadoKg ? `<div><dt>Fluido recuperado</dt><dd>${esc(fmtKg(i.recuperadoKg))}\n<span class="muted">${esc((i.destinos || []).map((k) => (DESTINOS.find((x) => x[0] === k) || [k, k])[1]).join(', '))}${i.destruicaoDescricao ? ' — ' + esc(i.destruicaoDescricao) : ''}</span></dd></div>` : ''}
         ${i.comentarios ? `<div><dt>Observações</dt><dd>${esc(i.comentarios)}</dd></div>` : ''}
@@ -1914,7 +1982,8 @@ async function impImportar() {
 function impAjustes(a) {
   const ids = Object.keys(a.maquinas || {});
   const nIn = ids.filter((k) => a.maquinas[k].inativa).length;
-  $('#impResumo').innerHTML = `<p style="margin:0 0 8px">Correções para <b>${ids.length}</b> máquinas importadas: <b>${nIn}</b> desinstaladas segundo a AIPOR; nas restantes, avisos revistos.</p>
+  const nCod = ids.filter((k) => a.maquinas[k].codigoCliente).length;
+  $('#impResumo').innerHTML = `<p style="margin:0 0 8px">Correções para <b>${ids.length}</b> máquinas importadas${nIn ? `: <b>${nIn}</b> desinstaladas segundo a AIPOR` : ''}${nCod ? `; <b>${nCod}</b> com o código da máquina no cliente (só preenche onde ainda está vazio)` : ''}; avisos revistos.</p>
     <button class="btn btn-primario" id="impAplicar">Aplicar correções</button><p id="impAjProg" class="muted"></p>`;
   $('#impClientes').innerHTML = '';
   $('#impAplicar').onclick = () => comBotao($('#impAplicar'), async () => {
@@ -1926,6 +1995,10 @@ function impAjustes(a) {
         if (!s.exists()) { naoExiste++; continue; }
         const m = s.data();
         const mud = { atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+        if (aj.codigoCliente && !m.codigoCliente) {
+          mud.codigoCliente = limparCodigo(aj.codigoCliente);
+          mud.pesquisa = tokensPesquisa(m.clienteNome, m.proprietario, m.marca, m.modelo, m.serie, m.local, m.localidade, ...pesqCodigo(mud.codigoCliente)).slice(0, 400);
+        }
         if (aj.inativa) {
           if (m.ativo || !m.inativaMotivo) Object.assign(mud, { ativo: false, inativaMotivo: aj.inativa, proximaVerificacao: null, avisos: [], aConfirmar: false });
         } else {

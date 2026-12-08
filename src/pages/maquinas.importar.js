@@ -256,7 +256,8 @@ async function impImportar() {
 function impAjustes(a) {
   const ids = Object.keys(a.maquinas || {});
   const nIn = ids.filter((k) => a.maquinas[k].inativa).length;
-  $('#impResumo').innerHTML = `<p style="margin:0 0 8px">Correções para <b>${ids.length}</b> máquinas importadas: <b>${nIn}</b> desinstaladas segundo a AIPOR; nas restantes, avisos revistos.</p>
+  const nCod = ids.filter((k) => a.maquinas[k].codigoCliente).length;
+  $('#impResumo').innerHTML = `<p style="margin:0 0 8px">Correções para <b>${ids.length}</b> máquinas importadas${nIn ? `: <b>${nIn}</b> desinstaladas segundo a AIPOR` : ''}${nCod ? `; <b>${nCod}</b> com o código da máquina no cliente (só preenche onde ainda está vazio)` : ''}; avisos revistos.</p>
     <button class="btn btn-primario" id="impAplicar">Aplicar correções</button><p id="impAjProg" class="muted"></p>`;
   $('#impClientes').innerHTML = '';
   $('#impAplicar').onclick = () => comBotao($('#impAplicar'), async () => {
@@ -268,6 +269,10 @@ function impAjustes(a) {
         if (!s.exists()) { naoExiste++; continue; }
         const m = s.data();
         const mud = { atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+        if (aj.codigoCliente && !m.codigoCliente) {
+          mud.codigoCliente = limparCodigo(aj.codigoCliente);
+          mud.pesquisa = tokensPesquisa(m.clienteNome, m.proprietario, m.marca, m.modelo, m.serie, m.local, m.localidade, ...pesqCodigo(mud.codigoCliente)).slice(0, 400);
+        }
         if (aj.inativa) {
           if (m.ativo || !m.inativaMotivo) Object.assign(mud, { ativo: false, inativaMotivo: aj.inativa, proximaVerificacao: null, avisos: [], aConfirmar: false });
         } else {
