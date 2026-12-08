@@ -84,6 +84,7 @@ if (sessao.perfil === 'master' && !ctx.cliente) {
 }
 function mostrarBarra() {
   $('#barra').classList.toggle('oculto', !!ctx.cliente);
+  $('#barraCli').classList.toggle('oculto', !ctx.cliente);
   $('#procWrap').classList.toggle('oculto', modo() !== 'procurar');
   $('#btnNova').classList.toggle('oculto', !(staff || ctx.cliente));
 }
@@ -139,9 +140,18 @@ async function carregarLista(mais = false) {
     if (md === 'cliente') lista.sort((a, b) => (b.ativo - a.ativo) || String(a.local).localeCompare(String(b.local)));
     $('#maisWrap').classList.toggle('oculto', !paginado || docs.length < PAGINA_TAM);
     const vazio = { cliente: 'Este cliente ainda não tem máquinas registadas.', procurar: 'Nenhuma máquina encontrada.', verificar: 'Nenhuma máquina para verificar nos próximos ' + DIAS_AVISO + ' dias.', aipor: 'Nenhuma intervenção por lançar na AIPOR.', confirmar: 'Nenhuma máquina com dados a confirmar.', minhas: 'Ainda não registou intervenções.' }[md];
+    if (md === 'cliente') { desenharCliente(); return; }
     $('#lista').innerHTML = lista.length ? lista.map(intervs ? htmlIntervencao : htmlMaquina).join('') : `<div class="vazio">${esc(vazio)}</div>`;
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
+// máquinas do cliente: já estão todas carregadas, por isso filtra-se no telemóvel (sem leituras)
+function desenharCliente() {
+  const ps = normalizar($('#fCli').value).split(/[^a-z0-9]+/).filter(Boolean);
+  const l = ps.length ? lista.filter((m) => { const t = normalizar([m.marca, m.modelo, m.serie, m.local, m.morada, m.proprietario, (FLUIDO[m.fluido] || {}).nome].join(' ')); return ps.every((p) => t.includes(p)); }) : lista;
+  $('#lista').innerHTML = l.length ? l.map(htmlMaquina).join('')
+    : `<div class="vazio">${lista.length ? 'Nenhuma máquina corresponde à procura.' : 'Este cliente ainda não tem máquinas registadas.'}</div>`;
+}
+$('#fCli').addEventListener('input', () => { if (modo() === 'cliente') desenharCliente(); });
 $('#lista').addEventListener('click', (ev) => {
   const a = ev.target.closest('a[data-m], a[data-i]');
   if (!a || ev.metaKey || ev.ctrlKey) return;

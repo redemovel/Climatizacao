@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 10:48 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-08 10:53 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -372,6 +372,7 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
   </div>
   <p class="muted" style="margin-top:-6px" id="subLista">Equipamentos com gases fluorados: verificação de fugas e intervenções (fichas da AIPOR).</p>
   <div id="contexto"></div>
+  <div class="barra oculto" id="barraCli"><input id="fCli" type="search" placeholder="Procurar: marca, modelo, n.º de série ou local" autocomplete="off"></div>
   <div class="barra" id="barra">
     <select id="fModo" aria-label="Ver"></select>
     <div class="linha-proc" id="procWrap"><input id="fTexto" placeholder="Cliente, marca, modelo ou n.º de série" autocomplete="off"><button class="btn" id="btnProcurar">Procurar</button></div>
@@ -398,7 +399,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-08 10:48 UTC';
+const BUILD = '2026-12-08 10:53 UTC';
 const PAGINA = 'maquinas';
 
 const FIREBASE_CONFIG = {
@@ -1092,6 +1093,7 @@ if (sessao.perfil === 'master' && !ctx.cliente) {
 }
 function mostrarBarra() {
   $('#barra').classList.toggle('oculto', !!ctx.cliente);
+  $('#barraCli').classList.toggle('oculto', !ctx.cliente);
   $('#procWrap').classList.toggle('oculto', modo() !== 'procurar');
   $('#btnNova').classList.toggle('oculto', !(staff || ctx.cliente));
 }
@@ -1147,9 +1149,18 @@ async function carregarLista(mais = false) {
     if (md === 'cliente') lista.sort((a, b) => (b.ativo - a.ativo) || String(a.local).localeCompare(String(b.local)));
     $('#maisWrap').classList.toggle('oculto', !paginado || docs.length < PAGINA_TAM);
     const vazio = { cliente: 'Este cliente ainda não tem máquinas registadas.', procurar: 'Nenhuma máquina encontrada.', verificar: 'Nenhuma máquina para verificar nos próximos ' + DIAS_AVISO + ' dias.', aipor: 'Nenhuma intervenção por lançar na AIPOR.', confirmar: 'Nenhuma máquina com dados a confirmar.', minhas: 'Ainda não registou intervenções.' }[md];
+    if (md === 'cliente') { desenharCliente(); return; }
     $('#lista').innerHTML = lista.length ? lista.map(intervs ? htmlIntervencao : htmlMaquina).join('') : `<div class="vazio">${esc(vazio)}</div>`;
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
+// máquinas do cliente: já estão todas carregadas, por isso filtra-se no telemóvel (sem leituras)
+function desenharCliente() {
+  const ps = normalizar($('#fCli').value).split(/[^a-z0-9]+/).filter(Boolean);
+  const l = ps.length ? lista.filter((m) => { const t = normalizar([m.marca, m.modelo, m.serie, m.local, m.morada, m.proprietario, (FLUIDO[m.fluido] || {}).nome].join(' ')); return ps.every((p) => t.includes(p)); }) : lista;
+  $('#lista').innerHTML = l.length ? l.map(htmlMaquina).join('')
+    : `<div class="vazio">${lista.length ? 'Nenhuma máquina corresponde à procura.' : 'Este cliente ainda não tem máquinas registadas.'}</div>`;
+}
+$('#fCli').addEventListener('input', () => { if (modo() === 'cliente') desenharCliente(); });
 $('#lista').addEventListener('click', (ev) => {
   const a = ev.target.closest('a[data-m], a[data-i]');
   if (!a || ev.metaKey || ev.ctrlKey) return;

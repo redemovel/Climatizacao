@@ -1338,6 +1338,10 @@ teste('máquinas: técnico, a partir da folha, regista intervenção (deteção 
     await page.click('#btnMaquinas');
     await page.waitForSelector('#lista a[data-m="maq1"]');
     assert((await page.textContent('#subLista')).includes('Santa Clara'), 'contexto do cliente');
+    await page.fill('#fCli', 'xyz-nada');
+    await page.waitForFunction(() => !document.querySelector('#lista a[data-m]'));
+    await page.fill('#fCli', 'dk9900');
+    await page.waitForSelector('#lista a[data-m="maq1"]');
     await semOverflow(page, 'máquinas do cliente ' + vp.width);
     await page.click('#lista a[data-m="maq1"]');
     await page.waitForSelector('#btnIntervencao');
