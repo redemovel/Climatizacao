@@ -14,6 +14,15 @@ const SECCOES = [
       <li>Se algo parecer desatualizado: puxe o ecrã para baixo, ou no computador carregue <b>Ctrl+F5</b>.</li>
     </ol>` },
 
+  { id: 'mensagens', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Mensagens nas folhas de obra', html: `
+    <ul>
+      <li>Em cada folha há o quadro <b>Mensagens</b>: escreva ao escritório (ou ao técnico) sobre essa obra — pedir orçamento, material, mudar a data… Pode marcar uma etiqueta: <b>Pedido de orçamento</b>, <b>Material</b>, <b>Agendamento</b> ou <b>Urgente</b>.</li>
+      <li>Vê a conversa quem tem a folha: o técnico responsável, o backoffice e o Master. Fica tudo registado na folha.</li>
+      <li>Quando há mensagens novas, o menu <b>Mensagens</b> mostra um número vermelho e a <b>Agenda</b> mostra-as no topo, ao entrar. As folhas com mensagens por ler têm uma barra vermelha nas listas.</li>
+      <li>Abrir a folha marca a conversa como lida. Se não puder tratar já, carregue em <b>«Marcar como não lida»</b>: continua no menu até a voltar a abrir.</li>
+      <li>Em <b>Mensagens › Todas</b> encontra o registo de todas as conversas, da mais recente para a mais antiga.</li>
+    </ul>` },
+
   // ---------- Técnico ----------
   { id: 'agenda', perfis: T, titulo: '1. A minha agenda', html: `
     <ul>

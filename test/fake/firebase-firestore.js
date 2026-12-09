@@ -28,6 +28,7 @@ const SENT = '__sentinela';
 export const serverTimestamp = () => ({ [SENT]: 'serverTimestamp' });
 export const arrayUnion = (...v) => ({ [SENT]: 'arrayUnion', v });
 export const increment = (n) => ({ [SENT]: 'increment', n });
+export const arrayRemove = (...v) => ({ [SENT]: 'arrayRemove', v });
 export const deleteField = () => ({ [SENT]: 'delete' });
 
 // ---------- (de)serialização ----------
@@ -52,6 +53,7 @@ function resolverSentinelas(novo, antigo, agora) {
     const v = novo[k];
     if (v && v[SENT] === 'serverTimestamp') out[k] = agora;
     else if (v && v[SENT] === 'arrayUnion') { const base = (antigo && antigo[k]) || []; out[k] = [...base, ...v.v.filter((x) => !base.some((b) => JSON.stringify(cod(b)) === JSON.stringify(cod(x))))]; }
+    else if (v && v[SENT] === 'arrayRemove') { const base = (antigo && antigo[k]) || []; out[k] = base.filter((b) => !v.v.some((x) => JSON.stringify(cod(b)) === JSON.stringify(cod(x)))); }
     else if (v && v[SENT] === 'increment') out[k] = ((antigo && antigo[k]) || 0) + v.n;
     else if (v && v[SENT] === 'delete') out[k] = undefined;
     else {
@@ -180,6 +182,15 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (!s.uid) negar('sem sessão');
   const mf = /^folhas\/([^/]+)\/fotos$/.exec(colecao);
   if (mf) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + mf[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('fotos de outra folha'); }
+  const mm = /^folhas\/([^/]+)\/mensagens$/.exec(colecao);
+  if (mm) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + mm[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('mensagens de outra folha'); }
+  if (colecao === 'conversas') {
+    if (STAFF.includes(s.perfil)) return;
+    if (s.perfil !== 'tecnico') negar('conversas');
+    if (consulta) { if (consulta.some((c) => c.k === 'where' && ['participantes', 'porLer'].includes(c.campo) && c.op === 'array-contains' && c.valor === s.uid)) return; negar('técnico tem de filtrar conversas por participantes/porLer'); }
+    if (!docRaw || (docRaw.participantes || []).includes(s.uid) || (docRaw.porLer || []).includes(s.uid)) return;
+    negar('conversa de outra folha');
+  }
   if (colecao === 'orcamentos') { if (s.perfil === 'master') return; negar('orçamentos só master'); }
   if (colecao === 'config') { if (s.perfil === 'master') return; negar('config só master'); }
   if (colecao === 'colaboradores') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('colaboradores'); }
@@ -371,6 +382,30 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (!depois.nome || !['Técnico', 'Ajudante', 'Aprendiz'].includes(depois.funcao) || typeof depois.ativo !== 'boolean') negar('colaborador inválido');
     return;
   }
+  if (colecao === 'folhas' && path.includes('/mensagens/')) {
+    const fo = dbRaw['folhas/' + id];
+    const pode = STAFF.includes(s.perfil) || (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid);
+    if (!pode) negar('mensagens: folha de outro técnico');
+    if (antes) negar('mensagens não se alteram nem apagam');
+    if (depois.autorUid !== s.uid || typeof depois.texto !== 'string' || !depois.texto.trim() || depois.texto.length > 2000) negar('mensagem inválida');
+    return;
+  }
+  if (colecao === 'conversas') {
+    const fo = dbRaw['folhas/' + id];
+    const membro = STAFF.includes(s.perfil) || (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid);
+    if (!depois) negar('conversas não se apagam');
+    const mud = Object.keys({ ...(antes || {}), ...depois }).filter((k) => JSON.stringify(cod((antes || {})[k])) !== JSON.stringify(cod(depois[k])));
+    if (antes && mud.every((k) => k === 'porLer')) {
+      const a = new Set(antes.porLer || []), d = new Set(depois.porLer || []);
+      const dif = [...a].filter((x) => !d.has(x)).concat([...d].filter((x) => !a.has(x)));
+      if (!dif.every((x) => x === s.uid)) negar('só marca lida/não lida para si');
+      if (!(membro || (antes.participantes || []).includes(s.uid))) negar('não participa');
+      return;
+    }
+    if (!membro) negar('conversa: só quem vê a folha');
+    if (depois.ultimaPorUid !== s.uid || depois.folhaId !== id || !Array.isArray(depois.participantes) || !depois.participantes.includes(s.uid) || (depois.porLer || []).includes(s.uid)) negar('conversa inválida');
+    return;
+  }
   if (colecao === 'folhas' && path.includes('/fotos/')) {
     const fo = dbRaw['folhas/' + id];
     if (!fo) negar('folha não existe');
@@ -497,12 +532,31 @@ function aplicar(db, op, agora) {
   regraEscrever(db, op.ref.path, antes, depois);
   if (depois) db[op.ref.path] = cod(depois); else delete db[op.ref.path];
 }
+const ouvintes = new Set();
 function commit(ops) {
   const db = lerDB();
   const agora = Timestamp.now();
   for (const op of ops) aplicar(db, op, agora); // lança antes de gravar → atómico
   gravarDB(db);
   contarEscritas(ops.length);
+  setTimeout(() => { for (const o of [...ouvintes]) o(); }, 0);
+}
+// onSnapshot: corre já e depois de cada escrita (nesta página)
+export function onSnapshot(alvo, cb, cbErro) {
+  let ativo = true, ultimo = null;
+  const correr = () => {
+    if (!ativo) return;
+    try {
+      const sn = alvo.type === 'query' || alvo.type === 'collection' ? executarConsulta(alvo.type === 'query' ? alvo : query(alvo)) : null;
+      const chave = JSON.stringify(sn ? sn.docs.map((d) => [d.id, cod(d.data())]) : null);
+      if (chave === ultimo) return;
+      ultimo = chave;
+      if (sn) cb(sn);
+    } catch (e) { ativo = false; ouvintes.delete(correr); if (cbErro) cbErro(e); }
+  };
+  ouvintes.add(correr);
+  setTimeout(correr, 0);
+  return () => { ativo = false; ouvintes.delete(correr); };
 }
 export async function setDoc(ref, dados, opcoes = {}) { await espera(); commit([{ tipo: 'set', ref, dados, merge: !!opcoes.merge }]); }
 export async function updateDoc(ref, dados) { await espera(); commit([{ tipo: 'update', ref, dados }]); }

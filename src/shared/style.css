@@ -350,3 +350,26 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .maq-varias { border-top: 1px solid var(--linha); padding: 10px 0; display: grid; gap: 6px; }
 .maq-varias:first-child { border-top: 0; }
 #barraSel .btn { flex: 0 0 auto; }
+
+/* mensagens */
+#nav a { position: relative; }
+.nav-badge { position: absolute; top: 4px; left: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d92d20; color: #fff; font-size: .7rem; line-height: 18px; text-align: center; font-weight: 700; }
+@media (min-width: 900px) { .nav-badge { position: static; margin-left: -4px; } }
+.msg-lista { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; padding: 2px; }
+.msg { max-width: 88%; padding: 8px 10px; border-radius: 12px; background: #f1f3f5; align-self: flex-start; overflow-wrap: anywhere; }
+.msg.minha { align-self: flex-end; background: var(--azul-claro); }
+.msg .msg-cab { font-size: .75rem; color: var(--texto-2); margin-bottom: 2px; }
+.msg .msg-txt { white-space: pre-wrap; }
+.etq { display: inline-block; font-size: .7rem; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #fff3cd; color: #7a5a00; margin-right: 4px; }
+.etq.urgente { background: #fde2e1; color: #b42318; }
+.etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.etiquetas button { border: 1px solid var(--linha, #d0d5dd); background: #fff; border-radius: 16px; padding: 5px 10px; font-size: .8rem; min-height: 32px; }
+.etiquetas button.sel { background: var(--azul); color: #fff; border-color: var(--azul); }
+.compor { display: flex; gap: 8px; align-items: flex-end; }
+.compor textarea { flex: 1; min-height: 44px; max-height: 160px; }
+.li-porler { border-left: 4px solid #d92d20 !important; }
+.ponto-msg { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #d92d20; margin-right: 6px; vertical-align: middle; }
+.caixa-msg { border-left: 4px solid #d92d20; }
+.caixa-msg ul { list-style: none; margin: 0; padding: 0; }
+.caixa-msg li a { display: block; padding: 8px 0; border-top: 1px solid #eee; text-decoration: none; color: inherit; }
+.caixa-msg li:first-child a { border-top: 0; }

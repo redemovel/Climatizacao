@@ -161,7 +161,7 @@ teste('sessão: sem login, páginas internas redirecionam para o login', async (
 // =====================================================================
 // MENU POR PERFIL
 // =====================================================================
-for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'ajuda']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'contratos', 'clientes', 'ajuda']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'ajuda']]]) {
+for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'ajuda']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'contratos', 'clientes', 'ajuda']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'ajuda']]]) {
   teste(`menu: ${quem} vê ${menus.join(', ')}`, async () => {
     const { ctx, page } = await contexto();
     await entrar(page, quem);
@@ -1554,6 +1554,60 @@ teste('máquinas: várias de uma vez a partir da folha (verificação de fugas);
       'true|true|true|false|true|0001', 'resultado e observações por máquina');
     const m2 = await fake(page, () => window.__fake.doc('maquinas/maq2'));
     assert(m2.ultimaVerificacao, 'última verificação atualizada');
+    semErros(page); await ctx.close();
+  }
+});
+
+teste('mensagens: técnico pede orçamento na folha; escritório vê ao entrar, responde, marca como não lida', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    igual(await page.isVisible('#navMsg'), false, 'sem mensagens por ler');
+    await page.goto(BASE + '/folhas.html?id=fo001');
+    await page.waitForSelector('#cartaoMsg');
+    await page.waitForFunction(() => document.querySelector('#msgLista')?.textContent.includes('Ainda não há'));
+    await page.click('#msgEtq [data-etq="Pedido de orçamento"]');
+    await page.fill('#msgTexto', 'Compressor avariado: preciso de orçamento para substituição.');
+    await semOverflow(page, 'mensagens ' + vp.width);
+    await page.click('#btnEnviarMsg');
+    await page.waitForSelector('#msgLista .msg.minha');
+    igual(await page.inputValue('#msgTexto'), '', 'caixa limpa');
+    const conv = await fake(page, () => window.__fake.doc('conversas/fo001'));
+    igual([conv.porLer.slice().sort().join(','), conv.participantes.includes('u-tec1'), conv.n, conv.ultimaEtiqueta].join('|'), 'u-bo,u-master|true|1|Pedido de orçamento', 'conversa');
+    await captura(page, 'mensagens-folha-' + vp.width);
+    // o escritório entra: vê na agenda e no menu
+    await page.click('#btnSair');
+    await entrar(page, 'backoffice');
+    await page.waitForSelector('#caixaMsgCartao');
+    assert((await page.textContent('#caixaMsgCartao')).includes('Compressor avariado'), 'caixa na agenda');
+    await page.waitForSelector('#navMsg:not(.oculto)');
+    igual((await page.textContent('#navMsg')).trim(), '1', 'contador no menu');
+    await captura(page, 'mensagens-agenda-' + vp.width);
+    await page.click('#caixaMsgCartao li a');
+    await page.waitForSelector('#msgLista .msg');
+    await page.waitForFunction(() => !(window.__fake.doc('conversas/fo001').porLer || []).includes('u-bo'));
+    await page.fill('#msgTexto', 'Orçamento pedido ao fornecedor. Amanhã dou notícias.');
+    await page.click('#btnEnviarMsg');
+    await page.waitForFunction(() => document.querySelectorAll('#msgLista .msg').length === 2);
+    // marcar como não lida: não volta a ficar lida enquanto está aberta
+    await page.click('#btnNaoLida');
+    await page.waitForFunction(() => (window.__fake.doc('conversas/fo001').porLer || []).includes('u-bo'));
+    await page.waitForTimeout(400);
+    assert((await fake(page, () => window.__fake.doc('conversas/fo001').porLer)).includes('u-bo'), 'continua não lida');
+    await page.goto(BASE + '/mensagens.html');
+    await page.waitForSelector('[data-conv="fo001"].li-porler');
+    await semOverflow(page, 'página mensagens ' + vp.width);
+    await captura(page, 'mensagens-pagina-' + vp.width);
+    await page.click('[data-marcar="fo001"]');
+    await page.waitForFunction(() => !document.querySelector('[data-conv="fo001"]'));
+    await page.click('#segMsg [data-v="todas"]');
+    await page.waitForSelector('[data-conv="fo001"]');
+    // o técnico tem a resposta por ler; a lista de folhas assinala-a
+    await page.click('#btnSair');
+    await entrar(page, 'tecnico1');
+    await page.waitForSelector('#navMsg:not(.oculto)');
+    await page.goto(BASE + '/folhas.html');
+    await page.waitForSelector('#lista [data-id="fo001"].li-porler');
     semErros(page); await ctx.close();
   }
 });

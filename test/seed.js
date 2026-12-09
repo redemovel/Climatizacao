@@ -203,6 +203,7 @@ function gerar() {
     stock: 3, reservadoPHC: 0, emGuiasPHC: 0, resGuias: 1, origem: 'phc', pesquisa: ['ft', 'ftx', 'ftxp', 'ftxp3', 'ftxp35', 'ar', 'co', 'con', 'cond', 'da', 'dai', 'daik', 'daiki', 'daikin'] };
   db['series/K123456'] = { serie: 'K123456', artigoId: 'FTXP35', ref: 'FTXP35', estado: 'guia', guiaId: 'g1', guiaNumero: '353/' + ano, folhaId: '', folhaNumero: '', uid: 'u-bo' };
   db['listas/viaturas'] = { itens: ['AV-78-ER', 'BB-86-IN'] };
+  db['listas/escritorio'] = { uids: ['u-bo', 'u-master'] };
   // guia comunicada (com código AT) do João para o cliente da fo003, com 50 m de tubo
   const c3 = clientes[2];
   db['guias/g1'] = { numero: '353/' + ano, codigoAT: '19948614006', estado: 'Comunicada', armazem: 99,

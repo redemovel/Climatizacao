@@ -156,3 +156,15 @@ $('#hoje').onclick = () => { base = inicioDia(new Date()); carregar(); };
 $('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregar(true));
 
 carregar();
+
+// ---------- Mensagens por ler (ao entrar): folhas com mensagens novas ----------
+function desenharCaixaMsg() {
+  const l = [...MSG_POR_LER.values()];
+  $('#caixaMsg').innerHTML = l.length ? `<div class="cartao caixa-msg" id="caixaMsgCartao">
+    <div class="cab-cartao"><h3 style="margin:0">Mensagens por ler (${l.length})</h3><a class="btn btn-peq" href="${pagina('mensagens')}">Ver todas</a></div>
+    <ul>${l.slice(0, 5).map((c) => `<li><a href="${pagina('folhas', { id: c.folhaId || c.id, msg: 1 })}"><b>${esc(nFO(c.folhaNumero) || '')} · ${esc(c.clienteNome || '')}</b>
+      <br><span class="muted">${c.ultimaEtiqueta ? `<span class="etq${c.ultimaEtiqueta === 'Urgente' ? ' urgente' : ''}">${esc(c.ultimaEtiqueta)}</span>` : ''}${esc(c.ultimaPorNome || '')}: ${esc((c.ultimaTexto || '').slice(0, 90))}</span></a></li>`).join('')}</ul>
+    ${l.length > 5 ? `<p class="muted" style="margin:6px 0 0">e mais ${l.length - 5}…</p>` : ''}</div>` : '';
+}
+document.addEventListener('mensagens', desenharCaixaMsg);
+desenharCaixaMsg();

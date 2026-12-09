@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
-  limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion, deleteDoc,
+  limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion, arrayRemove, deleteDoc, onSnapshot,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
 const ENV = '@@ENV@@';          // 'prod' ou 'dev'
@@ -205,6 +205,7 @@ const ICONES = {
   faturacao: '<svg viewBox="0 0 24 24"><path d="M5 2h14v20l-2.5-1.5L14 22l-2-1.5L10 22l-2.5-1.5L5 22zm3 5v1.6h8V7zm0 4v1.6h8V11zm0 4v1.6h5V15z"/></svg>',
   contratos: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zm8 1v5h5M9 12h8v1.5H9zm0 3h8v1.5H9zm0 3h5v1.5H9z"/></svg>',
   guias: '<svg viewBox="0 0 24 24"><path d="M1 5h13v11H1zm14 4h4l4 4v3h-8zM5 19.5a2 2 0 1 1 0-.01zm13 0a2 2 0 1 1 0-.01z"/></svg>',
+  mensagens: '<svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2zm2 5v2h12V8zm0 4v2h8v-2z"/></svg>',
   ajuda: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 17h-2v-2h2zm2.1-7.7-.9.9c-.8.7-1.2 1.3-1.2 2.8h-2v-.5c0-1.1.4-2.1 1.2-2.8l1.2-1.3a1.9 1.9 0 0 0-1.4-3.3A2 2 0 0 0 10 9H8a4 4 0 0 1 8 0c0 .9-.4 1.6-.9 2.3z"/></svg>',
   utilizadores: '<svg viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5zm0 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm0 8c2 0 6 1 6 3v.5A10 10 0 0 1 12 21a10 10 0 0 1-6-2.5V18c0-2 4-3 6-3z"/></svg>',
 };
@@ -214,6 +215,7 @@ const MENU = [
   { id: 'guias', label: 'Guias', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'registos', label: 'Compras', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'maquinas', label: 'Máquinas', curto: 'Máquinas', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'mensagens', label: 'Mensagens', curto: 'Mensag.', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'contratos', label: 'Contratos', perfis: ['master', 'backoffice'] },
   { id: 'clientes', label: 'Clientes', perfis: ['master', 'backoffice'] },
   { id: 'orcamentos', label: 'Orçamentos', curto: 'Orçam.', perfis: ['master'] },
@@ -230,7 +232,7 @@ function montarCabecalho() {
     <button class="btn-sair" id="btnSair" title="Terminar sessão">Sair</button>`;
   $('#btnSair').onclick = async () => { await signOut(auth); location.replace(pagina('index')); };
   $('#nav').innerHTML = MENU.filter((m) => m.perfis.includes(SESSAO.perfil)).map((m) =>
-    `<a href="${pagina(m.id)}" class="${m.id === PAGINA ? 'ativo' : ''}" data-menu="${m.id}">${ICONES[m.id]}<span>${esc(m.curto || m.label)}</span></a>`).join('');
+    `<a href="${pagina(m.id)}" class="${m.id === PAGINA ? 'ativo' : ''}" data-menu="${m.id}">${ICONES[m.id]}<span>${esc(m.curto || m.label)}</span>${m.id === 'mensagens' ? '<b class="nav-badge oculto" id="navMsg"></b>' : ''}</a>`).join('');
 }
 
 // Garante sessão iniciada com perfil ativo. Sem sessão → login. Sem perfil → login (mostra o UID).
@@ -255,6 +257,7 @@ function iniciarPagina({ perfis = null } = {}) {
         return;
       }
       document.body.classList.add('perfil-' + SESSAO.perfil);
+      if (['master', 'backoffice', 'tecnico'].includes(SESSAO.perfil)) { vigiarMensagens(); if (SESSAO.perfil === 'master') atualizarEscritorio(); }
       resolve(SESSAO);
     });
   });
@@ -619,4 +622,74 @@ async function carregarTecnicos() {
   for (const d of [...a.docs, ...b.docs]) mapa.set(d.id, { uid: d.id, ...d.data() });
   _tecnicos = [...mapa.values()].sort((x, y) => (x.nome || '').localeCompare(y.nome || '', 'pt'));
   return _tecnicos;
+}
+
+
+// ===================== Mensagens nas folhas de obra =====================
+// folhas/{id}/mensagens/{m}: {texto, etiqueta, autorUid, autorNome, autorPerfil, criadoEm} — não se alteram nem apagam.
+// conversas/{folhaId}: resumo da conversa da folha — quem participa (escritório + técnico da folha) e `porLer` (quem ainda
+// não leu a última mensagem). «Marcar como não lida» volta a pôr o próprio uid em `porLer`.
+// listas/escritorio: uids do Master e do backoffice ativos (o Master atualiza ao entrar) — para o técnico saber a quem avisar.
+const ETIQUETAS_MSG = ['Pedido de orçamento', 'Material', 'Agendamento', 'Urgente'];
+let MSG_POR_LER = new Map();   // folhaId → conversa por ler (atualizado em tempo real)
+let _msgUnsub = null;
+function vigiarMensagens() {
+  if (_msgUnsub) return;
+  try {
+    _msgUnsub = onSnapshot(query(collection(db, 'conversas'), where('porLer', 'array-contains', SESSAO.uid), orderBy('ultimaEm', 'desc'), limit(50)), (sn) => {
+      MSG_POR_LER = new Map(sn.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
+      const b = document.getElementById('navMsg');
+      if (b) { b.textContent = MSG_POR_LER.size > 9 ? '9+' : String(MSG_POR_LER.size); b.classList.toggle('oculto', !MSG_POR_LER.size); }
+      marcarListaMsg();
+      document.dispatchEvent(new CustomEvent('mensagens', { detail: MSG_POR_LER }));
+    }, (e) => console.warn('mensagens:', e.message));
+  } catch (e) { console.warn('mensagens:', e.message); }
+}
+// assinala nas listas (folhas, agenda) as folhas com mensagens por ler
+function marcarListaMsg() {
+  for (const el of document.querySelectorAll('#lista [data-id], #equipa [data-id]')) el.classList.toggle('li-porler', MSG_POR_LER.has(el.dataset.id));
+}
+// os scripts de módulo correm com a página já lida: ligar já
+for (const id of ['lista', 'equipa']) {
+  const el = document.getElementById(id);
+  if (el) new MutationObserver(() => { if (MSG_POR_LER.size) marcarListaMsg(); }).observe(el, { childList: true, subtree: id === 'equipa' });
+}
+async function atualizarEscritorio() {
+  try {
+    if (sessionStorage.getItem('escritorioOk') === SESSAO.uid) return;
+    const sn = await getDocs(query(collection(db, 'utilizadores'), where('perfil', 'in', ['master', 'backoffice']), limit(30)));
+    const uids = sn.docs.filter((d) => d.data().ativo === true).map((d) => d.id).sort();
+    const atual = await getDoc(doc(db, 'listas', 'escritorio'));
+    if (!atual.exists() || JSON.stringify((atual.data().uids || []).slice().sort()) !== JSON.stringify(uids)) {
+      await setDoc(doc(db, 'listas', 'escritorio'), { uids, atualizadoEm: serverTimestamp() });
+    }
+    sessionStorage.setItem('escritorioOk', SESSAO.uid);
+  } catch (e) { console.warn('escritório:', e.message); }
+}
+let _escritorio = null;
+async function uidsEscritorio() {
+  if (_escritorio) return _escritorio;
+  try { const s = await getDoc(doc(db, 'listas', 'escritorio')); _escritorio = s.exists() ? (s.data().uids || []) : []; } catch (e) { _escritorio = []; }
+  return _escritorio;
+}
+// envia uma mensagem na folha e avisa os outros participantes (numa só escrita)
+async function enviarMensagem(f, texto, etiqueta = '') {
+  const t = String(texto || '').trim().slice(0, 2000);
+  if (!t) throw new Error('Escreva a mensagem.');
+  const conv = await getDoc(doc(db, 'conversas', f.id)).catch(() => null);
+  const ant = conv && conv.exists() ? conv.data() : null;
+  const participantes = [...new Set([...(await uidsEscritorio()), ...(ant ? ant.participantes || [] : []), f.tecnicoUid, SESSAO.uid].filter(Boolean))].slice(0, 30);
+  const b = writeBatch(db);
+  const ref = doc(collection(db, 'folhas', f.id, 'mensagens'));
+  b.set(ref, { texto: t, etiqueta: ETIQUETAS_MSG.includes(etiqueta) ? etiqueta : '', autorUid: SESSAO.uid, autorNome: SESSAO.nome || SESSAO.email, autorPerfil: SESSAO.perfil, criadoEm: serverTimestamp() });
+  b.set(doc(db, 'conversas', f.id), {
+    folhaId: f.id, folhaNumero: f.numero || '', clienteNome: f.clienteNome || '', tecnicoUid: f.tecnicoUid || '',
+    participantes, porLer: participantes.filter((u) => u !== SESSAO.uid),
+    n: ((ant && ant.n) || 0) + 1, ultimaEm: serverTimestamp(), ultimaTexto: t.slice(0, 160), ultimaPorUid: SESSAO.uid, ultimaPorNome: SESSAO.nome || SESSAO.email,
+    ultimaEtiqueta: ETIQUETAS_MSG.includes(etiqueta) ? etiqueta : '',
+  });
+  await b.commit();
+}
+async function marcarConversa(folhaId, lida) {
+  await updateDoc(doc(db, 'conversas', folhaId), { porLer: lida ? arrayRemove(SESSAO.uid) : arrayUnion(SESSAO.uid) });
 }

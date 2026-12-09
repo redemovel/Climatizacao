@@ -241,6 +241,7 @@ function renderDetalhe() {
         ${tel ? `<a class="btn btn-sec" href="${esc(tel)}">Ligar</a>` : '<span></span>'}
         ${mapa ? `<a class="btn btn-sec" href="${esc(mapa)}" target="_blank" rel="noopener">Navegar</a>` : ''}</div>` : ''}
     </div>
+    ${htmlMensagens(f)}
     <div class="cartao">
       <h3 style="margin-top:0">Estado</h3>
       ${pend ? `<div class="pendencia" id="pendencia"><b>Pendente — ${esc(pend.motivo)}</b>${pend.nota ? `<div>${esc(pend.nota)}</div>` : ''}
@@ -296,6 +297,7 @@ function renderDetalhe() {
   if (obsPorGravar !== null && $('#obs')) $('#obs').value = obsPorGravar;
   if (relPorGravar !== null && $('#relatorio')) $('#relatorio').value = relPorGravar;
   ligarTrabalho();
+  ligarMensagens(f);
   ligarRelatorioCliente();
   $$('[data-estado]').forEach((b) => b.onclick = () => mudarEstado(b.dataset.estado, b));
   if ($('#selCorrigir')) $('#selCorrigir').onchange = (ev) => { const e = ev.target.value; ev.target.value = ''; if (e) mudarEstado(e, null); };
