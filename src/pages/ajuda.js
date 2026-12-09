@@ -25,6 +25,14 @@ const SECCOES = [
       <li>Em <b>Mensagens › Todas</b> encontra o registo de todas as conversas, da mais recente para a mais antiga.</li>
     </ul>` },
 
+  { id: 'fecho', perfis: ['master', 'tecnico'], titulo: 'Fecho do dia', html: `
+    <ul>
+      <li>Na primeira vez que abre a app em cada dia útil, aparece o <b>Fecho</b> do dia útil anterior: as horas que registou em cada folha e o total.</li>
+      <li>Se o total não for <b>8 horas</b>, escreva porquê (oficina, ajuda a um colega noutra folha, consulta…).</li>
+      <li>Aparece também o material das guias desse dia que <b>não foi aplicado</b> em nenhuma folha. Se o aplicou, carregue em «Registar primeiro nas folhas» e registe-o; se não, confirme cada linha com o visto.</li>
+      <li>Ao carregar em «Confirmar e enviar», o Master recebe um email com o resumo. Só aparece uma vez por dia.</li>
+    </ul>` },
+
   { id: 'documentos', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Documentos na folha de obra', html: `
     <ul>
       <li>No quadro <b>Documentos</b> da folha, carregue em <b>+ Documento</b> e escolha um ou vários ficheiros: fotografia de uma peça, manual de instruções, projeto, PDF, Word, Excel… (até 25 MB cada). No telemóvel pode tirar a fotografia na hora.</li>

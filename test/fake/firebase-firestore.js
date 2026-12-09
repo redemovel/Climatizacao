@@ -188,6 +188,7 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (mm) { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('mensagens'); }
   if (colecao === 'conversas') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('conversas'); }
   if (colecao === 'avisos') { if (STAFF.includes(s.perfil)) return; negar('avisos'); }
+  if (colecao === 'fechos') { if (STAFF.includes(s.perfil)) return; if (!consulta && ['master', 'backoffice', 'tecnico'].includes(s.perfil) && new RegExp('^' + s.uid + '_').test(id || '')) return; negar('fechos'); }
   if (colecao === 'dispositivos') { if (!consulta && docRaw && docRaw.uid === s.uid) return; if (!docRaw && !consulta) return; negar('dispositivos'); }
   if (colecao === 'orcamentos') { if (s.perfil === 'master') return; negar('orçamentos só master'); }
   if (colecao === 'config') { if (s.perfil === 'master') return; negar('config só master'); }
@@ -339,6 +340,11 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (!staff || id !== 'sincronizar' || !depois || depois.estado !== 'Pedido' || depois.pedidoPor !== s.uid) negar('controlo');
     return;
   }
+  if (colecao === 'fechos') {
+    if (antes || !depois || !['master', 'backoffice', 'tecnico'].includes(s.perfil)) negar('fechos só se criam');
+    if (depois.uid !== s.uid || id !== s.uid + '_' + depois.dia || typeof depois.horas !== 'number' || (depois.justificacao || '').length > 1000) negar('fecho inválido');
+    return;
+  }
   if (colecao === 'avisos') {
     if (antes || !depois || !['master', 'backoffice', 'tecnico'].includes(s.perfil)) negar('avisos só se criam (equipa)');
     if (depois.estado !== 'Pendente' || depois.criadoPor !== s.uid || !Array.isArray(depois.uids) || !depois.uids.length || depois.uids.length > 30 || (depois.texto || '').length > 200 || (depois.titulo || '').length > 120) negar('aviso inválido');
@@ -352,7 +358,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
   }
   if (colecao === 'emails') {
     if (antes || !depois) negar('emails só se criam');
-    if (depois.tipo === 'mensagem') {
+    if (depois.tipo === 'mensagem' || depois.tipo === 'fecho') {
       const eq = dbRaw['listas/equipa'];
       if (!['master', 'backoffice', 'tecnico'].includes(s.perfil) || depois.folhaId !== '' || !eq || !(eq.emailsAviso || []).includes(depois.para) || depois.criadoPor !== s.uid || depois.estado !== 'Pendente') negar('email de mensagem inválido');
       return;

@@ -383,3 +383,9 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .doc-info a { font-weight: 600; overflow-wrap: anywhere; }
 
 .aviso-apa { margin: 0 0 12px; font-size: .95rem; }
+
+/* fecho do dia */
+.fecho-lista { list-style: none; margin: 0; padding: 0; }
+.fecho-lista li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
+.fecho-lista li:first-child { border-top: 0; }
+.fecho-mat .tarefa { align-items: flex-start; }

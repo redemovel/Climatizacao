@@ -59,17 +59,18 @@ let browser;
 const MOVEIS = [{ width: 375, height: 740 }, { width: 414, height: 860 }];
 const DESKTOP = { width: 1280, height: 860 };
 
-async function contexto({ viewport = MOVEIS[0], sdkReal = false } = {}) {
+async function contexto({ viewport = MOVEIS[0], sdkReal = false, fecho = false } = {}) {
   const ctx = await browser.newContext({ viewport, timezoneId: 'Europe/Lisbon', locale: 'pt-PT', hasTouch: viewport.width < 600, isMobile: viewport.width < 600 });
   const { db, users } = seed.gerar();
-  await ctx.addInitScript(({ db, users, idx }) => {
+  await ctx.addInitScript(({ db, users, idx, fecho }) => {
     window.__fakeIndexes = idx;
+    if (!fecho) window.__SEM_FECHO_TESTE = true;   // o fecho do dia só aparece no teste dele
     if (!localStorage.getItem('__fake_seeded')) {
       localStorage.setItem('__fake_db', JSON.stringify(db));
       localStorage.setItem('__fake_auth_users', JSON.stringify(users));
       localStorage.setItem('__fake_seeded', '1');
     }
-  }, { db, users, idx: INDICES });
+  }, { db, users, idx: INDICES, fecho });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => {
     const url = route.request().url();
     const m = url.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\/(firebase-[a-z]+\.js)$/);
@@ -1756,6 +1757,59 @@ teste('máquinas: fluido R-22 na lista; intervenção fica fora da AIPOR; aviso 
   await page.selectOption('#fModo', 'aipor');
   await page.waitForFunction(() => !document.querySelector('#lista').textContent.includes('A carregar'));
   igual(await contar(page, `#lista [data-i="${id}"]`), 0, 'não aparece em «Por lançar na AIPOR»');
+  semErros(page); await ctx.close();
+});
+
+teste('fecho do dia: técnico confirma horas (≠ 8 h justifica) e material da guia não aplicado; email ao Master', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0], fecho: true });
+  // dia útil anterior (como a app o calcula) com 6 h na FO 1 e uma guia desse dia com material por aplicar
+  await ctx.addInitScript(() => { window.__FECHO_TESTE = true; });
+  await entrar(page, 'tecnico1');
+  await page.waitForSelector('#fechoOk');
+  await page.evaluate(() => document.querySelector('.modal-fundo').remove());
+  const iso = await page.evaluate(() => {
+    const hoje = new Date(); let x = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1);
+    const fer = (a) => ['01-01', '04-25', '05-01', '06-10', '08-15', '10-05', '11-01', '12-01', '12-08', '12-25'].map((y) => a + '-' + y);
+    const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    for (let n = 0; n < 10 && (x.getDay() === 0 || x.getDay() === 6 || fer(x.getFullYear()).includes(iso(x))); n++) x = new Date(x.getFullYear(), x.getMonth(), x.getDate() - 1);
+    return iso(x);
+  });
+  await fake(page, (iso) => {
+    const db = window.__fake.db();
+    const [a, m, d] = iso.split('-').map(Number);
+    const ts = { __ts: new Date(a, m - 1, d, 12).getTime() };
+    const f = db['folhas/fo001'];
+    const colab = Object.entries(db).find(([k, v]) => k.startsWith('colaboradores/') && v.uid === 'u-tec1');
+    window.__fake.set('folhas/fo001', { ...f, tempos: [{ id: 't1', data: ts, inicio: '09:00', fim: '15:00', horas: 6, equipa: [{ id: colab[0].split('/')[1], nome: 'João Silva', funcao: 'Técnico' }], uid: 'u-tec1' }] });
+    window.__fake.set('guias/gfecho', { clienteId: 'phc-1234', clienteNome: 'Lar', tecnicoUid: 'u-tec1', tecnicoNome: 'João Silva', viatura: 'AV-78-ER', estado: 'Comunicada', numero: '388/2026', codigoAT: 'X',
+      dataSaida: { __ts: new Date(a, m - 1, d, 8).getTime() }, criadoEm: { __ts: new Date(a, m - 1, d, 8).getTime() }, historico: [],
+      linhas: [{ id: 'l1', ref: 'CABO3G', design: 'Cabo 3G1,5', unidade: 'm', qtd: 20, consumido: 12, devolvido: 0, consumos: [] }] });
+  }, iso);
+  await page.evaluate(() => localStorage.removeItem('fecho_u-tec1'));
+  await page.goto(BASE + '/agenda.html');
+  await page.waitForSelector('#fechoOk');
+  assert((await page.textContent('#fechoTotal')).includes('6 h'), 'total 6 h');
+  assert((await page.textContent('.modal')).includes('Cabo 3G1,5'), 'material por aplicar');
+  igual(await contar(page, '.modal [data-fechar]'), 0, 'não se fecha sem confirmar');
+  await semOverflow(page, 'fecho');
+  await captura(page, 'fecho-dia-375');
+  await page.click('#fechoOk');
+  assert((await page.textContent('#fechoErro')).includes('Justifique'), 'pede justificação');
+  await page.fill('#fechoJust', 'Tarde na oficina a preparar material.');
+  await page.click('#fechoOk');
+  assert((await page.textContent('#fechoErro')).includes('Confirme cada linha'), 'pede o visto no material');
+  await page.check('[data-mat="0"]');
+  await page.click('#fechoOk');
+  await page.waitForSelector('.modal', { state: 'detached' });
+  const r = await fake(page, (iso) => ({ f: window.__fake.doc('fechos/u-tec1_' + iso), e: Object.keys(window.__fake.db()).filter((k) => k.startsWith('emails/')).map((k) => window.__fake.doc(k)).filter((e) => e.tipo === 'fecho') }), iso);
+  igual([r.f.horas, r.f.justificacao.slice(0, 5), r.f.materiais.length, r.f.materiais[0].porAplicar].join('|'), '6|Tarde|1|8', 'fecho gravado');
+  igual(r.e.length, 1, 'email ao Master');
+  assert(r.e[0].para === 'rbastos@redemovel.pt' && r.e[0].html.includes('Tarde na oficina') && r.e[0].html.includes('Cabo 3G1,5') && r.e[0].assunto.includes('6 h'), 'email com o resumo');
+  // não volta a pedir
+  await page.goto(BASE + '/folhas.html');
+  await page.waitForSelector('#lista .lista-item');
+  await page.waitForTimeout(500);
+  igual(await contar(page, '#fechoOk'), 0, 'só uma vez por dia');
   semErros(page); await ctx.close();
 });
 

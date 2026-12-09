@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-09 (3) — mensagens vistas por toda a equipa; email ao Master; avisos no telemóvel (avisos, dispositivos)
+// Atualizado: 2026-12-09 (4) — fecho do dia dos técnicos (fechos; email ao Master)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -280,6 +280,21 @@ service cloud.firestore {
       allow delete: if membroDaEquipa() && resource.data.uid == request.auth.uid;
     }
 
+    // ---------- Fecho do dia dos técnicos: horas do dia útil anterior (justificação se ≠ 8 h) e material das guias não aplicado ----------
+    match /fechos/{id} {
+      allow get: if eStaff() || (membroDaEquipa() && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}'));
+      allow list: if eStaff();
+      allow create: if membroDaEquipa() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.dia is string && request.resource.data.dia.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && id == request.auth.uid + '_' + request.resource.data.dia
+        && request.resource.data.horas is number
+        && request.resource.data.justificacao is string && request.resource.data.justificacao.size() <= 1000
+        && request.resource.data.folhas is list && request.resource.data.folhas.size() <= 30
+        && request.resource.data.materiais is list && request.resource.data.materiais.size() <= 60
+        && request.resource.data.criadoEm == request.time;
+      allow update, delete: if false;
+    }
+
     // ---------- Colaboradores (nome e função para os registos de tempo; sem preços) ----------
     function colaboradorValido(d) {
       return d.nome is string && d.nome.size() >= 2 && d.nome.size() <= 120
@@ -440,7 +455,7 @@ service cloud.firestore {
 
     // ---------- Emails a enviar (relatório ao cliente): a PontePHC envia pelo Exchange e marca o estado ----------
     function emailValido(d) {
-      return d.tipo in ['relatorio', 'agendamento', 'orcamento', 'mensagem'] && d.estado == 'Pendente'
+      return d.tipo in ['relatorio', 'agendamento', 'orcamento', 'mensagem', 'fecho'] && d.estado == 'Pendente'
         && d.para is string && d.para.matches('^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$')
         && d.assunto is string && d.assunto.size() <= 200
         && d.html is string && d.html.size() <= 300000
@@ -451,11 +466,11 @@ service cloud.firestore {
     match /emails/{id} {
       allow read: if eStaff();
       // técnico: só para folhas suas
-      // mensagem de um técnico: email ao Master (só para os endereços de aviso da lista da equipa)
-      allow create: if emailValido(request.resource.data) && request.resource.data.tipo == 'mensagem'
+      // mensagem ou fecho do dia de um técnico: email ao Master (só para os endereços de aviso da lista da equipa)
+      allow create: if emailValido(request.resource.data) && request.resource.data.tipo in ['mensagem', 'fecho']
         && ativo() && perfil() in ['master', 'backoffice', 'tecnico'] && request.resource.data.folhaId == ''
         && request.resource.data.para in get(/databases/$(database)/documents/listas/equipa).data.emailsAviso;
-      allow create: if emailValido(request.resource.data) && request.resource.data.tipo != 'mensagem'
+      allow create: if emailValido(request.resource.data) && !(request.resource.data.tipo in ['mensagem', 'fecho'])
         && (request.resource.data.tipo != 'orcamento' || eMaster())
         && (eStaff() || (eTecnico() && request.resource.data.tipo == 'relatorio'
             && get(/databases/$(database)/documents/folhas/$(request.resource.data.folhaId)).data.tecnicoUid == request.auth.uid));

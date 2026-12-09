@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 12:09 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 14:34 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -401,6 +401,12 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 
 .aviso-apa { margin: 0 0 12px; font-size: .95rem; }
 
+/* fecho do dia */
+.fecho-lista { list-style: none; margin: 0; padding: 0; }
+.fecho-lista li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
+.fecho-lista li:first-child { border-top: 0; }
+.fecho-mat .tarefa { align-items: flex-start; }
+
 </style>
 </head>
 <body class="env-prod pagina-folhas">
@@ -447,7 +453,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-09 12:09 UTC';
+const BUILD = '2026-12-09 14:34 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -594,14 +600,15 @@ function toast(msg, tipo = 'info', ms = 3500) {
 }
 
 // Modal genérico (folha inferior no telemóvel). Devolve o elemento do conteúdo.
-function abrirModal(titulo, html, { aoFechar } = {}) {
+function abrirModal(titulo, html, { aoFechar, fixo = false } = {}) {
   fecharModal();
   const fundo = document.createElement('div');
   fundo.className = 'modal-fundo';
   fundo.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
-    <div class="modal-topo"><h2>${esc(titulo)}</h2><button class="btn-icone" data-fechar aria-label="Fechar">✕</button></div>
+    <div class="modal-topo"><h2>${esc(titulo)}</h2>${fixo ? '' : '<button class="btn-icone" data-fechar aria-label="Fechar">✕</button>'}</div>
     <div class="modal-corpo">${html}</div></div>`;
-  fundo.addEventListener('click', (ev) => { if (ev.target === fundo || ev.target.closest('[data-fechar]')) { fecharModal(); aoFechar && aoFechar(); } });
+  // fixo: só fecha pelos botões do próprio conteúdo
+  if (!fixo) fundo.addEventListener('click', (ev) => { if (ev.target === fundo || ev.target.closest('[data-fechar]')) { fecharModal(); aoFechar && aoFechar(); } });
   document.body.appendChild(fundo);
   document.body.classList.add('com-modal');
   return $('.modal-corpo', fundo);
@@ -697,6 +704,7 @@ function iniciarPagina({ perfis = null } = {}) {
       }
       document.body.classList.add('perfil-' + SESSAO.perfil);
       if (['master', 'backoffice', 'tecnico'].includes(SESSAO.perfil)) { vigiarMensagens(); if (SESSAO.perfil === 'master') atualizarEscritorio(); }
+      if (SESSAO.perfil === 'tecnico' && !window.__SEM_FECHO_TESTE) setTimeout(() => verificarFechoDia(), 300);
       resolve(SESSAO);
     });
   });
@@ -1240,6 +1248,118 @@ function ligarAvisos(redesenhar) {
   });
   if (off) off.onclick = () => comBotao(off, async () => { await desligarAvisos(); toast('Avisos desligados neste telemóvel.', 'ok'); redesenhar(); });
   if (nao) nao.onclick = () => { localStorage.setItem('avisosDispensado', SESSAO.uid); redesenhar(); };
+}
+
+
+// ===================== Fecho do dia (técnicos) =====================
+// Na 1.ª entrada de cada dia útil, o técnico confirma o dia útil anterior: total de horas registadas nas folhas
+// (se ≠ 8 h, justifica) e o material das guias desse dia que não foi aplicado em folhas (visto em cada linha).
+// Fica em fechos/{uid}_{AAAA-MM-DD} e segue um email ao Master com o resumo.
+const HORAS_DIA = 8;
+const fmtHorasDia = (h) => (Math.round((Number(h) || 0) * 100) / 100).toLocaleString('pt-PT') + ' h';
+function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(ano, mes - 1, dia);
+}
+// feriados nacionais (Portugal)
+function feriadosPT(ano) {
+  const p = pascoa(ano), f = (d) => isoLocal(d);
+  return new Set(['01-01', '04-25', '05-01', '06-10', '08-15', '10-05', '11-01', '12-01', '12-08', '12-25'].map((x) => `${ano}-${x}`)
+    .concat([f(addDias(p, -2)), f(p), f(addDias(p, 60))]));
+}
+function diaUtil(d) { const w = d.getDay(); return w !== 0 && w !== 6 && !feriadosPT(d.getFullYear()).has(isoLocal(d)); }
+function diaUtilAnterior(d) { let x = addDias(inicioDia(d), -1); for (let n = 0; n < 10 && !diaUtil(x); n++) x = addDias(x, -1); return x; }
+async function resumoDia(dia) {
+  const iso = isoLocal(dia);
+  const mesmoDia = (t) => t && isoLocal(paraData(t)) === iso;
+  let colabId = null;
+  try { const c = await getDocs(query(collection(db, 'colaboradores'), where('uid', '==', SESSAO.uid), limit(1))); colabId = c.docs[0] ? c.docs[0].id : null; } catch (e) { /* sem ficha de colaborador */ }
+  // horas: tempos desse dia nas folhas do técnico em que ele esteve na equipa
+  const fs = await getDocs(query(collection(db, 'folhas'), where('tecnicoUid', '==', SESSAO.uid), orderBy('criadoEm', 'desc'), limit(60)));
+  const folhas = [];
+  for (const d of fs.docs) {
+    const f = d.data();
+    const h = (f.tempos || []).filter((t) => mesmoDia(t.data) && ((t.equipa || []).length ? t.equipa.some((p) => p.id === colabId) : t.uid === SESSAO.uid))
+      .reduce((s, t) => s + (Number(t.horas) || 0), 0);
+    if (h > 0) folhas.push({ id: d.id, numero: f.numero, cliente: f.clienteNome, horas: Math.round(h * 100) / 100 });
+  }
+  const total = Math.round(folhas.reduce((s, f) => s + f.horas, 0) * 100) / 100;
+  // material: guias que saíram nesse dia, ainda abertas, com linhas por aplicar
+  const gs = await getDocs(query(collection(db, 'guias'), where('tecnicoUid', '==', SESSAO.uid), where('estado', '==', 'Comunicada'), orderBy('criadoEm', 'desc'), limit(30)));
+  const materiais = [];
+  for (const d of gs.docs) {
+    const g = d.data();
+    if (!mesmoDia(g.dataSaida)) continue;
+    for (const l of g.linhas || []) {
+      const falta = Math.round(((Number(l.qtd) || 0) - (Number(l.consumido) || 0) - (Number(l.devolvido) || 0)) * 1000) / 1000;
+      if (falta > 0) materiais.push({ guiaId: d.id, guia: g.numero || '', linha: l.id, ref: l.ref, design: l.design, unidade: l.unidade || '', qtd: Number(l.qtd) || 0, porAplicar: falta });
+    }
+  }
+  return { iso, folhas, total, materiais };
+}
+async function verificarFechoDia(forcar = false) {
+  try {
+    const hoje = new Date();
+    if (!forcar && !diaUtil(hoje) && !window.__FECHO_TESTE) return;
+    const dia = diaUtilAnterior(hoje), iso = isoLocal(dia), chave = `fecho_${SESSAO.uid}`;
+    if (!forcar && localStorage.getItem(chave) === iso) return;
+    const ja = await getDoc(doc(db, 'fechos', `${SESSAO.uid}_${iso}`));
+    if (ja.exists()) { localStorage.setItem(chave, iso); return; }
+    const r = await resumoDia(dia);
+    const precisaJust = Math.abs(r.total - HORAS_DIA) > 0.01;
+    const nomeDia = dia.toLocaleDateString('pt-PT', { weekday: 'long' });
+    const c = abrirModal(`Fecho de ${nomeDia}, ${fmtData(dia)}`, `
+      <p style="margin-top:0">Antes de começar o dia, confirme o dia útil anterior.</p>
+      <h3 style="margin:8px 0 4px">Horas registadas</h3>
+      ${r.folhas.length ? `<ul class="fecho-lista">${r.folhas.map((f) => `<li><span>${esc(nFO(f.numero))} · ${esc(f.cliente || '')}</span><b>${esc(fmtHorasDia(f.horas))}</b></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Nenhuma hora registada nas suas folhas.</p>'}
+      <p style="margin:6px 0" id="fechoTotal"><b>Total: ${esc(fmtHorasDia(r.total))}</b>${precisaJust ? ` <span class="etq urgente">≠ ${HORAS_DIA} h</span>` : ' ✓'}</p>
+      ${precisaJust ? `<label class="campo"><span>Porque não tem ${HORAS_DIA} horas? *</span><textarea id="fechoJust" maxlength="1000" rows="3" placeholder="ex.: manhã na oficina; ajudei o colega na FO 1830; consulta médica…"></textarea></label>` : ''}
+      <h3 style="margin:12px 0 4px">Material das guias por aplicar</h3>
+      ${r.materiais.length ? `<p class="muted" style="margin:0 0 6px">Saiu nas guias desse dia e não foi aplicado em nenhuma folha. Se foi aplicado, registe-o na folha antes de confirmar.</p>
+        <div class="fecho-mat">${r.materiais.map((m, k) => `<label class="tarefa"><input type="checkbox" data-mat="${k}"> <span><b>${esc(fmtQtd(m.porAplicar))} ${esc(m.unidade)}</b> ${esc(m.ref)} — ${esc(m.design)}<br><span class="muted">Guia ${esc(m.guia || '')} · confirmo que <b>não foi aplicado</b></span></span></label>`).join('')}</div>`
+        : '<p class="muted" style="margin:0">Nada por aplicar. ✓</p>'}
+      <div class="msg-erro" id="fechoErro"></div>
+      <div class="acoes">${r.materiais.length ? '<button class="btn" id="fechoDepois" type="button">Registar primeiro nas folhas</button>' : ''}<button class="btn btn-primario" id="fechoOk" type="button">Confirmar e enviar</button></div>`, { fixo: true });
+    const depois = $('#fechoDepois', c);
+    if (depois) depois.onclick = () => { fecharModal(); location.href = pagina('folhas'); };
+    $('#fechoOk', c).onclick = () => comBotao($('#fechoOk', c), async () => {
+      const erro = (m) => { $('#fechoErro', c).textContent = m; };
+      const just = precisaJust ? $('#fechoJust', c).value.trim() : '';
+      if (precisaJust && just.length < 5) return erro(`Justifique porque não tem ${HORAS_DIA} horas.`);
+      if ($$('[data-mat]', c).some((x) => !x.checked)) return erro('Confirme cada linha de material (visto), ou registe-o primeiro na folha.');
+      const nome = SESSAO.nome || SESSAO.email;
+      const dados = {
+        uid: SESSAO.uid, nome, dia: iso, horas: r.total, horasPrevistas: HORAS_DIA, justificacao: just.slice(0, 1000),
+        folhas: r.folhas.slice(0, 30).map((f) => ({ id: f.id, numero: f.numero || '', cliente: (f.cliente || '').slice(0, 120), horas: f.horas })),
+        materiais: r.materiais.slice(0, 60).map((m) => ({ guiaId: m.guiaId, guia: m.guia, ref: m.ref || '', design: (m.design || '').slice(0, 120), unidade: m.unidade, porAplicar: m.porAplicar })),
+        criadoEm: serverTimestamp(),
+      };
+      try {
+        const eq = await listaEquipa();
+        const b = writeBatch(db);
+        b.set(doc(db, 'fechos', `${SESSAO.uid}_${iso}`), dados);
+        const td = 'style="border-bottom:1px solid #ddd;padding:4px 8px"';
+        const html = `${cabecalhoEmail()}<p><b>${esc(nome)}</b> — fecho de ${esc(nomeDia)}, ${esc(fmtData(dia))}</p>
+          <p style="font-size:16px">Total de horas: <b>${esc(fmtHorasDia(r.total))}</b>${precisaJust ? ` <span style="color:#b42318">(≠ ${HORAS_DIA} h)</span>` : ''}</p>
+          ${r.folhas.length ? `<table style="border-collapse:collapse">${r.folhas.map((f) => `<tr><td ${td}>${esc(nFO(f.numero))}</td><td ${td}>${esc(f.cliente || '')}</td><td ${td}><b>${esc(fmtHorasDia(f.horas))}</b></td></tr>`).join('')}</table>` : '<p>Sem horas registadas nas folhas.</p>'}
+          ${precisaJust ? `<p><b>Justificação:</b></p><blockquote style="border-left:4px solid #b42318;margin:0;padding:6px 12px;white-space:pre-wrap">${esc(just)}</blockquote>` : ''}
+          <p><b>Material das guias desse dia não aplicado em folhas</b> (confirmado pelo técnico):</p>
+          ${r.materiais.length ? `<table style="border-collapse:collapse">${r.materiais.map((m) => `<tr><td ${td}>Guia ${esc(m.guia)}</td><td ${td}>${esc(m.ref)}</td><td ${td}>${esc(m.design)}</td><td ${td}><b>${esc(fmtQtd(m.porAplicar))} ${esc(m.unidade)}</b></td></tr>`).join('')}</table>` : '<p>Nenhum.</p>'}`;
+        const texto = `${nome} — fecho de ${fmtData(dia)}\nTotal: ${fmtHorasDia(r.total)}\n${r.folhas.map((f) => `${nFO(f.numero)} ${f.cliente}: ${fmtHorasDia(f.horas)}`).join('\n')}${precisaJust ? `\nJustificação: ${just}` : ''}\nMaterial não aplicado:\n${r.materiais.map((m) => `Guia ${m.guia} ${m.ref} ${m.design}: ${fmtQtd(m.porAplicar)} ${m.unidade}`).join('\n') || 'Nenhum'}`;
+        for (const para of eq.emailsAviso.slice(0, 3)) {
+          b.set(doc(collection(db, 'emails')), { tipo: 'fecho', estado: 'Pendente', para, assunto: `Fecho do dia ${fmtData(dia)} — ${nome}: ${fmtHorasDia(r.total)}${precisaJust ? ' (justificado)' : ''}`.slice(0, 200),
+            html, texto, assinaturaPng: '', folhaId: '', criadoPor: SESSAO.uid, criadoEm: serverTimestamp() });
+        }
+        await b.commit();
+        localStorage.setItem(chave, iso);
+        fecharModal();
+        toast('Fecho do dia enviado. Bom trabalho!', 'ok');
+      } catch (e) { erro(e.code === 'permission-denied' ? 'Sem permissão (o fecho deste dia já foi enviado?).' : erroFirebase(e)); }
+    });
+  } catch (e) { console.warn('fecho do dia:', e.message); }
 }
 
 // ===== página: folhas =====
