@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 08:34 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 09:52 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -441,9 +441,10 @@ import {
   limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion, arrayRemove, deleteDoc, onSnapshot,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
+import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-09 08:34 UTC';
+const BUILD = '2026-12-09 09:52 UTC';
 const PAGINA = 'contratos';
 
 const FIREBASE_CONFIG = {
@@ -1062,9 +1063,10 @@ async function carregarTecnicos() {
 
 // ===================== Mensagens nas folhas de obra =====================
 // folhas/{id}/mensagens/{m}: {texto, etiqueta, autorUid, autorNome, autorPerfil, criadoEm} — não se alteram nem apagam.
-// conversas/{folhaId}: resumo da conversa da folha — quem participa (escritório + técnico da folha) e `porLer` (quem ainda
-// não leu a última mensagem). «Marcar como não lida» volta a pôr o próprio uid em `porLer`.
-// listas/escritorio: uids do Master e do backoffice ativos (o Master atualiza ao entrar) — para o técnico saber a quem avisar.
+// conversas/{folhaId}: resumo da conversa da folha — quem participa (toda a equipa: Master, backoffice e técnicos) e
+// `porLer` (quem ainda não leu a última mensagem). «Marcar como não lida» volta a pôr o próprio uid em `porLer`.
+// listas/equipa: uids de todos os utilizadores ativos (Master, backoffice, técnicos) e emailsAviso (emails do Master),
+// atualizada pelo Master ao entrar. Mensagem de um técnico → email ao Master. Avisos no telemóvel: avisos/{id} (PontePHC → FCM).
 const ETIQUETAS_MSG = ['Pedido de orçamento', 'Material', 'Agendamento', 'Urgente'];
 let MSG_POR_LER = new Map();   // folhaId → conversa por ler (atualizado em tempo real)
 let _msgUnsub = null;
@@ -1079,6 +1081,7 @@ function vigiarMensagens() {
       document.dispatchEvent(new CustomEvent('mensagens', { detail: MSG_POR_LER }));
     }, (e) => console.warn('mensagens:', e.message));
   } catch (e) { console.warn('mensagens:', e.message); }
+  avisosAoEntrar();
 }
 // assinala nas listas (folhas, agenda) as folhas com mensagens por ler
 function marcarListaMsg() {
@@ -1091,42 +1094,149 @@ for (const id of ['lista', 'equipa']) {
 }
 async function atualizarEscritorio() {
   try {
-    if (sessionStorage.getItem('escritorioOk') === SESSAO.uid) return;
-    const sn = await getDocs(query(collection(db, 'utilizadores'), where('perfil', 'in', ['master', 'backoffice']), limit(30)));
-    const uids = sn.docs.filter((d) => d.data().ativo === true).map((d) => d.id).sort();
-    const atual = await getDoc(doc(db, 'listas', 'escritorio'));
-    if (!atual.exists() || JSON.stringify((atual.data().uids || []).slice().sort()) !== JSON.stringify(uids)) {
-      await setDoc(doc(db, 'listas', 'escritorio'), { uids, atualizadoEm: serverTimestamp() });
+    if (sessionStorage.getItem('equipaOk') === SESSAO.uid) return;
+    const sn = await getDocs(query(collection(db, 'utilizadores'), where('perfil', 'in', ['master', 'backoffice', 'tecnico']), limit(60)));
+    const ativos = sn.docs.filter((d) => d.data().ativo === true);
+    const uids = ativos.map((d) => d.id).sort();
+    const emailsAviso = ativos.filter((d) => d.data().perfil === 'master').map((d) => d.data().email).filter(Boolean).sort();
+    const atual = await getDoc(doc(db, 'listas', 'equipa'));
+    const a = atual.exists() ? atual.data() : {};
+    if (JSON.stringify((a.uids || []).slice().sort()) !== JSON.stringify(uids) || JSON.stringify((a.emailsAviso || []).slice().sort()) !== JSON.stringify(emailsAviso)) {
+      await setDoc(doc(db, 'listas', 'equipa'), { uids, emailsAviso, atualizadoEm: serverTimestamp() });
     }
-    sessionStorage.setItem('escritorioOk', SESSAO.uid);
-  } catch (e) { console.warn('escritório:', e.message); }
+    sessionStorage.setItem('equipaOk', SESSAO.uid);
+  } catch (e) { console.warn('equipa:', e.message); }
 }
-let _escritorio = null;
-async function uidsEscritorio() {
-  if (_escritorio) return _escritorio;
-  try { const s = await getDoc(doc(db, 'listas', 'escritorio')); _escritorio = s.exists() ? (s.data().uids || []) : []; } catch (e) { _escritorio = []; }
-  return _escritorio;
+let _equipa = null;
+async function listaEquipa() {
+  if (_equipa) return _equipa;
+  try {
+    const s = await getDoc(doc(db, 'listas', 'equipa'));
+    _equipa = s.exists() ? { uids: s.data().uids || [], emailsAviso: s.data().emailsAviso || [] } : { uids: [], emailsAviso: [] };
+  } catch (e) { _equipa = { uids: [], emailsAviso: [] }; }
+  return _equipa;
 }
-// envia uma mensagem na folha e avisa os outros participantes (numa só escrita)
+// endereço absoluto de uma página (para emails e avisos no telemóvel)
+function urlAbsoluto(nome, params) { return new URL(pagina(nome, params), location.href).href; }
+// envia uma mensagem na folha: avisa toda a equipa (por ler + aviso no telemóvel) e, se for de um técnico, o Master por email
+// f: { id, numero, clienteNome, tecnicoUid }
 async function enviarMensagem(f, texto, etiqueta = '') {
   const t = String(texto || '').trim().slice(0, 2000);
   if (!t) throw new Error('Escreva a mensagem.');
+  const etq = ETIQUETAS_MSG.includes(etiqueta) ? etiqueta : '';
   const conv = await getDoc(doc(db, 'conversas', f.id)).catch(() => null);
   const ant = conv && conv.exists() ? conv.data() : null;
-  const participantes = [...new Set([...(await uidsEscritorio()), ...(ant ? ant.participantes || [] : []), f.tecnicoUid, SESSAO.uid].filter(Boolean))].slice(0, 30);
+  const eq = await listaEquipa();
+  const participantes = [...new Set([...eq.uids, ...(ant ? ant.participantes || [] : []), f.tecnicoUid, SESSAO.uid].filter(Boolean))].slice(0, 30);
+  const porLer = participantes.filter((u) => u !== SESSAO.uid);
+  const nome = SESSAO.nome || SESSAO.email;
+  const folhaNumero = f.numero || f.folhaNumero || (ant && ant.folhaNumero) || '';
+  const clienteNome = f.clienteNome || (ant && ant.clienteNome) || '';
+  const titulo = `${nFO(folhaNumero) || 'Folha'} · ${clienteNome}`.slice(0, 120);
+  const link = urlAbsoluto('mensagens', { f: f.id });
   const b = writeBatch(db);
-  const ref = doc(collection(db, 'folhas', f.id, 'mensagens'));
-  b.set(ref, { texto: t, etiqueta: ETIQUETAS_MSG.includes(etiqueta) ? etiqueta : '', autorUid: SESSAO.uid, autorNome: SESSAO.nome || SESSAO.email, autorPerfil: SESSAO.perfil, criadoEm: serverTimestamp() });
+  b.set(doc(collection(db, 'folhas', f.id, 'mensagens')), { texto: t, etiqueta: etq, autorUid: SESSAO.uid, autorNome: nome, autorPerfil: SESSAO.perfil, criadoEm: serverTimestamp() });
   b.set(doc(db, 'conversas', f.id), {
-    folhaId: f.id, folhaNumero: f.numero || '', clienteNome: f.clienteNome || '', tecnicoUid: f.tecnicoUid || '',
-    participantes, porLer: participantes.filter((u) => u !== SESSAO.uid),
-    n: ((ant && ant.n) || 0) + 1, ultimaEm: serverTimestamp(), ultimaTexto: t.slice(0, 160), ultimaPorUid: SESSAO.uid, ultimaPorNome: SESSAO.nome || SESSAO.email,
-    ultimaEtiqueta: ETIQUETAS_MSG.includes(etiqueta) ? etiqueta : '',
+    folhaId: f.id, folhaNumero, clienteNome, tecnicoUid: f.tecnicoUid || (ant && ant.tecnicoUid) || '',
+    participantes, porLer, n: ((ant && ant.n) || 0) + 1, ultimaEm: serverTimestamp(), ultimaTexto: t.slice(0, 160),
+    ultimaPorUid: SESSAO.uid, ultimaPorNome: nome, ultimaEtiqueta: etq,
   });
+  if (porLer.length) {
+    b.set(doc(collection(db, 'avisos')), { uids: porLer, titulo, texto: `${etq ? etq + ' · ' : ''}${nome}: ${t}`.slice(0, 200), link, folhaId: f.id,
+      estado: 'Pendente', criadoPor: SESSAO.uid, criadoEm: serverTimestamp() });
+  }
+  if (SESSAO.perfil === 'tecnico') {
+    for (const para of eq.emailsAviso.slice(0, 3)) {
+      const html = `${cabecalhoEmail()}<p><b>${esc(nome)}</b> escreveu na <b>${esc(titulo)}</b>${etq ? ` <span style="background:#fff3cd;padding:1px 6px;border-radius:8px">${esc(etq)}</span>` : ''}:</p>
+        <blockquote style="border-left:4px solid #008689;margin:0;padding:6px 12px;white-space:pre-wrap">${esc(t)}</blockquote>
+        <p><a href="${esc(link)}">Abrir a conversa na plataforma</a></p>`;
+      b.set(doc(collection(db, 'emails')), { tipo: 'mensagem', estado: 'Pendente', para, assunto: `Mensagem de ${nome} — ${titulo}`.slice(0, 200),
+        html, texto: `${nome} escreveu na ${titulo}:\n\n${t}\n\n${link}`, assinaturaPng: '', folhaId: '', criadoPor: SESSAO.uid, criadoEm: serverTimestamp() });
+    }
+  }
   await b.commit();
 }
 async function marcarConversa(folhaId, lida) {
   await updateDoc(doc(db, 'conversas', folhaId), { porLer: lida ? arrayRemove(SESSAO.uid) : arrayUnion(SESSAO.uid) });
+}
+
+// ---------- Avisos no telemóvel (Firebase Cloud Messaging; a PontePHC envia) ----------
+// Chave pública «Web Push» (Definições do projeto › Cloud Messaging › Certificados Web Push). Pública: pode estar no código.
+const VAPID_KEY = window.__VAPID_TESTE || '';   // a preencher com a chave do projeto
+const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const emModoApp = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// 'ativo' | 'desligado' | 'bloqueado' | 'instalar' (iPhone fora do ecrã principal) | 'indisponivel'
+async function estadoAvisos() {
+  if (!VAPID_KEY) return 'indisponivel';
+  if (ehIOS() && !emModoApp()) return 'instalar';
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'indisponivel';
+  try { if (!(await fcmSuportado())) return 'indisponivel'; } catch (e) { return 'indisponivel'; }
+  if (Notification.permission === 'denied') return 'bloqueado';
+  if (Notification.permission === 'granted' && localStorage.getItem('avisosToken')) return 'ativo';
+  return 'desligado';
+}
+async function idDispositivo(token) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(h)].slice(0, 20).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+async function registarDispositivo(pedir) {
+  if (pedir) {
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') throw new Error(p === 'denied' ? 'Os avisos foram bloqueados neste telemóvel. Autorize-os nas definições do browser.' : 'Sem autorização para avisos.');
+  }
+  const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }).catch(() => null);
+  const token = await getToken(getMessaging(fbApp), { vapidKey: VAPID_KEY, ...(reg ? { serviceWorkerRegistration: reg } : {}) });
+  if (!token) throw new Error('Não foi possível ativar os avisos.');
+  if (localStorage.getItem('avisosToken') !== token || localStorage.getItem('avisosUid') !== SESSAO.uid) {
+    const id = await idDispositivo(token);
+    await setDoc(doc(db, 'dispositivos', id), { uid: SESSAO.uid, token, aparelho: navigator.userAgent.slice(0, 200), atualizadoEm: serverTimestamp() });
+    const ant = localStorage.getItem('avisosToken');
+    if (ant && ant !== token) { try { await deleteDoc(doc(db, 'dispositivos', await idDispositivo(ant))); } catch (e) { /* de outro utilizador */ } }
+    localStorage.setItem('avisosToken', token);
+    localStorage.setItem('avisosUid', SESSAO.uid);
+  }
+  return token;
+}
+async function desligarAvisos() {
+  const t = localStorage.getItem('avisosToken');
+  if (t) { try { await deleteDoc(doc(db, 'dispositivos', await idDispositivo(t))); } catch (e) { /* já não existe */ } }
+  localStorage.removeItem('avisosToken');
+}
+// ao entrar: se os avisos já estão ativos neste telemóvel, confirma o registo (o token pode mudar) e mostra avisos com a app aberta
+async function avisosAoEntrar() {
+  try {
+    if ((await estadoAvisos()) !== 'ativo') return;
+    if (localStorage.getItem('avisosUid') !== SESSAO.uid) { localStorage.removeItem('avisosToken'); return; }
+    await registarDispositivo(false);
+    onMessage(getMessaging(fbApp), (m) => { const n = m.notification || {}; toast(`${n.title || 'Mensagem'}: ${n.body || ''}`, 'info', 6000); });
+  } catch (e) { console.warn('avisos:', e.message); }
+}
+// quadro «Avisos no telemóvel» (página Mensagens e Agenda)
+async function htmlAvisos(compacto = false) {
+  const e = await estadoAvisos();
+  if (e === 'indisponivel' || e === 'ativo' && compacto) return '';
+  if (compacto && localStorage.getItem('avisosDispensado') === SESSAO.uid) return '';
+  const txt = {
+    ativo: 'Os avisos estão ligados neste telemóvel: recebe uma notificação quando houver mensagens novas.',
+    desligado: 'Receba uma notificação no telemóvel quando houver mensagens novas, mesmo com a app fechada.',
+    bloqueado: 'Os avisos estão bloqueados neste telemóvel. Autorize as notificações nas definições do browser (ou da app) e volte a carregar.',
+    instalar: 'No iPhone, os avisos só funcionam com a app no ecrã principal: Safari › Partilhar › «Adicionar ao ecrã principal». Depois abra a app pelo ícone e volte aqui.',
+  }[e];
+  return `<div class="cartao avisos-cartao" id="cartaoAvisos">
+    <div class="cab-cartao"><h3 style="margin:0">Avisos no telemóvel</h3>${compacto ? '<button class="btn btn-peq" id="btnAvisosNao" type="button">Agora não</button>' : ''}</div>
+    <p class="muted" style="margin:6px 0 8px">${esc(txt)}</p>
+    ${e === 'desligado' ? '<button class="btn btn-primario" id="btnAvisos" type="button">Ativar avisos</button>' : ''}
+    ${e === 'ativo' ? '<button class="btn" id="btnAvisosOff" type="button">Desligar avisos</button>' : ''}
+  </div>`;
+}
+function ligarAvisos(redesenhar) {
+  const b = $('#btnAvisos'), off = $('#btnAvisosOff'), nao = $('#btnAvisosNao');
+  if (b) b.onclick = () => comBotao(b, async () => {
+    try { await registarDispositivo(true); toast('Avisos ligados neste telemóvel.', 'ok'); } catch (e) { toast(e.message || erroFirebase(e), 'erro', 6000); }
+    redesenhar();
+  });
+  if (off) off.onclick = () => comBotao(off, async () => { await desligarAvisos(); toast('Avisos desligados neste telemóvel.', 'ok'); redesenhar(); });
+  if (nao) nao.onclick = () => { localStorage.setItem('avisosDispensado', SESSAO.uid); redesenhar(); };
 }
 
 // ===== página: contratos =====

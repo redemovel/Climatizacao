@@ -90,7 +90,7 @@ class G(http.server.BaseHTTPRequestHandler):
             try:
                 chave_sa.public_key().verify(b64d(s), f'{h}.{p}'.encode(), padding.PKCS1v15(), hashes.SHA256())
                 pl = json.loads(b64d(p))
-                ok = pl['scope'] == 'https://www.googleapis.com/auth/datastore' and pl['aud'].endswith('/token') and q['grant_type'][0] == 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+                ok = pl['scope'].split() == ['https://www.googleapis.com/auth/datastore', 'https://www.googleapis.com/auth/firebase.messaging'] and pl['aud'].endswith('/token') and q['grant_type'][0] == 'urn:ietf:params:oauth:grant-type:jwt-bearer'
             except Exception: ok = False
             return self.responder(200, {'access_token': 'TOKEN-OK', 'expires_in': 3599}) if ok else self.responder(400, {'error': 'invalid_grant'})
         if self.path == f'/v1/projects/{PROJETO}/databases/(default)/documents:commit':
@@ -112,6 +112,11 @@ class G(http.server.BaseHTTPRequestHandler):
             out = [{'document': {'name': f'projects/{PROJETO}/databases/(default)/documents/{k}', 'fields': v}}
                    for k, v in BD.items() if k.startswith(col + '/') and k.count('/') == 1 and v.get(ff['field']['fieldPath']) == ff['value']][:q.get('limit', 100)]
             return self.responder(200, out or [{'readTime': 'agora'}])
+        if self.path == f'/v1/projects/{PROJETO}/messages:send':
+            if self.headers.get('Authorization') != 'Bearer TOKEN-OK': return self.responder(401, {})
+            tok = json.loads(corpo)['message']['token']
+            if tok == 'tok-velho': return self.responder(404, {'error': {'status': 'NOT_FOUND', 'details': [{'errorCode': 'UNREGISTERED'}]}})
+            return self.responder(200, {'name': 'projects/x/messages/1'})
         if self.path == f'/v1/projects/{PROJETO}/databases/(default)/documents:batchGet':
             pedido = json.loads(corpo); out = []
             for n in pedido['documents']:
@@ -319,6 +324,24 @@ verifica(e.get('ref') == {'stringValue': 'FTXP35'} and e.get('artigoId') == {'st
 open(os.path.join(d, 'equipamentos.csv'), 'w', encoding='utf-8').write('serie;ref;design;marca;modelo;armazem\nK999;FTXP35;Ar Condicionado Daikin FTXP35;Daikin;FTXP35M;99\n')
 cod, out = ponte('/sincronizar')
 verifica('equipamentos/K123~2F45' not in BD and 'equipamentos/K999' in BD, 'equipamento que saiu do armazém é retirado')
+
+# 5b2) avisos no telemóvel (FCM): um por telemóvel; telemóvel sem registo é retirado
+def sv(x): return {'stringValue': x}
+ini('FcmServidor=localhost')
+BD['avisos/a1'] = {'estado': sv('Pendente'), 'titulo': sv('FO 1829 · Hotel'), 'texto': sv('João: preciso de orçamento'), 'link': sv('https://redemovel.github.io/Climatizacao/folhas.html?id=x&msg=1'), 'folhaId': sv('x'),
+                   'uids': {'arrayValue': {'values': [sv('u1'), sv('u2')]}}}
+BD['dispositivos/d1'] = {'uid': sv('u1'), 'token': sv('tok-1')}
+BD['dispositivos/d2'] = {'uid': sv('u2'), 'token': sv('tok-velho')}
+BD['dispositivos/d3'] = {'uid': sv('u3'), 'token': sv('tok-3')}
+antes = len([p for p in PEDIDOS if p[0].endswith('messages:send')])
+cod, out = ponte('/avisos')
+envios = [json.loads(p[2])['message']['token'] for p in PEDIDOS if p[0].endswith('messages:send')][antes:]
+verifica(sorted(envios) == ['tok-1', 'tok-velho'], 'avisos: um pedido por telemóvel dos destinatários ' + str(envios) + out[-300:])
+verifica(BD['avisos/a1']['estado'] == sv('Enviado') and BD['avisos/a1']['enviados'] == {'integerValue': '1'}, 'aviso marcado como enviado')
+verifica('dispositivos/d2' not in BD and 'dispositivos/d1' in BD, 'telemóvel sem registo retirado')
+corpo = json.loads([p[2] for p in PEDIDOS if p[0].endswith('messages:send')][antes])
+verifica(corpo['message']['webpush']['fcm_options']['link'].endswith('msg=1') and corpo['message']['webpush']['notification']['title'] == 'FO 1829 · Hotel', 'aviso com título e ligação')
+ini()
 
 # 5c) emails pedidos pela plataforma (relatório ao cliente), com a assinatura em anexo inline; modo de teste
 try:

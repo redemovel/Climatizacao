@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-09 (2) — documentos das folhas de obra (folhas/{id}/documentos; ficheiros no Storage)
+// Atualizado: 2026-12-09 (3) — mensagens vistas por toda a equipa; email ao Master; avisos no telemóvel (avisos, dispositivos)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -183,13 +183,11 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Mensagens da folha: o técnico responsável e o escritório; ficam registadas (não se alteram nem apagam).
+      // Mensagens da folha: toda a equipa (Master, backoffice e técnicos) lê e escreve; ficam registadas (não se alteram nem apagam).
       match /mensagens/{msg} {
-        function membroFolha() {
-          return eStaff() || (eTecnico() && get(/databases/$(database)/documents/folhas/$(id)).data.tecnicoUid == request.auth.uid);
-        }
-        allow read: if membroFolha();
-        allow create: if membroFolha()
+        function membroEquipa() { return ativo() && perfil() in ['master', 'backoffice', 'tecnico']; }
+        allow read: if membroEquipa();
+        allow create: if membroEquipa()
           && request.resource.data.keys().hasOnly(['texto', 'etiqueta', 'autorUid', 'autorNome', 'autorPerfil', 'criadoEm'])
           && request.resource.data.texto is string && request.resource.data.texto.size() >= 1 && request.resource.data.texto.size() <= 2000
           && request.resource.data.etiqueta in ['', 'Pedido de orçamento', 'Material', 'Agendamento', 'Urgente']
@@ -233,29 +231,53 @@ service cloud.firestore {
     }
 
     // ---------- Conversas: resumo das mensagens de cada folha (quem participa e quem ainda não leu) ----------
+    // Toda a equipa vê todas as conversas.
+    function membroDaEquipa() { return ativo() && perfil() in ['master', 'backoffice', 'tecnico']; }
     match /conversas/{fid} {
-      function tecnicoDaFolha() { return eTecnico() && get(/databases/$(database)/documents/folhas/$(fid)).data.tecnicoUid == request.auth.uid; }
       function conversaValida(d) {
         return d.folhaId == fid && d.participantes is list && d.participantes.size() <= 30
           && d.porLer is list && d.porLer.size() <= 30 && d.porLer.toSet().difference(d.participantes.toSet()).size() == 0
           && d.ultimaTexto is string && d.ultimaTexto.size() <= 160 && d.n is int;
       }
-      allow get: if eStaff() || tecnicoDaFolha()
-        || (eTecnico() && (request.auth.uid in resource.data.participantes || request.auth.uid in resource.data.porLer));
-      allow list: if eStaff() || (eTecnico() && (request.auth.uid in resource.data.participantes || request.auth.uid in resource.data.porLer));
+      allow read: if membroDaEquipa();
       // nova mensagem (na mesma escrita que a mensagem): quem envia fica lido; os outros participantes ficam por ler
-      allow create: if (eStaff() || tecnicoDaFolha()) && conversaValida(request.resource.data) && request.resource.data.n == 1
+      allow create: if membroDaEquipa() && conversaValida(request.resource.data) && request.resource.data.n == 1
         && request.resource.data.ultimaPorUid == request.auth.uid && request.resource.data.ultimaEm == request.time
         && request.auth.uid in request.resource.data.participantes && !(request.auth.uid in request.resource.data.porLer);
-      allow update: if (eStaff() || tecnicoDaFolha()) && conversaValida(request.resource.data) && request.resource.data.n == resource.data.n + 1
+      allow update: if membroDaEquipa() && conversaValida(request.resource.data) && request.resource.data.n == resource.data.n + 1
         && request.resource.data.ultimaPorUid == request.auth.uid && request.resource.data.ultimaEm == request.time
         && request.auth.uid in request.resource.data.participantes && !(request.auth.uid in request.resource.data.porLer);
       // marcar como lida / não lida: cada um só mexe em si próprio
-      allow update: if ativo() && (eStaff() || request.auth.uid in resource.data.participantes)
+      allow update: if membroDaEquipa()
         && alterados().hasOnly(['porLer'])
         && request.resource.data.porLer.toSet().difference(resource.data.porLer.toSet()).hasOnly([request.auth.uid])
         && resource.data.porLer.toSet().difference(request.resource.data.porLer.toSet()).hasOnly([request.auth.uid]);
       allow delete: if false;
+    }
+
+    // ---------- Avisos no telemóvel: pedidos de notificação (a PontePHC envia pelo Firebase Cloud Messaging) ----------
+    match /avisos/{id} {
+      allow read: if eStaff();
+      allow create: if membroDaEquipa()
+        && request.resource.data.keys().hasOnly(['uids', 'titulo', 'texto', 'link', 'folhaId', 'estado', 'criadoPor', 'criadoEm'])
+        && request.resource.data.estado == 'Pendente' && request.resource.data.criadoPor == request.auth.uid
+        && request.resource.data.uids is list && request.resource.data.uids.size() >= 1 && request.resource.data.uids.size() <= 30
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 120
+        && request.resource.data.texto is string && request.resource.data.texto.size() <= 200
+        && request.resource.data.link is string && request.resource.data.link.size() <= 300
+        && request.resource.data.criadoEm == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------- Telemóveis registados para avisos (token do FCM): cada um regista e retira o seu ----------
+    match /dispositivos/{id} {
+      allow get: if membroDaEquipa() && resource.data.uid == request.auth.uid;
+      allow create, update: if membroDaEquipa()
+        && request.resource.data.keys().hasOnly(['uid', 'token', 'aparelho', 'atualizadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.token is string && request.resource.data.token.size() <= 500
+        && request.resource.data.aparelho is string && request.resource.data.aparelho.size() <= 200;
+      allow delete: if membroDaEquipa() && resource.data.uid == request.auth.uid;
     }
 
     // ---------- Colaboradores (nome e função para os registos de tempo; sem preços) ----------
@@ -418,7 +440,7 @@ service cloud.firestore {
 
     // ---------- Emails a enviar (relatório ao cliente): a PontePHC envia pelo Exchange e marca o estado ----------
     function emailValido(d) {
-      return d.tipo in ['relatorio', 'agendamento', 'orcamento'] && d.estado == 'Pendente'
+      return d.tipo in ['relatorio', 'agendamento', 'orcamento', 'mensagem'] && d.estado == 'Pendente'
         && d.para is string && d.para.matches('^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$')
         && d.assunto is string && d.assunto.size() <= 200
         && d.html is string && d.html.size() <= 300000
@@ -429,7 +451,11 @@ service cloud.firestore {
     match /emails/{id} {
       allow read: if eStaff();
       // técnico: só para folhas suas
-      allow create: if emailValido(request.resource.data)
+      // mensagem de um técnico: email ao Master (só para os endereços de aviso da lista da equipa)
+      allow create: if emailValido(request.resource.data) && request.resource.data.tipo == 'mensagem'
+        && ativo() && perfil() in ['master', 'backoffice', 'tecnico'] && request.resource.data.folhaId == ''
+        && request.resource.data.para in get(/databases/$(database)/documents/listas/equipa).data.emailsAviso;
+      allow create: if emailValido(request.resource.data) && request.resource.data.tipo != 'mensagem'
         && (request.resource.data.tipo != 'orcamento' || eMaster())
         && (eStaff() || (eTecnico() && request.resource.data.tipo == 'relatorio'
             && get(/databases/$(database)/documents/folhas/$(request.resource.data.folhaId)).data.tecnicoUid == request.auth.uid));

@@ -1573,7 +1573,18 @@ teste('mensagens: técnico pede orçamento na folha; escritório vê ao entrar, 
     await page.waitForSelector('#msgLista .msg.minha');
     igual(await page.inputValue('#msgTexto'), '', 'caixa limpa');
     const conv = await fake(page, () => window.__fake.doc('conversas/fo001'));
-    igual([conv.porLer.slice().sort().join(','), conv.participantes.includes('u-tec1'), conv.n, conv.ultimaEtiqueta].join('|'), 'u-bo,u-master|true|1|Pedido de orçamento', 'conversa');
+    igual([conv.porLer.slice().sort().join(','), conv.participantes.includes('u-tec1'), conv.n, conv.ultimaEtiqueta].join('|'), 'u-bo,u-master,u-tec2|true|1|Pedido de orçamento', 'conversa: toda a equipa');
+    // técnico escreveu: email ao Master e aviso no telemóvel para os outros
+    const extra = await fake(page, () => {
+      const db = window.__fake.db();
+      const em = Object.keys(db).filter((k) => k.startsWith('emails/')).map((k) => window.__fake.doc(k)).filter((e) => e.tipo === 'mensagem');
+      const av = Object.keys(db).filter((k) => k.startsWith('avisos/')).map((k) => window.__fake.doc(k));
+      return { em, av };
+    });
+    igual(extra.em.length, 1, 'um email ao Master');
+    assert(extra.em[0].para === 'rbastos@redemovel.pt' && extra.em[0].html.includes('Compressor avariado') && extra.em[0].folhaId === '' && extra.em[0].assunto.startsWith('Mensagem de João Silva'), 'email com o teor da mensagem');
+    igual(extra.av.length, 1, 'um aviso');
+    assert(extra.av[0].uids.slice().sort().join() === 'u-bo,u-master,u-tec2' && extra.av[0].link.includes('mensagens') && extra.av[0].texto.includes('Compressor'), 'aviso para a equipa');
     await captura(page, 'mensagens-folha-' + vp.width);
     // o escritório entra: vê na agenda e no menu
     await page.click('#btnSair');
@@ -1602,6 +1613,21 @@ teste('mensagens: técnico pede orçamento na folha; escritório vê ao entrar, 
     await page.waitForFunction(() => !document.querySelector('[data-conv="fo001"]'));
     await page.click('#segMsg [data-v="todas"]');
     await page.waitForSelector('[data-conv="fo001"]');
+    // o escritório respondeu: não manda email ao Master
+    igual(await fake(page, () => Object.keys(window.__fake.db()).filter((k) => k.startsWith('emails/')).map((k) => window.__fake.doc(k)).filter((e) => e.tipo === 'mensagem').length), 1, 'resposta do escritório sem email');
+    // outro técnico (sem a folha) também vê e lê a conversa, e responde
+    await page.click('#btnSair');
+    await entrar(page, 'tecnico2');
+    await page.waitForSelector('#navMsg:not(.oculto)');
+    await page.goto(BASE + '/mensagens.html');
+    await page.click('[data-conv="fo001"] [data-abrir]');
+    await page.waitForFunction(() => document.querySelectorAll('#msgLista .msg').length === 2);
+    igual(await contar(page, '#abrirFolha'), 0, 'sem botão para a folha de outro técnico');
+    await page.fill('#msgTexto', 'Tenho um compressor desses na carrinha.');
+    await page.click('#btnEnviarMsg');
+    await page.waitForFunction(() => document.querySelectorAll('#msgLista .msg').length === 3);
+    await captura(page, 'mensagens-conversa-' + vp.width);
+    await semOverflow(page, 'conversa ' + vp.width);
     // o técnico tem a resposta por ler; a lista de folhas assinala-a
     await page.click('#btnSair');
     await entrar(page, 'tecnico1');
@@ -1656,6 +1682,35 @@ teste('documentos da folha: técnico junta PDF e Excel (Storage), escritório v�
     await page.waitForFunction(() => document.querySelectorAll('#docsLista [data-abrir-doc]').length === 2);
     semErros(page); await ctx.close();
   }
+});
+
+teste('avisos no telemóvel: técnico liga os avisos (regista o telemóvel) e desliga', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  // o Chromium sem ecrã recusa sempre as notificações: simula o pedido de autorização do telemóvel
+  await ctx.addInitScript(() => {
+    window.__VAPID_TESTE = 'BTeste';
+    const P = { v: localStorage.getItem('__perm') || 'default' };
+    window.Notification = class { static get permission() { return P.v; } static async requestPermission() { P.v = 'granted'; localStorage.setItem('__perm', 'granted'); return 'granted'; } };
+  });
+  await entrar(page, 'tecnico1');
+  await page.waitForSelector('#avisosAgenda #btnAvisos');
+  await captura(page, 'avisos-agenda-375');
+  await page.goto(BASE + '/mensagens.html');
+  await page.waitForSelector('#avisosMsg #btnAvisos');
+  await page.click('#btnAvisos');
+  await page.waitForSelector('#btnAvisosOff');
+  const disp = await fake(page, () => Object.keys(window.__fake.db()).filter((k) => k.startsWith('dispositivos/')).map((k) => window.__fake.doc(k)));
+  igual(disp.length, 1, 'telemóvel registado');
+  igual([disp[0].uid, disp[0].token].join('|'), 'u-tec1|fcm-token-teste', 'dados do telemóvel');
+  // na agenda já não pede
+  await page.goto(BASE + '/agenda.html');
+  await page.waitForSelector('#lista .lista-item');
+  igual(await contar(page, '#avisosAgenda #btnAvisos'), 0, 'agenda não volta a pedir');
+  await page.goto(BASE + '/mensagens.html');
+  await page.click('#btnAvisosOff');
+  await page.waitForSelector('#btnAvisos');
+  igual(await fake(page, () => Object.keys(window.__fake.db()).filter((k) => k.startsWith('dispositivos/')).length), 0, 'telemóvel retirado');
+  semErros(page); await ctx.close();
 });
 
 teste('fotos da obra: técnico junta foto (reduzida), vê, apaga; folha concluída não aceita fotos', async () => {

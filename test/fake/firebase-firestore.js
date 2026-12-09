@@ -185,14 +185,10 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   const md = /^folhas\/([^/]+)\/documentos$/.exec(colecao);
   if (md) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + md[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('documentos de outra folha'); }
   const mm = /^folhas\/([^/]+)\/mensagens$/.exec(colecao);
-  if (mm) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + mm[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('mensagens de outra folha'); }
-  if (colecao === 'conversas') {
-    if (STAFF.includes(s.perfil)) return;
-    if (s.perfil !== 'tecnico') negar('conversas');
-    if (consulta) { if (consulta.some((c) => c.k === 'where' && ['participantes', 'porLer'].includes(c.campo) && c.op === 'array-contains' && c.valor === s.uid)) return; negar('técnico tem de filtrar conversas por participantes/porLer'); }
-    if (!docRaw || (docRaw.participantes || []).includes(s.uid) || (docRaw.porLer || []).includes(s.uid)) return;
-    negar('conversa de outra folha');
-  }
+  if (mm) { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('mensagens'); }
+  if (colecao === 'conversas') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('conversas'); }
+  if (colecao === 'avisos') { if (STAFF.includes(s.perfil)) return; negar('avisos'); }
+  if (colecao === 'dispositivos') { if (!consulta && docRaw && docRaw.uid === s.uid) return; if (!docRaw && !consulta) return; negar('dispositivos'); }
   if (colecao === 'orcamentos') { if (s.perfil === 'master') return; negar('orçamentos só master'); }
   if (colecao === 'config') { if (s.perfil === 'master') return; negar('config só master'); }
   if (colecao === 'colaboradores') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('colaboradores'); }
@@ -343,8 +339,24 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (!staff || id !== 'sincronizar' || !depois || depois.estado !== 'Pedido' || depois.pedidoPor !== s.uid) negar('controlo');
     return;
   }
+  if (colecao === 'avisos') {
+    if (antes || !depois || !['master', 'backoffice', 'tecnico'].includes(s.perfil)) negar('avisos só se criam (equipa)');
+    if (depois.estado !== 'Pendente' || depois.criadoPor !== s.uid || !Array.isArray(depois.uids) || !depois.uids.length || depois.uids.length > 30 || (depois.texto || '').length > 200 || (depois.titulo || '').length > 120) negar('aviso inválido');
+    return;
+  }
+  if (colecao === 'dispositivos') {
+    if (!['master', 'backoffice', 'tecnico'].includes(s.perfil)) negar('dispositivos');
+    if (!depois) { if (!antes || antes.uid !== s.uid) negar('dispositivo de outro'); return; }
+    if (depois.uid !== s.uid || typeof depois.token !== 'string') negar('dispositivo inválido');
+    return;
+  }
   if (colecao === 'emails') {
     if (antes || !depois) negar('emails só se criam');
+    if (depois.tipo === 'mensagem') {
+      const eq = dbRaw['listas/equipa'];
+      if (!['master', 'backoffice', 'tecnico'].includes(s.perfil) || depois.folhaId !== '' || !eq || !(eq.emailsAviso || []).includes(depois.para) || depois.criadoPor !== s.uid || depois.estado !== 'Pendente') negar('email de mensagem inválido');
+      return;
+    }
     if (depois.tipo === 'orcamento' && s.perfil !== 'master') negar('email de orçamento só master');
     if (!['relatorio', 'agendamento', 'orcamento'].includes(depois.tipo) || depois.estado !== 'Pendente' || !/^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$/.test(depois.para || '') || depois.criadoPor !== s.uid) negar('email inválido');
     if (staff) return;
@@ -397,23 +409,20 @@ function regraEscrever(dbRaw, path, antes, depois) {
     return;
   }
   if (colecao === 'folhas' && path.includes('/mensagens/')) {
-    const fo = dbRaw['folhas/' + id];
-    const pode = STAFF.includes(s.perfil) || (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid);
-    if (!pode) negar('mensagens: folha de outro técnico');
+    if (!['master', 'backoffice', 'tecnico'].includes(s.perfil)) negar('mensagens: só a equipa');
     if (antes) negar('mensagens não se alteram nem apagam');
     if (depois.autorUid !== s.uid || typeof depois.texto !== 'string' || !depois.texto.trim() || depois.texto.length > 2000) negar('mensagem inválida');
     return;
   }
   if (colecao === 'conversas') {
-    const fo = dbRaw['folhas/' + id];
-    const membro = STAFF.includes(s.perfil) || (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid);
+    const membro = ['master', 'backoffice', 'tecnico'].includes(s.perfil);
     if (!depois) negar('conversas não se apagam');
     const mud = Object.keys({ ...(antes || {}), ...depois }).filter((k) => JSON.stringify(cod((antes || {})[k])) !== JSON.stringify(cod(depois[k])));
     if (antes && mud.every((k) => k === 'porLer')) {
       const a = new Set(antes.porLer || []), d = new Set(depois.porLer || []);
       const dif = [...a].filter((x) => !d.has(x)).concat([...d].filter((x) => !a.has(x)));
       if (!dif.every((x) => x === s.uid)) negar('só marca lida/não lida para si');
-      if (!(membro || (antes.participantes || []).includes(s.uid))) negar('não participa');
+      if (!membro) negar('não é da equipa');
       return;
     }
     if (!membro) negar('conversa: só quem vê a folha');

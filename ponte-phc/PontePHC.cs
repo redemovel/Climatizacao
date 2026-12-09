@@ -493,7 +493,7 @@ class ContaServico
         string cab = B64Url(Encoding.UTF8.GetBytes("{\"alg\":\"RS256\",\"typ\":\"JWT\"}"));
         string dados = B64Url(Encoding.UTF8.GetBytes(
             "{\"iss\":" + Json.Texto(Email) +
-            ",\"scope\":\"https://www.googleapis.com/auth/datastore\"" +
+            ",\"scope\":\"https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging\"" +
             ",\"aud\":" + Json.Texto(tokenUri) +
             ",\"iat\":" + agora + ",\"exp\":" + (agora + 3600) + "}"));
         ISigner s = SignerUtilities.GetSigner("SHA-256withRSA");
@@ -771,6 +771,28 @@ class Firestore
             return Convert.ToString(kv.Value, CultureInfo.InvariantCulture);
         }
         return "";
+    }
+
+    // Token de acesso da conta de servico (tambem serve para os avisos no telemovel, FCM).
+    public string TokenAcesso() { return conta.Token(); }
+
+    // Lista de textos de um campo arrayValue (ex.: uids).
+    public static List<string> Textos(Dictionary<string, object> campos, string k)
+    {
+        List<string> r = new List<string>();
+        object v, av, vals;
+        if (campos == null || !campos.TryGetValue(k, out v)) return r;
+        Dictionary<string, object> a = v as Dictionary<string, object>;
+        if (a == null || !a.TryGetValue("arrayValue", out av)) return r;
+        Dictionary<string, object> m = av as Dictionary<string, object>;
+        if (m == null || !m.TryGetValue("values", out vals) || !(vals is List<object>)) return r;
+        foreach (object x in (List<object>)vals)
+        {
+            Dictionary<string, object> d = x as Dictionary<string, object>;
+            object t;
+            if (d != null && d.TryGetValue("stringValue", out t) && t != null) r.Add(Convert.ToString(t, CultureInfo.InvariantCulture));
+        }
+        return r;
     }
 
     // So le 1 documento de utilizadores: confirma ligacao, certificado e chave.
@@ -4869,6 +4891,64 @@ class Motor
         return n;
     }
 
+    // ---- avisos no telemovel (Firebase Cloud Messaging): avisos/{id} com estado 'Pendente'
+    // {uids[], titulo, texto, link}; os telemoveis de cada utilizador estao em dispositivos/{id} {uid, token}.
+    // EnviarAvisos=0 desliga. Telemovel que ja nao existe (FCM 404/UNREGISTERED) -> dispositivo apagado.
+    public int CicloAvisos()
+    {
+        if (!cfg.GetBool("EnviarAvisos", true) || cfg.Simular) return 0;
+        int n = 0;
+        try
+        {
+            if (fs == null) fs = new Firestore(cfg);
+            string fcm = cfg.Get("FcmServidor", "fcm.googleapis.com");
+            foreach (KeyValuePair<string, Dictionary<string, object>> a in fs.Consultar("avisos", "estado", "Pendente", 20))
+            {
+                Dictionary<string, object> c = a.Value;
+                string titulo = Firestore.Valor(c, "titulo"), texto = Firestore.Valor(c, "texto"), link = Firestore.Valor(c, "link");
+                int ok = 0, falhas = 0;
+                string erro = "";
+                List<string> apagar = new List<string>();
+                List<string> uids = Firestore.Textos(c, "uids");
+                foreach (string uid in uids)
+                {
+                    if (uid == "") continue;
+                    foreach (KeyValuePair<string, Dictionary<string, object>> disp in fs.Consultar("dispositivos", "uid", uid, 10))
+                    {
+                        string token = Firestore.Valor(disp.Value, "token");
+                        if (token == "") continue;
+                        string corpo = "{\"message\":{\"token\":" + Json.Texto(token) +
+                            ",\"webpush\":{\"notification\":{\"title\":" + Json.Texto(titulo) + ",\"body\":" + Json.Texto(texto) +
+                            ",\"icon\":\"https://redemovel.github.io/Climatizacao/img/icone-192.png\",\"tag\":" + Json.Texto(Firestore.Valor(c, "folhaId")) + ",\"renotify\":true}" +
+                            (link != "" ? ",\"fcm_options\":{\"link\":" + Json.Texto(link) + "}" : "") + "}}}";
+                        try
+                        {
+                            Resposta r = Https.Pedir(cfg, fcm, "POST", "/v1/projects/" + fs.Projeto + "/messages:send", "application/json; charset=utf-8", corpo, fs.TokenAcesso());
+                            if (r.Estado == 200) ok++;
+                            else if (r.Estado == 404 || (r.Corpo ?? "").Contains("UNREGISTERED")) apagar.Add(disp.Key);
+                            else { falhas++; erro = "HTTP " + r.Estado + ": " + ContaServico.Resumir(r.Corpo); }
+                        }
+                        catch (Exception ex) { falhas++; erro = ex.Message; }
+                    }
+                }
+                if (erro != "") Log.Erro("Aviso " + a.Key + ": " + erro);
+                Documento d = new Documento();
+                d.Id = a.Key;
+                d.Texto("estado", falhas > 0 && ok == 0 ? "Erro" : "Enviado");
+                d.Texto("erro", erro);
+                d.Inteiro("enviados", ok);
+                d.Data("enviadoEm", DateTime.Now);
+                fs.Gravar("avisos", new List<Documento> { d });
+                if (apagar.Count > 0) { fs.Apagar("dispositivos", apagar); Log.Info(apagar.Count + " telemovel(eis) sem registo retirado(s)."); }
+                ContarEscritas(1 + apagar.Count);
+                if (ok > 0) Log.Info("Aviso enviado para " + ok + " telemovel(eis): " + titulo);
+                n += ok;
+            }
+        }
+        catch (Exception e) { Log.Erro("Falha nos avisos: " + e.GetType().Name + ": " + e.Message); }
+        return n;
+    }
+
     public List<KeyValuePair<string, Dictionary<string, object>>> Emails(string estado)
     {
         if (fs == null) fs = new Firestore(cfg);
@@ -4883,6 +4963,7 @@ class Motor
         CicloEquipamentos();
         CicloFornecedores(false);
         CicloEmails();
+        CicloAvisos();
         CicloPropostas();
         CicloEscritaTeste(false);
         CicloDuracoes(false);
@@ -5363,7 +5444,7 @@ class Servico : ServiceBase
                         for (int i = 0; i < verificar * 2 && !parar && DateTime.Now < fim; i++) Thread.Sleep(500);
                         if (parar) break;
                         if (m.HaPedidoSincronizar()) { m.CicloCompleto(); m.ConcluirPedido(); }
-                        else { m.CicloEmails(); m.CicloPropostas(); }
+                        else { m.CicloEmails(); m.CicloAvisos(); m.CicloPropostas(); }
                     }
                 }
             }
@@ -5658,6 +5739,12 @@ static class Programa
                 Console.WriteLine((cfg.Simular ? "SIMULACAO: " : "") + "duracao real calculada a partir de " + n + " folhas com tempos (ultimos 24 meses). Veja o registo.");
                 return 0;
             }
+            if (cmd == "/avisos")
+            {
+                Console.WriteLine("EnviarAvisos=" + cfg.Get("EnviarAvisos", "1") + " (avisos no telemovel pelo Firebase Cloud Messaging)");
+                Console.WriteLine("A enviar os pendentes... " + m.CicloAvisos() + " telemovel(eis) avisado(s). Veja o registo.");
+                return 0;
+            }
             if (cmd == "/emails")
             {
                 Console.WriteLine("EnviarEmails=" + cfg.Get("EnviarEmails", "0") + "  EmailsTeste=" + cfg.Get("EmailsTeste", "") + "  SmtpServidor=" + cfg.Get("SmtpServidor", "") + "  EmailCopiaOculta=" + cfg.Get("EmailCopiaOculta", ""));
@@ -5784,6 +5871,7 @@ static class Programa
                 Console.WriteLine("  PontePHC.exe /guias             como sao usadas as Guias 111 (estado, origem, armazens, viaturas)");
                 Console.WriteLine("  PontePHC.exe /guias-abertas     linhas das Guias 111 abertas (levado e ja passado para FO)");
                 Console.WriteLine("  PontePHC.exe /emails            emails da plataforma (pendentes, com erro, enviados) e envia os pendentes");
+                Console.WriteLine("  PontePHC.exe /avisos            envia ja os avisos no telemovel pendentes (mensagens das folhas)");
                 Console.WriteLine("  PontePHC.exe /estrutura SERIE   colunas, gatilhos e ultimos documentos de uma serie (preparacao da Fase 5)");
                 Console.WriteLine("  PontePHC.exe /duracoes          calcula ja a duracao real media das intervencoes (normalmente 1 vez por dia)");
                 Console.WriteLine("  PontePHC.exe /reservas-fo       linhas das FO abertas: quais reservam material no PHC (rescli), da NetWorker e do PHC");

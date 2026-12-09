@@ -1,4 +1,4 @@
-// Mensagens da folha de obra: técnico, backoffice e Master falam sobre a obra (pedir orçamento, material, agendamento…).
+// Mensagens da folha de obra (também usado na página Mensagens): toda a equipa fala sobre a obra (pedir orçamento, material, agendamento…).
 // Cada mensagem fica registada na folha; quem não a leu vê-a em «Mensagens» e no menu. Abrir a folha marca como lida.
 // Só declarações de funções (ficheiro juntado depois do módulo principal); o estado vive em `window.__msgF`.
 
@@ -14,7 +14,7 @@ function htmlMensagens(f) {
     <div class="etiquetas" id="msgEtq">${ETIQUETAS_MSG.map((e) => `<button type="button" data-etq="${esc(e)}" class="${st.etq === e ? 'sel' : ''}">${esc(e)}</button>`).join('')}</div>
     <div class="compor"><textarea id="msgTexto" maxlength="2000" rows="2" placeholder="Escreva uma mensagem (ex.: pedir orçamento ao escritório)">${esc(st.rascunho)}</textarea>
       <button class="btn btn-primario" id="btnEnviarMsg" type="button">Enviar</button></div>
-    <p class="muted" style="margin:6px 0 0">Vê quem tem a folha: o técnico responsável e o escritório.</p>
+    <p class="muted" style="margin:6px 0 0">Toda a equipa vê: técnicos, backoffice e Master.</p>
   </div>`;
 }
 function desenharMsgs() {
@@ -54,7 +54,7 @@ function ligarMensagens(f) {
   });
   $('#btnEnviarMsg').onclick = () => comBotao($('#btnEnviarMsg'), async () => {
     try {
-      await enviarMensagem(atual || f, $('#msgTexto').value, st.etq);
+      await enviarMensagem(f, $('#msgTexto').value, st.etq);
       st.rascunho = ''; st.etq = '';
       $('#msgTexto').value = '';
       $$('#msgEtq [data-etq]').forEach((x) => x.classList.remove('sel'));

@@ -53,7 +53,7 @@ O que o programa escreve
   estado_escritas.txt        escritas no Firebase feitas hoje (limite MaxEscritasPorDia)
 
 Seguranca
-  - So liga para fora (firestore.googleapis.com e oauth2.googleapis.com, porta 443).
+  - So liga para fora (firestore.googleapis.com, oauth2.googleapis.com e fcm.googleapis.com, porta 443).
   - O certificado dos servidores tem de pertencer a Google (raizes fixas no programa).
   - A senha do SQL fica cifrada (/senha). A chave do Firebase so deve estar nesta pasta.
 
@@ -67,3 +67,9 @@ MODO DE PRODUCAO (dia do corte com a NetWorker)
   folhas vindas do PHC passam a receber o material e os tempos da plataforma; guias -> 111 sem codigo AT
   (o GuiasAT comunica; o codigo volta a plataforma e a guia fica «Comunicada»); compras -> 115 e ficam «Gravado».
   FO fechada/faturada no PHC -> folha «Faturada» na plataforma.
+
+AVISOS NO TELEMOVEL (mensagens das folhas de obra)
+  A plataforma pede avisos (colecao avisos); a ponte envia-os pelo Firebase Cloud Messaging de 30 em 30 s
+  para os telemoveis registados (colecao dispositivos). Ligado por omissao; EnviarAvisos=0 desliga.
+  PontePHC.exe /avisos   envia ja os avisos pendentes (veja o registo).
+  Os emails ao Master das mensagens dos tecnicos seguem pelo circuito normal dos emails (EnviarEmails=1).
