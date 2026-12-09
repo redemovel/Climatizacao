@@ -182,6 +182,8 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (!s.uid) negar('sem sessão');
   const mf = /^folhas\/([^/]+)\/fotos$/.exec(colecao);
   if (mf) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + mf[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('fotos de outra folha'); }
+  const md = /^folhas\/([^/]+)\/documentos$/.exec(colecao);
+  if (md) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + md[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('documentos de outra folha'); }
   const mm = /^folhas\/([^/]+)\/mensagens$/.exec(colecao);
   if (mm) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + mm[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('mensagens de outra folha'); }
   if (colecao === 'conversas') {
@@ -380,6 +382,18 @@ function regraEscrever(dbRaw, path, antes, depois) {
   if (colecao === 'colaboradores') {
     if (s.perfil !== 'master' || !depois) negar('colaboradores só master');
     if (!depois.nome || !['Técnico', 'Ajudante', 'Aprendiz'].includes(depois.funcao) || typeof depois.ativo !== 'boolean') negar('colaborador inválido');
+    return;
+  }
+  if (colecao === 'folhas' && path.includes('/documentos/')) {
+    const fo = dbRaw['folhas/' + id];
+    const podeD = fo && ((s.perfil === 'master' && !['Faturada', 'Anulada'].includes(fo.estado)) || (STAFF.includes(s.perfil) && !ESTADOS_MASTER.includes(fo.estado))
+      || (s.perfil === 'tecnico' && fo.tecnicoUid === s.uid && !ESTADOS_MASTER.includes(fo.estado)));
+    if (!podeD) negar('documentos: folha fechada ou de outro técnico');
+    if (antes && depois) negar('documentos não se alteram');
+    if (depois) {
+      const docId = path.split('/')[3];
+      if (depois.criadoPor !== s.uid || typeof depois.nome !== 'string' || !depois.nome || !new RegExp('^folhas/' + id + '/' + docId + '/[^/]+$').test(depois.caminho) || !(depois.tamanho <= 26214400)) negar('documento inválido');
+    } else if (!STAFF.includes(s.perfil) && antes.criadoPor !== s.uid) negar('só o autor apaga');
     return;
   }
   if (colecao === 'folhas' && path.includes('/mensagens/')) {

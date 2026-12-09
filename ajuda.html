@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 08:24 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 08:34 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -391,6 +391,14 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .caixa-msg li a { display: block; padding: 8px 0; border-top: 1px solid #eee; text-decoration: none; color: inherit; }
 .caixa-msg li:first-child a { border-top: 0; }
 
+/* documentos da folha */
+.docs-lista { list-style: none; margin: 0; padding: 0; }
+.docs-lista li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
+.docs-lista li:first-child { border-top: 0; }
+.doc-ico { flex: 0 0 40px; height: 40px; border-radius: 8px; background: var(--azul-claro); color: var(--azul); font-weight: 700; font-size: .72rem; display: flex; align-items: center; justify-content: center; }
+.doc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.doc-info a { font-weight: 600; overflow-wrap: anywhere; }
+
 </style>
 </head>
 <body class="env-prod pagina-ajuda">
@@ -421,9 +429,10 @@ import {
   doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
   limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion, arrayRemove, deleteDoc, onSnapshot,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-09 08:24 UTC';
+const BUILD = '2026-12-09 08:34 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -442,6 +451,9 @@ auth.languageCode = 'pt';
 const db = initializeFirestore(fbApp, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
+
+// Ficheiros (documentos das folhas de obra): Firebase Storage (plano Blaze)
+const storage = getStorage(fbApp);
 
 // ---------- Constantes de negócio ----------
 const PERFIS = { master: 'Master', backoffice: 'Backoffice', tecnico: 'Técnico', comercial: 'Comercial' };
@@ -1130,6 +1142,14 @@ const SECCOES = [
       <li>Quando há mensagens novas, o menu <b>Mensagens</b> mostra um número vermelho e a <b>Agenda</b> mostra-as no topo, ao entrar. As folhas com mensagens por ler têm uma barra vermelha nas listas.</li>
       <li>Abrir a folha marca a conversa como lida. Se não puder tratar já, carregue em <b>«Marcar como não lida»</b>: continua no menu até a voltar a abrir.</li>
       <li>Em <b>Mensagens › Todas</b> encontra o registo de todas as conversas, da mais recente para a mais antiga.</li>
+    </ul>` },
+
+  { id: 'documentos', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Documentos na folha de obra', html: `
+    <ul>
+      <li>No quadro <b>Documentos</b> da folha, carregue em <b>+ Documento</b> e escolha um ou vários ficheiros: fotografia de uma peça, manual de instruções, projeto, PDF, Word, Excel… (até 25 MB cada). No telemóvel pode tirar a fotografia na hora.</li>
+      <li>Quando escolhe um só ficheiro, pode escrever uma descrição (ex.: «manual da unidade exterior»).</li>
+      <li>Carregue no nome para abrir ou descarregar. Veem os documentos o técnico responsável e o escritório.</li>
+      <li>Apaga quem juntou o documento, ou o escritório. Depois de faturada, a folha já não aceita documentos.</li>
     </ul>` },
 
   // ---------- Técnico ----------

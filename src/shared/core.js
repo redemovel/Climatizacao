@@ -9,6 +9,7 @@ import {
   doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
   limit, startAfter, startAt, endAt, serverTimestamp, Timestamp, runTransaction, writeBatch, arrayUnion, arrayRemove, deleteDoc, onSnapshot,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
 
 const ENV = '@@ENV@@';          // 'prod' ou 'dev'
 const BUILD = '@@BUILD@@';
@@ -30,6 +31,9 @@ auth.languageCode = 'pt';
 const db = initializeFirestore(fbApp, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
+
+// Ficheiros (documentos das folhas de obra): Firebase Storage (plano Blaze)
+const storage = getStorage(fbApp);
 
 // ---------- Constantes de negócio ----------
 const PERFIS = { master: 'Master', backoffice: 'Backoffice', tecnico: 'Técnico', comercial: 'Comercial' };

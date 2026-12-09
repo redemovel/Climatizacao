@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-09 — mensagens nas folhas de obra (folhas/{id}/mensagens e conversas)
+// Atualizado: 2026-12-09 (2) — documentos das folhas de obra (folhas/{id}/documentos; ficheiros no Storage)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -195,6 +195,24 @@ service cloud.firestore {
           && request.resource.data.etiqueta in ['', 'Pedido de orçamento', 'Material', 'Agendamento', 'Urgente']
           && request.resource.data.autorUid == request.auth.uid && request.resource.data.criadoEm == request.time;
         allow update, delete: if false;
+      }
+
+      // Documentos da folha (ficha do ficheiro; o ficheiro está no Storage em folhas/{id}/{documento}/{nome}).
+      match /documentos/{d} {
+        function folhaD() { return get(/databases/$(database)/documents/folhas/$(id)).data; }
+        function podeDocs() {
+          return (eMaster() && !(folhaD().estado in ['Faturada', 'Anulada']))
+            || (eStaff() && !(folhaD().estado in estadosMaster()))
+            || (eTecnico() && folhaD().tecnicoUid == request.auth.uid && !(folhaD().estado in estadosMaster()));
+        }
+        allow read: if eStaff() || (eTecnico() && folhaD().tecnicoUid == request.auth.uid);
+        allow create: if podeDocs() && request.resource.data.criadoPor == request.auth.uid
+          && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 150
+          && request.resource.data.caminho is string && request.resource.data.caminho.matches('^folhas/' + id + '/' + d + '/[^/]+$')
+          && request.resource.data.tamanho is int && request.resource.data.tamanho <= 26214400
+          && (!('descricao' in request.resource.data) || (request.resource.data.descricao is string && request.resource.data.descricao.size() <= 200));
+        allow delete: if podeDocs() && (eStaff() || resource.data.criadoPor == request.auth.uid);
+        allow update: if false;
       }
 
       // Fotos da obra: uma por documento (JPEG reduzido no telemóvel, ≤ 750 KB). Quem regista trabalho pode juntar e apagar.

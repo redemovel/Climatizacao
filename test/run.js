@@ -1612,6 +1612,52 @@ teste('mensagens: técnico pede orçamento na folha; escritório vê ao entrar, 
   }
 });
 
+teste('documentos da folha: técnico junta PDF e Excel (Storage), escritório vê, autor apaga; html recusado', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    await page.goto(BASE + '/folhas.html?id=fo001');
+    await page.waitForSelector('#cartaoDocs');
+    await page.waitForFunction(() => document.querySelector('#docsLista')?.textContent.includes('Sem documentos'));
+    await page.setInputFiles('#inDoc', { name: 'Manual unidade exterior.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') });
+    await page.waitForSelector('#docDesc');
+    await page.fill('#docDesc', 'Manual de instalação');
+    await page.click('#docOk');
+    await page.waitForSelector('#docsLista [data-abrir-doc]');
+    const docs = await fake(page, () => Object.entries(window.__fake.db()).filter(([k]) => k.startsWith('folhas/fo001/documentos/')).map(([k]) => window.__fake.doc(k)));
+    igual(docs.length, 1, 'ficha do documento');
+    igual([docs[0].nome, docs[0].tipo, docs[0].descricao, docs[0].caminho.startsWith('folhas/fo001/')].join('|'), 'Manual unidade exterior.pdf|application/pdf|Manual de instalação|true', 'dados');
+    assert(await page.evaluate((c) => window.__fakeStorage.existe(c), docs[0].caminho), 'ficheiro no Storage');
+    // vários de uma vez (sem descrição); o Excel sem tipo no telemóvel fica com o tipo pela extensão
+    await page.setInputFiles('#inDoc', [{ name: 'orcamento.xlsx', mimeType: '', buffer: Buffer.from('xlsx') }, { name: 'peca.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('jpg') }]);
+    await page.waitForFunction(() => document.querySelectorAll('#docsLista [data-abrir-doc]').length === 3);
+    const xl = await fake(page, () => Object.entries(window.__fake.db()).filter(([k]) => k.startsWith('folhas/fo001/documentos/')).map(([k]) => window.__fake.doc(k)).find((d) => d.nome === 'orcamento.xlsx'));
+    igual(xl.tipo, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'tipo pela extensão');
+    // página web: recusada pelo Storage
+    await page.setInputFiles('#inDoc', { name: 'pagina.html', mimeType: 'text/html', buffer: Buffer.from('<script>x</script>') });
+    await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('não aceite')));
+    await page.waitForTimeout(300);
+    igual(await contar(page, '#docsLista [data-abrir-doc]'), 3, 'html não entra');
+    await semOverflow(page, 'documentos ' + vp.width);
+    await captura(page, 'documentos-' + vp.width);
+    // abrir: pede o endereço ao Storage
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.click('#docsLista [data-abrir-doc]')]);
+    await popup.waitForURL(/fake-storage/);
+    await popup.close();
+    // apagar o seu
+    const id = await page.getAttribute('#docsLista li[data-doc] [data-apagar-doc]', 'data-apagar-doc');
+    await page.click(`[data-apagar-doc="${id}"]`);
+    await page.click('.modal [data-r="1"]');
+    await page.waitForFunction(() => document.querySelectorAll('#docsLista [data-abrir-doc]').length === 2);
+    // o escritório vê os documentos
+    await page.click('#btnSair');
+    await entrar(page, 'backoffice');
+    await page.goto(BASE + '/folhas.html?id=fo001');
+    await page.waitForFunction(() => document.querySelectorAll('#docsLista [data-abrir-doc]').length === 2);
+    semErros(page); await ctx.close();
+  }
+});
+
 teste('fotos da obra: técnico junta foto (reduzida), vê, apaga; folha concluída não aceita fotos', async () => {
   for (const vp of MOVEIS) {
     const { ctx, page } = await contexto({ viewport: vp });

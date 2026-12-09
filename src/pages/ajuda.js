@@ -23,6 +23,14 @@ const SECCOES = [
       <li>Em <b>Mensagens › Todas</b> encontra o registo de todas as conversas, da mais recente para a mais antiga.</li>
     </ul>` },
 
+  { id: 'documentos', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Documentos na folha de obra', html: `
+    <ul>
+      <li>No quadro <b>Documentos</b> da folha, carregue em <b>+ Documento</b> e escolha um ou vários ficheiros: fotografia de uma peça, manual de instruções, projeto, PDF, Word, Excel… (até 25 MB cada). No telemóvel pode tirar a fotografia na hora.</li>
+      <li>Quando escolhe um só ficheiro, pode escrever uma descrição (ex.: «manual da unidade exterior»).</li>
+      <li>Carregue no nome para abrir ou descarregar. Veem os documentos o técnico responsável e o escritório.</li>
+      <li>Apaga quem juntou o documento, ou o escritório. Depois de faturada, a folha já não aceita documentos.</li>
+    </ul>` },
+
   // ---------- Técnico ----------
   { id: 'agenda', perfis: T, titulo: '1. A minha agenda', html: `
     <ul>

@@ -1,0 +1,27 @@
+rules_version = '2';
+// Atualizado: 2026-12-09 — documentos das folhas de obra
+// Ficheiros em folhas/{folha}/{documento}/{nome}. Vê e junta quem vê a folha (técnico responsável e escritório);
+// apaga o escritório ou quem juntou. Até 25 MB por ficheiro; nada de páginas web nem scripts.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function utilizador() { return firestore.get(/databases/(default)/documents/utilizadores/$(request.auth.uid)).data; }
+    function ativo() { return request.auth != null && utilizador().ativo == true; }
+    function staff() { return ativo() && utilizador().perfil in ['master', 'backoffice']; }
+    function folha(fid) { return firestore.get(/databases/(default)/documents/folhas/$(fid)).data; }
+    function tecnicoDa(fid) { return ativo() && utilizador().perfil == 'tecnico' && folha(fid).tecnicoUid == request.auth.uid; }
+    function aberta(fid) { return !(folha(fid).estado in ['Revista', 'Aguarda NE', 'Faturada', 'Anulada']) || (utilizador().perfil == 'master' && !(folha(fid).estado in ['Faturada', 'Anulada'])); }
+
+    match /folhas/{fid}/{docId}/{nome} {
+      allow read: if staff() || tecnicoDa(fid);
+      allow create: if (staff() || tecnicoDa(fid)) && aberta(fid)
+        && request.resource.size > 0 && request.resource.size <= 25 * 1024 * 1024
+        && !request.resource.contentType.matches('(?i)text/html.*|.*javascript.*|image/svg.*|application/xhtml.*')
+        && request.resource.metadata.criadoPor == request.auth.uid;
+      allow delete: if (staff() || (tecnicoDa(fid) && resource.metadata.criadoPor == request.auth.uid)) && aberta(fid);
+      allow update: if false;
+    }
+    match /{tudo=**} {
+      allow read, write: if false;
+    }
+  }
+}

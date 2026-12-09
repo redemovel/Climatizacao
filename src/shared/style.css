@@ -373,3 +373,11 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .caixa-msg ul { list-style: none; margin: 0; padding: 0; }
 .caixa-msg li a { display: block; padding: 8px 0; border-top: 1px solid #eee; text-decoration: none; color: inherit; }
 .caixa-msg li:first-child a { border-top: 0; }
+
+/* documentos da folha */
+.docs-lista { list-style: none; margin: 0; padding: 0; }
+.docs-lista li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
+.docs-lista li:first-child { border-top: 0; }
+.doc-ico { flex: 0 0 40px; height: 40px; border-radius: 8px; background: var(--azul-claro); color: var(--azul); font-weight: 700; font-size: .72rem; display: flex; align-items: center; justify-content: center; }
+.doc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.doc-info a { font-weight: 600; overflow-wrap: anywhere; }
