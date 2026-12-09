@@ -46,8 +46,17 @@ $('#fPesq').onsubmit = async (ev) => {
       const palavras = normalizar(texto).split(/[^a-z0-9]+/).filter((p) => p.length >= 2).map((p) => p.slice(0, 15));
       if (!palavras.length) { toast('Escreva pelo menos 2 letras ou números.', 'erro'); return; }
       const chave = palavras.reduce((x, y) => (y.length > x.length ? y : x));
-      const snap = await getDocs(query(collection(db, 'folhas'), ...base, where('pesquisa', 'array-contains', chave), orderBy('criadoEm', 'desc'), limit(PAGINA_TAM)));
-      docs = snap.docs.filter((d) => palavras.every((p) => (d.data().pesquisa || []).includes(p)));
+      let snap;
+      try {
+        snap = await getDocs(query(collection(db, 'folhas'), ...base, where('pesquisa', 'array-contains', chave), orderBy('criadoEm', 'desc'), limit(PAGINA_TAM)));
+      } catch (e) {
+        if (e.code !== 'failed-precondition') throw e;
+        // índice ainda não criado na consola: procura sem ordenar e ordena aqui (mais recentes primeiro)
+        console.warn('Pesquisa de folhas sem índice (pesquisa + criadoEm):', e.message);
+        snap = await getDocs(query(collection(db, 'folhas'), ...base, where('pesquisa', 'array-contains', chave), limit(60)));
+      }
+      docs = snap.docs.filter((d) => palavras.every((p) => (d.data().pesquisa || []).includes(p)))
+        .sort((x, y) => (paraData(y.data().criadoEm)?.getTime() || 0) - (paraData(x.data().criadoEm)?.getTime() || 0)).slice(0, PAGINA_TAM);
     }
     lista = docs.map((d) => ({ id: d.id, ...d.data() }));
     cursor = null;

@@ -1080,6 +1080,19 @@ teste('fase 3: técnico cria guia a partir da folha (por comunicar, sem impress�
   semErros(page); await ctx.close();
 });
 
+teste('pesquisa de folhas funciona mesmo sem o índice criado na consola', async () => {
+  const { ctx, page } = await contexto();
+  await ctx.addInitScript(() => { window.__fakeIndexes = (window.__fakeIndexes || []).filter((i) => !(i.collectionGroup === 'folhas' && i.fields.some((f) => f.fieldPath === 'pesquisa'))); });
+  await entrar(page, 'backoffice');
+  await page.goto(BASE + '/folhas.html');
+  await page.waitForSelector('#lista .lista-item');
+  await page.fill('#pNum', 'erro e5');
+  await page.click('#fPesq button');
+  await page.waitForFunction(() => document.querySelectorAll('#lista .lista-item').length > 0 && [...document.querySelectorAll('#lista .lista-item')].every((x) => x.textContent.includes('erro E5')));
+  page._erros = page._erros.filter((e) => !e.includes('requires an index'));
+  semErros(page); await ctx.close();
+});
+
 teste('pesquisa de folhas: por cliente, NIF e descrição da avaria (técnico só as suas)', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'backoffice');
