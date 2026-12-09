@@ -13,6 +13,8 @@ const FLUIDOS = [[74,"Isceon MO89",3805],[22,"PFC-116",12200],[21,"PFC-14",7390]
 const FLUIDO = Object.fromEntries(FLUIDOS.map((f) => [String(f[0]), { id: String(f[0]), nome: f[1], gwp: f[2] }]));
 const FLUIDOS_COMUNS = ['3', '43', '39', '7', '90', '86', '88', '96', 'R22'];   // R-32, R-410A, R-407C, R-134a, R-454B, R-452B, R-513A, R-290, R-22
 const foraAipor = (fluido) => fluido === 'R22';   // fluidos que não se lançam na AIPOR
+// aviso a vermelho nas fichas: R-22 regista-se na APA, nunca na AIPOR
+const avisoAPA = (id) => `<div class="aviso-phc erro aviso-apa" id="${id}"><b>R-22: NÃO registar na AIPOR.</b> As intervenções em equipamentos com R-22 (HCFC) registam-se na <b>APA</b> (Decreto-Lei n.º 152/2005).</div>`;
 const TIPOS_INSTALACAO = [['1', 'Ar condicionado - Monosplit'], ['2', 'Ar condicionado - Multisplit'], ['5', 'Ar condicionado - Bomba de calor'], ['4', 'Ar condicionado - Sistema VRF'],
   ['3', 'Ar condicionado - Chiller'], ['6', 'Ar condicionado - Outro'], ['7', 'Refrigeração - Doméstico'], ['9', 'Refrigeração - Comercial'], ['8', 'Refrigeração - Industrial'], ['10', 'Refrigeração - Outro']];
 const TIPOS_INT = [['fluid_charge', 'Carga de fluido'], ['fluid_recovery', 'Recuperação de fluido'], ['search_or_leak_detection', 'Pesquisa ou deteção de fugas'], ['leak_repair', 'Reparação de fugas'],
@@ -136,9 +138,9 @@ const htmlMaquina = (m) => `
   </a>`;
 const htmlIntervencao = (i) => `
   <a class="lista-item" href="${pagina('maquinas', { ...ctxParams(), i: i.id })}" data-i="${esc(i.id)}">
-    <div class="li-topo"><span class="li-titulo">${esc(fmtData(i.data))} · ${esc(i.clienteNome)}</span>${badgeEstado(i.aiporEstado)}</div>
+    <div class="li-topo"><span class="li-titulo">${esc(fmtData(i.data))} · ${esc(i.clienteNome)}</span>${foraAipor(i.maquina?.fluido) ? '<span class="etq urgente">APA</span>' : badgeEstado(i.aiporEstado)}</div>
     <div class="li-sub">${i.maquina?.codigoCliente ? esc(i.maquina.codigoCliente) + ' · ' : ''}${esc([i.maquina?.marca, i.maquina?.modelo].filter(Boolean).join(' '))}${i.maquina?.serie ? ' · S/N ' + esc(i.maquina.serie) : ''}</div>
-    <div class="li-meta">${esc((i.tipos || []).map(nomeTipoInt).join(', '))} · ${esc(i.tecnicoNome || '')}</div>
+    <div class="li-meta">${foraAipor(i.maquina?.fluido) ? '<span class="etq urgente">R-22 · APA</span>' : ''}${esc((i.tipos || []).map(nomeTipoInt).join(', '))} · ${esc(i.tecnicoNome || '')}</div>
   </a>`;
 
 async function pesquisarMaquinas(texto) {
@@ -263,6 +265,7 @@ async function abrirMaquina(id, acao = '') {
         <div><dt>Verificação de fugas</dt><dd id="detPeriodo">${m.periodicidadeMeses ? `De ${m.periodicidadeMeses} em ${m.periodicidadeMeses} meses${m.detecaoFugas ? ' (com sistema de deteção)' : ''}` : 'Não obrigatória (abaixo do limite)'}${m.ultimaVerificacao ? `\n<span class="muted">Última: ${esc(fmtData(m.ultimaVerificacao))}</span>` : ''}${m.acompanhamentoAte ? `\n<span class="muted">Acompanhamento da reparação até ${esc(fmtData(m.acompanhamentoAte))}</span>` : ''}</dd></div>
       </dl>
     </div>
+    ${foraAipor(m.fluido) ? avisoAPA('apaMaq') : ''}
     ${!m.ativo ? `<div class="cartao"><p style="margin:0" id="detInativa"><b>Máquina desinstalada.</b> ${esc(m.inativaMotivo || '')}</p></div>` : ''}
     ${staff && (m.avisos || []).length ? `<div class="cartao" id="avisosMaq"><h3 style="margin-top:0">Dados a confirmar</h3><ul style="margin:0 0 8px;padding-left:20px">${m.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
       <p class="muted" style="margin:0 0 8px">Se os dados estão certos, carregue em «Dados conferidos». Se não, corrija em «Editar» e guarde. Nos dois casos a máquina sai da lista «Dados a confirmar».</p>
@@ -478,6 +481,7 @@ function formIntervencao(m) {
   mostrar(`
     <div class="cartao">
       <h1 style="margin-top:0">Intervenção</h1>
+      ${foraAipor(m.fluido) ? avisoAPA('apaInt') : ''}
       <p class="muted" style="margin-top:-6px">${esc([m.marca, m.modelo].filter(Boolean).join(' '))} · S/N ${esc(m.serie)} · ${esc(m.local)}<br>${esc(m.clienteNome)} · ${esc((FLUIDO[m.fluido] || {}).nome || '')} ${esc(fmtKg(m.cargaKg))}</p>
       ${ctxCliente && ctxCliente.folhaNumero ? `<p class="muted">Folha de obra: <b>${esc(nFO(ctxCliente.folhaNumero))}</b></p>` : ''}
       <label class="campo"><span>Data da intervenção *</span><input type="date" id="iData" value="${hoje}" max="${hoje}"></label>
@@ -599,6 +603,7 @@ function formIntervencao(m) {
 const n3 = (x) => ((Number(x) || 0) ? String(r3(x)) : '');
 function dadosAipor(i) {
   const m = i.maquina || {};
+  if (foraAipor(m.fluido)) throw new Error('R-22: não se regista na AIPOR (registar na APA, DL 152/2005).');
   const d = {
     intervention_date: isoLocal(paraData(i.data)),
     client_name: i.clienteNome, client_equipment_owner: m.proprietario || i.clienteNome, client_equipment_location: m.local || '',
@@ -657,8 +662,9 @@ async function abrirIntervencao(id) {
   const meu = staff || i.tecnicoUid === sessao.uid;
   const carga = i.carga ? [['virgem', i.carga.virgem], ['reciclado', i.carga.reciclado], ['valorizado', i.carga.valorizado]].filter(([, x]) => x).map(([k, x]) => fmtKg(x) + ' ' + k).join(' · ') : '';
   mostrar(`
+    ${foraAipor(m.fluido) ? avisoAPA('semAipor') : ''}
     <div class="cartao">
-      <div class="det-cab"><div><h1 id="detTitulo">Intervenção de ${esc(fmtData(i.data))}</h1><span class="tipo">${esc(i.tecnicoNome || '')}${i.folhaNumero ? ' · ' + esc(nFO(i.folhaNumero)) : ''}</span></div>${badgeEstado(i.aiporEstado)}</div>
+      <div class="det-cab"><div><h1 id="detTitulo">Intervenção de ${esc(fmtData(i.data))}</h1><span class="tipo">${esc(i.tecnicoNome || '')}${i.folhaNumero ? ' · ' + esc(nFO(i.folhaNumero)) : ''}</span></div>${foraAipor(m.fluido) ? '<span class="etq urgente">Registar na APA</span>' : badgeEstado(i.aiporEstado)}</div>
       <dl class="dl">
         <div><dt>Máquina</dt><dd><a href="${pagina('maquinas', { ...ctxParams(), m: i.maquinaId })}" id="linkMaquina">${m.codigoCliente ? esc(m.codigoCliente) + ' · ' : ''}${esc([m.marca, m.modelo].filter(Boolean).join(' '))}</a>\n<span class="muted">S/N ${esc(m.serie || '—')} · ${esc(m.local || '')}</span></dd></div>
         <div><dt>Cliente</dt><dd>${esc(i.clienteNome)}</dd></div>
@@ -668,7 +674,6 @@ async function abrirIntervencao(id) {
         ${i.comentarios ? `<div><dt>Observações</dt><dd>${esc(i.comentarios)}</dd></div>` : ''}
       </dl>
     </div>
-    ${i.aiporEstado === 'Por lançar' && foraAipor(m.fluido) ? `<div class="cartao" id="semAipor"><p class="muted" style="margin:0">R-22 não existe na AIPOR (não é gás fluorado do Reg. 2024/573): esta intervenção fica só registada aqui, não se lança.</p></div>` : ''}
     ${meu && i.aiporEstado === 'Por lançar' && !foraAipor(m.fluido) ? `
     <div class="cartao" id="cartaoAipor">
       <h3 style="margin-top:0">Lançar na AIPOR</h3>

@@ -1730,8 +1730,12 @@ teste('máquinas: fluido R-22 na lista; intervenção fica fora da AIPOR; aviso 
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'tecnico1');
   await fake(page, () => window.__fake.set('maquinas/maq2', { ...window.__fake.db()['maquinas/maq2'], fluido: 'R22', cargaKg: 4 }));
+  await page.goto(BASE + '/maquinas.html?m=maq2');
+  await page.waitForSelector('#apaMaq');
+  assert((await page.textContent('#apaMaq')).includes('APA'), 'aviso APA na ficha da máquina');
   await page.goto(BASE + '/maquinas.html?m=maq2&intervencao=1');
   await page.waitForSelector('#iGuardar');
+  await page.waitForSelector('#apaInt');
   igual(await page.$eval('#iFluidoC', (s) => s.options[s.selectedIndex].text), 'R-22 (HCFC)', 'R-22 escolhido');
   await page.check('[data-t="fluid_charge"]');
   await page.waitForSelector('#iNotaR22', { state: 'visible' });
@@ -1743,7 +1747,9 @@ teste('máquinas: fluido R-22 na lista; intervenção fica fora da AIPOR; aviso 
   const id = await fake(page, () => Object.keys(window.__fake.db()).find((k) => k.startsWith('intervencoes/') && window.__fake.db()[k].maquinaId === 'maq2').split('/')[1]);
   await page.goto(BASE + '/maquinas.html?i=' + id);
   await page.waitForSelector('#semAipor');
+  assert((await page.textContent('#semAipor')).includes('152/2005'), 'aviso na ficha da intervenção');
   igual(await contar(page, '#btnCopiarAipor'), 0, 'sem botões da AIPOR');
+  await captura(page, 'r22-intervencao-375');
   await page.click('#btnSair');
   await entrar(page, 'backoffice');
   await page.goto(BASE + '/maquinas.html');
