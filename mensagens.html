@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 14:34 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 15:25 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -445,7 +445,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-09 14:34 UTC';
+const BUILD = '2026-12-09 15:25 UTC';
 const PAGINA = 'mensagens';
 
 const FIREBASE_CONFIG = {
@@ -1269,8 +1269,8 @@ async function resumoDia(dia) {
   const mesmoDia = (t) => t && isoLocal(paraData(t)) === iso;
   let colabId = null;
   try { const c = await getDocs(query(collection(db, 'colaboradores'), where('uid', '==', SESSAO.uid), limit(1))); colabId = c.docs[0] ? c.docs[0].id : null; } catch (e) { /* sem ficha de colaborador */ }
-  // horas: tempos desse dia nas folhas do técnico em que ele esteve na equipa
-  const fs = await getDocs(query(collection(db, 'folhas'), where('tecnicoUid', '==', SESSAO.uid), orderBy('criadoEm', 'desc'), limit(60)));
+  // horas: tempos desse dia em qualquer folha (alterada desde esse dia) em que ele esteve na equipa
+  const fs = await getDocs(query(collection(db, 'folhas'), where('atualizadoEm', '>=', Timestamp.fromDate(inicioDia(dia))), orderBy('atualizadoEm', 'desc'), limit(150)));
   const folhas = [];
   for (const d of fs.docs) {
     const f = d.data();
@@ -1415,7 +1415,7 @@ async function abrirConversa(fid) {
   }
   if (!c) { v.innerHTML = `<a class="voltar" href="${pagina('mensagens')}">‹ Mensagens</a><div class="vazio">Conversa não encontrada.</div>`; return; }
   const f = { id: c.folhaId || fid, numero: c.folhaNumero, clienteNome: c.clienteNome, tecnicoUid: c.tecnicoUid };
-  const podeFolha = staff || (tecnico && c.tecnicoUid === sessao.uid);
+  const podeFolha = true;   // toda a equipa consulta todas as folhas
   v.innerHTML = `<a class="voltar" href="${pagina('mensagens')}" id="voltarMsg">‹ Mensagens</a>
     <div class="cartao"><div class="cab-cartao"><h1 style="margin:0" id="convTitulo">${esc(nFO(c.folhaNumero) || 'Folha')}</h1>
       ${podeFolha ? `<a class="btn btn-peq" id="abrirFolha" href="${pagina('folhas', { id: f.id })}">Abrir a folha</a>` : ''}</div>

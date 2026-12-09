@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 14:34 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 15:25 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -441,7 +441,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-09 14:34 UTC';
+const BUILD = '2026-12-09 15:25 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -1265,8 +1265,8 @@ async function resumoDia(dia) {
   const mesmoDia = (t) => t && isoLocal(paraData(t)) === iso;
   let colabId = null;
   try { const c = await getDocs(query(collection(db, 'colaboradores'), where('uid', '==', SESSAO.uid), limit(1))); colabId = c.docs[0] ? c.docs[0].id : null; } catch (e) { /* sem ficha de colaborador */ }
-  // horas: tempos desse dia nas folhas do técnico em que ele esteve na equipa
-  const fs = await getDocs(query(collection(db, 'folhas'), where('tecnicoUid', '==', SESSAO.uid), orderBy('criadoEm', 'desc'), limit(60)));
+  // horas: tempos desse dia em qualquer folha (alterada desde esse dia) em que ele esteve na equipa
+  const fs = await getDocs(query(collection(db, 'folhas'), where('atualizadoEm', '>=', Timestamp.fromDate(inicioDia(dia))), orderBy('atualizadoEm', 'desc'), limit(150)));
   const folhas = [];
   for (const d of fs.docs) {
     const f = d.data();
@@ -1376,6 +1376,12 @@ const SECCOES = [
       <li>Quando há mensagens novas, o menu <b>Mensagens</b> mostra um número vermelho e a <b>Agenda</b> mostra-as no topo, ao entrar. As folhas com mensagens por ler têm uma barra vermelha nas listas.</li>
       <li>Abrir a folha marca a conversa como lida. Se não puder tratar já, carregue em <b>«Marcar como não lida»</b>: continua no menu até a voltar a abrir.</li>
       <li>Em <b>Mensagens › Todas</b> encontra o registo de todas as conversas, da mais recente para a mais antiga.</li>
+    </ul>` },
+
+  { id: 'todasfolhas', perfis: ['master', 'tecnico'], titulo: 'Folhas dos colegas', html: `
+    <ul>
+      <li>Em <b>Folhas</b>, escolha <b>«Todos os técnicos»</b> para ver as folhas de toda a equipa (por defeito vê «As minhas folhas»). A pesquisa também procura em todas.</li>
+      <li>Nas folhas dos colegas pode consultar tudo (trabalho, material, fotos, documentos) e escrever <b>mensagens</b>; o trabalho, os estados e as assinaturas continuam a ser registados só pelo técnico responsável.</li>
     </ul>` },
 
   { id: 'fecho', perfis: ['master', 'tecnico'], titulo: 'Fecho do dia', html: `

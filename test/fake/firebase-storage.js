@@ -17,7 +17,7 @@ function permitido(path, op, meta, tipo, tam) {
   const f = s.db['folhas/' + m[1]];
   const staff = ['master', 'backoffice'].includes(s.perfil);
   const tec = s.perfil === 'tecnico' && f && f.tecnicoUid === s.uid;
-  if (op === 'read') return staff || tec;
+  if (op === 'read') return staff || s.perfil === 'tecnico';
   const aberta = f && (!['Revista', 'Aguarda NE', 'Faturada', 'Anulada'].includes(f.estado) || (s.perfil === 'master' && !['Faturada', 'Anulada'].includes(f.estado)));
   if (op === 'create') return (staff || tec) && aberta && tam > 0 && tam <= 25 * 1048576 && !/text\/html|javascript|image\/svg|xhtml/i.test(tipo) && meta && meta.criadoPor === s.uid;
   if (op === 'delete') { const o = ler()[path]; return aberta && (staff || (tec && o && o.meta && o.meta.criadoPor === s.uid)); }

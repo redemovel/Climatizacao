@@ -58,7 +58,7 @@ async function abrirConversa(fid) {
   }
   if (!c) { v.innerHTML = `<a class="voltar" href="${pagina('mensagens')}">‹ Mensagens</a><div class="vazio">Conversa não encontrada.</div>`; return; }
   const f = { id: c.folhaId || fid, numero: c.folhaNumero, clienteNome: c.clienteNome, tecnicoUid: c.tecnicoUid };
-  const podeFolha = staff || (tecnico && c.tecnicoUid === sessao.uid);
+  const podeFolha = true;   // toda a equipa consulta todas as folhas
   v.innerHTML = `<a class="voltar" href="${pagina('mensagens')}" id="voltarMsg">‹ Mensagens</a>
     <div class="cartao"><div class="cab-cartao"><h1 style="margin:0" id="convTitulo">${esc(nFO(c.folhaNumero) || 'Folha')}</h1>
       ${podeFolha ? `<a class="btn btn-peq" id="abrirFolha" href="${pagina('folhas', { id: f.id })}">Abrir a folha</a>` : ''}</div>

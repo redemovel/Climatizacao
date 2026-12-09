@@ -25,6 +25,12 @@ const SECCOES = [
       <li>Em <b>Mensagens › Todas</b> encontra o registo de todas as conversas, da mais recente para a mais antiga.</li>
     </ul>` },
 
+  { id: 'todasfolhas', perfis: ['master', 'tecnico'], titulo: 'Folhas dos colegas', html: `
+    <ul>
+      <li>Em <b>Folhas</b>, escolha <b>«Todos os técnicos»</b> para ver as folhas de toda a equipa (por defeito vê «As minhas folhas»). A pesquisa também procura em todas.</li>
+      <li>Nas folhas dos colegas pode consultar tudo (trabalho, material, fotos, documentos) e escrever <b>mensagens</b>; o trabalho, os estados e as assinaturas continuam a ser registados só pelo técnico responsável.</li>
+    </ul>` },
+
   { id: 'fecho', perfis: ['master', 'tecnico'], titulo: 'Fecho do dia', html: `
     <ul>
       <li>Na primeira vez que abre a app em cada dia útil, aparece o <b>Fecho</b> do dia útil anterior: as horas que registou em cada folha e o total.</li>

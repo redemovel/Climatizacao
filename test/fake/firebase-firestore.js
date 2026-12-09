@@ -181,9 +181,9 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   }
   if (!s.uid) negar('sem sessão');
   const mf = /^folhas\/([^/]+)\/fotos$/.exec(colecao);
-  if (mf) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + mf[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('fotos de outra folha'); }
+  if (mf) { if (STAFF.includes(s.perfil) || s.perfil === 'tecnico') return; negar('fotos'); }
   const md = /^folhas\/([^/]+)\/documentos$/.exec(colecao);
-  if (md) { if (STAFF.includes(s.perfil)) return; const fo = dbRaw['folhas/' + md[1]]; if (s.perfil === 'tecnico' && fo && fo.tecnicoUid === s.uid) return; negar('documentos de outra folha'); }
+  if (md) { if (STAFF.includes(s.perfil) || s.perfil === 'tecnico') return; negar('documentos'); }
   const mm = /^folhas\/([^/]+)\/mensagens$/.exec(colecao);
   if (mm) { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('mensagens'); }
   if (colecao === 'conversas') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('conversas'); }
@@ -220,11 +220,7 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   }
   if (!s.perfil) negar('sem perfil ativo');
   if (STAFF.includes(s.perfil)) return;
-  if (colecao === 'folhas' && s.perfil === 'tecnico') {
-    if (consulta) { if (consulta.some((c) => c.k === 'where' && c.campo === 'tecnicoUid' && c.op === '==' && c.valor === s.uid)) return; negar('técnico tem de filtrar por tecnicoUid'); }
-    if (docRaw && docRaw.tecnicoUid === s.uid) return;
-    negar('folha de outro técnico');
-  }
+  if (colecao === 'folhas' && s.perfil === 'tecnico') return;   // todos os técnicos consultam todas as folhas
   negar(colecao);
 }
 

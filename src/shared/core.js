@@ -837,8 +837,8 @@ async function resumoDia(dia) {
   const mesmoDia = (t) => t && isoLocal(paraData(t)) === iso;
   let colabId = null;
   try { const c = await getDocs(query(collection(db, 'colaboradores'), where('uid', '==', SESSAO.uid), limit(1))); colabId = c.docs[0] ? c.docs[0].id : null; } catch (e) { /* sem ficha de colaborador */ }
-  // horas: tempos desse dia nas folhas do técnico em que ele esteve na equipa
-  const fs = await getDocs(query(collection(db, 'folhas'), where('tecnicoUid', '==', SESSAO.uid), orderBy('criadoEm', 'desc'), limit(60)));
+  // horas: tempos desse dia em qualquer folha (alterada desde esse dia) em que ele esteve na equipa
+  const fs = await getDocs(query(collection(db, 'folhas'), where('atualizadoEm', '>=', Timestamp.fromDate(inicioDia(dia))), orderBy('atualizadoEm', 'desc'), limit(150)));
   const folhas = [];
   for (const d of fs.docs) {
     const f = d.data();

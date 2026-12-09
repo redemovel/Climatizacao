@@ -338,7 +338,7 @@ teste('folhas técnico: só vê as suas; muda estados pelo fluxo e fica registad
   await entrar(page, 'tecnico1');
   await page.goto(BASE + '/folhas.html');
   await page.waitForSelector('#lista .lista-item');
-  igual(await page.textContent('#tituloLista'), 'As minhas folhas', 'título');
+  igual(await page.inputValue('#fTec'), '__meu', 'abre em «As minhas folhas»');
   const ids = await page.$$eval('#lista [data-id]', (a) => a.map((x) => x.dataset.id));
   const tecs = await fake(page, (ids) => ids.map((i) => window.__fake.doc('folhas/' + i).tecnicoUid), ids);
   assert(tecs.length > 0 && tecs.every((t) => t === 'u-tec1'), 'todas do técnico');
@@ -617,11 +617,29 @@ teste('folhas importadas do PHC: Master vê valores; backoffice não', async () 
   semErros(page); await ctx.close();
 });
 
-teste('folhas técnico: não abre folha de outro técnico', async () => {
+teste('folhas técnico: consulta as folhas dos outros técnicos (sem mudar estado nem registar trabalho)', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico1');
-  await page.goto(BASE + '/folhas.html?id=fo004');
-  await page.waitForSelector('text=Sem permissão para esta operação.');
+  const outra = await fake(page, () => Object.keys(window.__fake.db()).find((k) => /^folhas\/fo\d+$/.test(k) && window.__fake.db()[k].tecnicoUid === 'u-tec2' && ['Agendada', 'Em curso'].includes(window.__fake.db()[k].estado)).split('/')[1]);
+  await fake(page, (id) => window.__fake.set('folhas/' + id, { ...window.__fake.db()['folhas/' + id], estado: 'Em curso' }), outra);
+  // lista: «Todos os técnicos» mostra-a
+  await page.goto(BASE + '/folhas.html');
+  await page.waitForSelector('#lista .lista-item');
+  igual(await contar(page, `#lista [data-id="${outra}"]`), 0, 'em «As minhas» não aparece');
+  await page.selectOption('#fTec', '');
+  await page.waitForSelector(`#lista [data-id="${outra}"]`);
+  await page.goto(BASE + '/folhas.html?id=' + outra);
+  await page.waitForSelector('#soConsulta');
+  igual(await contar(page, '[data-estado]'), 0, 'sem botões de estado');
+  igual(await contar(page, '#btnTempo'), 0, 'não regista tempos');
+  igual(await contar(page, '#btnDoc'), 0, 'não junta documentos');
+  await page.waitForSelector('#cartaoMsg');
+  // e as regras não deixam alterar
+  const r = await page.evaluate(async (id) => {
+    const fs = await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js');
+    try { await fs.updateDoc(fs.doc(fs.getFirestore(), 'folhas', id), { observacoesTecnico: 'x' }); return 'ok'; } catch (e) { return e.code; }
+  }, outra);
+  igual(r, 'permission-denied', 'não altera a folha de outro técnico');
   semErros(page); await ctx.close();
 });
 
@@ -1636,7 +1654,7 @@ teste('mensagens: técnico pede orçamento na folha; escritório vê ao entrar, 
     await page.goto(BASE + '/mensagens.html');
     await page.click('[data-conv="fo001"] [data-abrir]');
     await page.waitForFunction(() => document.querySelectorAll('#msgLista .msg').length === 2);
-    igual(await contar(page, '#abrirFolha'), 0, 'sem botão para a folha de outro técnico');
+    igual(await contar(page, '#abrirFolha'), 1, 'pode abrir a folha (consulta)');
     await page.fill('#msgTexto', 'Tenho um compressor desses na carrinha.');
     await page.click('#btnEnviarMsg');
     await page.waitForFunction(() => document.querySelectorAll('#msgLista .msg').length === 3);
@@ -1780,7 +1798,7 @@ teste('fecho do dia: técnico confirma horas (≠ 8 h justifica) e material da g
     const ts = { __ts: new Date(a, m - 1, d, 12).getTime() };
     const f = db['folhas/fo001'];
     const colab = Object.entries(db).find(([k, v]) => k.startsWith('colaboradores/') && v.uid === 'u-tec1');
-    window.__fake.set('folhas/fo001', { ...f, tempos: [{ id: 't1', data: ts, inicio: '09:00', fim: '15:00', horas: 6, equipa: [{ id: colab[0].split('/')[1], nome: 'João Silva', funcao: 'Técnico' }], uid: 'u-tec1' }] });
+    window.__fake.set('folhas/fo001', { ...f, atualizadoEm: ts, tempos: [{ id: 't1', data: ts, inicio: '09:00', fim: '15:00', horas: 6, equipa: [{ id: colab[0].split('/')[1], nome: 'João Silva', funcao: 'Técnico' }], uid: 'u-tec1' }] });
     window.__fake.set('guias/gfecho', { clienteId: 'phc-1234', clienteNome: 'Lar', tecnicoUid: 'u-tec1', tecnicoNome: 'João Silva', viatura: 'AV-78-ER', estado: 'Comunicada', numero: '388/2026', codigoAT: 'X',
       dataSaida: { __ts: new Date(a, m - 1, d, 8).getTime() }, criadoEm: { __ts: new Date(a, m - 1, d, 8).getTime() }, historico: [],
       linhas: [{ id: 'l1', ref: 'CABO3G', design: 'Cabo 3G1,5', unidade: 'm', qtd: 20, consumido: 12, devolvido: 0, consumos: [] }] });

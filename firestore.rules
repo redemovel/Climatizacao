@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-09 (4) — fecho do dia dos técnicos (fechos; email ao Master)
+// Atualizado: 2026-12-09 (5) — todos os técnicos consultam todas as folhas (fotos e documentos incluídos); o trabalho continua só do técnico responsável
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -161,8 +161,8 @@ service cloud.firestore {
             || request.resource.data.get('assinatura', null) is map);
     }
     match /folhas/{id} {
-      // técnico: só as folhas atribuídas a si (as consultas têm de filtrar por tecnicoUid)
-      allow get, list: if eStaff() || (eTecnico() && resource.data.tecnicoUid == request.auth.uid);
+      // todos os técnicos consultam todas as folhas; alterar, só as suas (atualizacaoTecnico)
+      allow get, list: if eStaff() || eTecnico();
       allow create: if eStaff() && folhaValida(request.resource.data) && folhaNovaValida(request.resource.data);
       allow update: if folhaValida(request.resource.data)
         && !alterados().hasAny(['numero', 'criadoEm', 'criadoPor', 'criadoPorNome'])
@@ -203,7 +203,7 @@ service cloud.firestore {
             || (eStaff() && !(folhaD().estado in estadosMaster()))
             || (eTecnico() && folhaD().tecnicoUid == request.auth.uid && !(folhaD().estado in estadosMaster()));
         }
-        allow read: if eStaff() || (eTecnico() && folhaD().tecnicoUid == request.auth.uid);
+        allow read: if eStaff() || eTecnico();
         allow create: if podeDocs() && request.resource.data.criadoPor == request.auth.uid
           && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 150
           && request.resource.data.caminho is string && request.resource.data.caminho.matches('^folhas/' + id + '/' + d + '/[^/]+$')
@@ -221,7 +221,7 @@ service cloud.firestore {
             || (eStaff() && !(folhaF().estado in estadosMaster()))
             || (eTecnico() && folhaF().tecnicoUid == request.auth.uid && folhaF().estado in ['Em curso', 'Pendente']);
         }
-        allow read: if eStaff() || (eTecnico() && folhaF().tecnicoUid == request.auth.uid);
+        allow read: if eStaff() || eTecnico();
         allow create: if podeFotos() && request.resource.data.criadoPor == request.auth.uid
           && request.resource.data.imagem is string && request.resource.data.imagem.size() <= 750000
           && (!('legenda' in request.resource.data) || (request.resource.data.legenda is string && request.resource.data.legenda.size() <= 120));

@@ -12,7 +12,13 @@ $('#fEstado').insertAdjacentHTML('beforeend', `<option value="antigas">Antigas (
   + ESTADOS.map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join(''));
 if (new URLSearchParams(location.search).get('filtro') === 'antigas') $('#fEstado').value = 'antigas';
 const selecionadas = new Set();
-if (tecnico) $('#tituloLista').textContent = 'As minhas folhas';
+if (tecnico) {
+  // os técnicos veem todas as folhas (só registam trabalho nas suas)
+  $('#tituloLista').textContent = 'Folhas de obra';
+  $('#fTec').innerHTML = '<option value="__meu">As minhas folhas</option><option value="">Todos os técnicos</option>';
+  $('#fTec').classList.remove('oculto');
+}
+const soMinhas = () => tecnico && $('#fTec').value === '__meu';
 if (staff) {
   $('#btnNova').classList.remove('oculto');
   $('#btnSincPHC').classList.remove('oculto');
@@ -33,7 +39,7 @@ $('#fPesq').onsubmit = async (ev) => {
   const texto = $('#pNum').value.trim();
   if (!texto) { carregarLista(); return; }
   let v = texto.toUpperCase();
-  const base = tecnico ? [where('tecnicoUid', '==', sessao.uid)] : [];
+  const base = soMinhas() ? [where('tecnicoUid', '==', sessao.uid)] : [];
   try {
     let docs = [];
     if (/^\d{1,5}$/.test(v) || /^\d{4}-\d+$/.test(v) || /^FO-\d{4}-\d+$/.test(v)) {
@@ -69,8 +75,8 @@ $('#fPesq').onsubmit = async (ev) => {
 function consultaLista() {
   const c = [];
   const est = $('#fEstado').value;
-  if (tecnico) c.push(where('tecnicoUid', '==', sessao.uid));
-  else if ($('#fTec').value) c.push(where('tecnicoUid', '==', $('#fTec').value));
+  if (soMinhas()) c.push(where('tecnicoUid', '==', sessao.uid));
+  else if (!tecnico && $('#fTec').value) c.push(where('tecnicoUid', '==', $('#fTec').value));
   if (est === 'antigas') {
     c.push(where('estado', 'in', ESTADOS_ABERTOS), where('dataPrevista', '<', Timestamp.fromDate(addDias(inicioDia(new Date()), -DIAS_ATRASO))), orderBy('dataPrevista'));
   } else {
@@ -219,7 +225,8 @@ function renderDetalhe() {
   const f = atual;
   const tel = linkTel(f.telefone);
   const mapa = linkMapa(f);
-  const proximos = (TRANSICOES[f.estado] || []).filter((e) => transicoesPermitidas(sessao.perfil, f.estado).includes(e));
+  const deOutro = tecnico && f.tecnicoUid !== sessao.uid;   // folha de outro técnico: só consulta
+  const proximos = deOutro ? [] : (TRANSICOES[f.estado] || []).filter((e) => transicoesPermitidas(sessao.perfil, f.estado).includes(e));
   const outros = staff ? transicoesPermitidas(sessao.perfil, f.estado).filter((e) => !proximos.includes(e)) : [];
   const rotulo = {
     'Agendada': f.estado === 'Por agendar' ? 'Agendar' : 'Voltar a agendar',
@@ -229,11 +236,12 @@ function renderDetalhe() {
   };
   const secundario = (e) => e === 'Pendente' || e === 'Aguarda NE' || (e === 'Agendada' && f.estado === 'Pendente');
   const pend = f.estado === 'Pendente' && f.pendencia ? f.pendencia : null;
-  const podeObs = staff || (tecnico && f.estado !== 'Faturada');
+  const podeObs = staff || (tecnico && !deOutro && f.estado !== 'Faturada');
   const obsPorGravar = $('#obs') ? $('#obs').value : null; // não perder texto escrito ao re-desenhar
   const relPorGravar = $('#relatorio') && $('#relatorio').value !== (f.relatorio || '') ? $('#relatorio').value : null;
   $('#vDetalhe').innerHTML = `
     ${botaoVoltar()}
+    ${deOutro ? `<p class="aviso-concl" id="soConsulta">Folha de ${esc(f.tecnicoNome || 'outro técnico')}: pode consultar e escrever mensagens; o trabalho regista-o o técnico responsável.</p>` : ''}
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detNumero">${esc(nFO(f.numero))}</h1><span class="tipo">${esc(TIPO_NOME[f.tipo] || f.tipo)}</span></div>
         <div style="text-align:right">${badgeEstado(f.estado)}${staff ? '<br><button class="btn btn-peq" id="btnEditar" style="margin-top:8px">Editar</button>' : ''}</div></div>
