@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 10:52 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-09 12:01 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -449,7 +449,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-09 10:52 UTC';
+const BUILD = '2026-12-09 12:01 UTC';
 const PAGINA = 'maquinas';
 
 const FIREBASE_CONFIG = {
@@ -1253,9 +1253,13 @@ const sessao = await iniciarPagina({ perfis: ['master', 'backoffice', 'tecnico']
 const staff = ehStaff(sessao.perfil);
 
 // Fluidos tal como na AIPOR: [id, nome, GWP]
-const FLUIDOS = [[74,"Isceon MO89",3805],[22,"PFC-116",12200],[21,"PFC-14",7390],[23,"PFC-218",8830],[24,"PFC-3-1-10",8860],[25,"PFC-4-1-12",9160],[26,"PFC-5-1-14",9300],[27,"PFC-c-318",10300],[93,"R-1234ze",7],[5,"R-125",3500],[6,"R-134",1100],[7,"R-134a",1430],[8,"R-143",353],[9,"R-143a",4470],[10,"R-152",53],[11,"R-152a",124],[12,"R-161",12],[13,"R-227ea (FM-200)",3220],[2,"R-23",14800],[14,"R-236cb",1340],[15,"R-236ea",1370],[16,"R-236fa",9810],[17,"R-245ca",693],[18,"R-245fa",1030],[96,"R-290",3],[3,"R-32",675],[19,"R-365mfc",794],[28,"R-401A",681],[29,"R-401B",14],[30,"R-401C",19],[31,"R-402A",2100],[32,"R-402B",1330],[33,"R-403A",1766],[34,"R-403B",3444],[35,"R-404A",3922],[36,"R-405A",4386],[37,"R-407A",2107],[38,"R-407B",2804],[39,"R-407C",1774],[40,"R-407D",1627],[41,"R-407E",1552],[42,"R-407F",1825],[85,"R-407H",1495],[4,"R-41",92],[43,"R-410A",2088],[44,"R-410B",2229],[45,"R-411A",14],[46,"R-411B",4],[47,"R-413A",2053],[48,"R-415A",22],[49,"R-415B",93],[50,"R-416A",844],[51,"R-417A",2346],[52,"R-417B",3026],[53,"R-418A",3],[54,"R-419A",2967],[55,"R-420A",1258],[56,"R-421A",2631],[57,"R-421B",3190],[58,"R-422A",3143],[59,"R-422B",2526],[60,"R-422C",3085],[61,"R-422D",2729],[62,"R-423A",2280],[63,"R-424A",2440],[64,"R-425A",1505],[65,"R-426A",1509],[66,"R-427A",2138],[67,"R-428A",3607],[68,"R-429A",14],[20,"R-43-10mee",1640],[69,"R-430A",95],[70,"R-431A",38],[71,"R-434A",3245],[72,"R-435A",26],[73,"R-437A",1805],[75,"R-438A",2265],[76,"R-442A",1888],[77,"R-444B",296],[78,"R-448A",1387],[79,"R-449A",1397],[80,"R-450A",605],[84,"R-452A",2140],[86,"R-452B",698],[87,"R-453A",1765],[98,"R-454A",238],[90,"R-454B",466],[92,"R-454C",148],[99,"R-455A",148],[89,"R-469A",1357],[91,"R-472B",526],[81,"R-507A",3985],[82,"R-508A",13214],[83,"R-508B",13396],[88,"R-513A",631],[100,"R-515B",299],[97,"R-600A",3],[95,"R-717",0],[94,"R-744",1],[1,"SF6",22800]];
+const FLUIDOS = [[74,"Isceon MO89",3805],[22,"PFC-116",12200],[21,"PFC-14",7390],[23,"PFC-218",8830],[24,"PFC-3-1-10",8860],[25,"PFC-4-1-12",9160],[26,"PFC-5-1-14",9300],[27,"PFC-c-318",10300],[93,"R-1234ze",7],[5,"R-125",3500],[6,"R-134",1100],[7,"R-134a",1430],[8,"R-143",353],[9,"R-143a",4470],[10,"R-152",53],[11,"R-152a",124],[12,"R-161",12],[13,"R-227ea (FM-200)",3220],[2,"R-23",14800],[14,"R-236cb",1340],[15,"R-236ea",1370],[16,"R-236fa",9810],[17,"R-245ca",693],[18,"R-245fa",1030],[96,"R-290",3],[3,"R-32",675],[19,"R-365mfc",794],[28,"R-401A",681],[29,"R-401B",14],[30,"R-401C",19],[31,"R-402A",2100],[32,"R-402B",1330],[33,"R-403A",1766],[34,"R-403B",3444],[35,"R-404A",3922],[36,"R-405A",4386],[37,"R-407A",2107],[38,"R-407B",2804],[39,"R-407C",1774],[40,"R-407D",1627],[41,"R-407E",1552],[42,"R-407F",1825],[85,"R-407H",1495],[4,"R-41",92],[43,"R-410A",2088],[44,"R-410B",2229],[45,"R-411A",14],[46,"R-411B",4],[47,"R-413A",2053],[48,"R-415A",22],[49,"R-415B",93],[50,"R-416A",844],[51,"R-417A",2346],[52,"R-417B",3026],[53,"R-418A",3],[54,"R-419A",2967],[55,"R-420A",1258],[56,"R-421A",2631],[57,"R-421B",3190],[58,"R-422A",3143],[59,"R-422B",2526],[60,"R-422C",3085],[61,"R-422D",2729],[62,"R-423A",2280],[63,"R-424A",2440],[64,"R-425A",1505],[65,"R-426A",1509],[66,"R-427A",2138],[67,"R-428A",3607],[68,"R-429A",14],[20,"R-43-10mee",1640],[69,"R-430A",95],[70,"R-431A",38],[71,"R-434A",3245],[72,"R-435A",26],[73,"R-437A",1805],[75,"R-438A",2265],[76,"R-442A",1888],[77,"R-444B",296],[78,"R-448A",1387],[79,"R-449A",1397],[80,"R-450A",605],[84,"R-452A",2140],[86,"R-452B",698],[87,"R-453A",1765],[98,"R-454A",238],[90,"R-454B",466],[92,"R-454C",148],[99,"R-455A",148],[89,"R-469A",1357],[91,"R-472B",526],[81,"R-507A",3985],[82,"R-508A",13214],[83,"R-508B",13396],[88,"R-513A",631],[100,"R-515B",299],[97,"R-600A",3],[95,"R-717",0],[94,"R-744",1],[1,"SF6",22800],
+  // R-22 (HCFC): não é gás fluorado do Reg. 2024/573 nem existe na AIPOR (é do Reg. 2024/590, substâncias que empobrecem o ozono).
+  // GWP 1810: as t CO2eq dão os mesmos escalões de verificação desse regulamento (3 / 30 / 300 kg).
+  ['R22', 'R-22 (HCFC)', 1810]];
 const FLUIDO = Object.fromEntries(FLUIDOS.map((f) => [String(f[0]), { id: String(f[0]), nome: f[1], gwp: f[2] }]));
-const FLUIDOS_COMUNS = ['3', '43', '39', '7', '90', '86', '88', '96'];   // R-32, R-410A, R-407C, R-134a, R-454B, R-452B, R-513A, R-290
+const FLUIDOS_COMUNS = ['3', '43', '39', '7', '90', '86', '88', '96', 'R22'];   // R-32, R-410A, R-407C, R-134a, R-454B, R-452B, R-513A, R-290, R-22
+const foraAipor = (fluido) => fluido === 'R22';   // fluidos que não se lançam na AIPOR
 const TIPOS_INSTALACAO = [['1', 'Ar condicionado - Monosplit'], ['2', 'Ar condicionado - Multisplit'], ['5', 'Ar condicionado - Bomba de calor'], ['4', 'Ar condicionado - Sistema VRF'],
   ['3', 'Ar condicionado - Chiller'], ['6', 'Ar condicionado - Outro'], ['7', 'Refrigeração - Doméstico'], ['9', 'Refrigeração - Comercial'], ['8', 'Refrigeração - Industrial'], ['10', 'Refrigeração - Outro']];
 const TIPOS_INT = [['fluid_charge', 'Carga de fluido'], ['fluid_recovery', 'Recuperação de fluido'], ['search_or_leak_detection', 'Pesquisa ou deteção de fugas'], ['leak_repair', 'Reparação de fugas'],
@@ -1417,7 +1421,7 @@ async function carregarLista(mais = false) {
       docs = s.docs;
       cursor = docs[docs.length - 1] || cursor;
     }
-    if (docs.length) lista = lista.concat(docs.map((d) => ({ id: d.id, ...d.data() })));
+    if (docs.length) lista = lista.concat(docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => md !== 'aipor' || !foraAipor((x.maquina || {}).fluido)));
     if (md === 'cliente') lista.sort((a, b) => (b.ativo - a.ativo) || String(a.local).localeCompare(String(b.local)));
     $('#maisWrap').classList.toggle('oculto', !paginado || docs.length < PAGINA_TAM);
     const vazio = { cliente: 'Este cliente ainda não tem máquinas registadas.', procurar: 'Nenhuma máquina encontrada.', verificar: 'Nenhuma máquina para verificar nos próximos ' + DIAS_AVISO + ' dias.', aipor: 'Nenhuma intervenção por lançar na AIPOR.', confirmar: 'Nenhuma máquina com dados a confirmar.', minhas: 'Ainda não registou intervenções.' }[md];
@@ -1737,6 +1741,7 @@ function formIntervencao(m) {
     </div>
     <div class="cartao oculto" id="iCargaWrap">
       <h3 style="margin-top:0">Fluido carregado</h3>
+      <p class="aguarda-phc erro ${foraAipor(m.fluido) ? '' : 'oculto'}" id="iNotaR22" style="margin:0 0 8px">R-22: desde 2015 é proibido carregar HCFC (virgem ou reciclado) na manutenção. Confirme antes de registar.</p>
       <label class="campo"><span>Fluido</span><select id="iFluidoC">${FLUIDOS.map((f) => `<option value="${f[0]}" ${String(f[0]) === m.fluido ? 'selected' : ''}>${esc(f[1])}</option>`).join('')}</select></label>
       <div class="grelha-3">
         <label class="campo"><span>Virgem (kg)</span><input id="iVirgem" type="number" inputmode="decimal" min="0" step="any"></label>
@@ -1790,7 +1795,7 @@ function formIntervencao(m) {
   };
   $$('[data-t], [data-dest], [name="iFuga"]').forEach((c) => c.onchange = () => { $('#iErro').textContent = ''; mostrarSeccoes(); gerar(); });
   ['#iFugaLocal', '#iOutro', '#iVirgem', '#iReciclado', '#iValorizado', '#iRecuperado'].forEach((sel) => $(sel).addEventListener('input', gerar));
-  $('#iFluidoC').addEventListener('change', gerar);
+  $('#iFluidoC').addEventListener('change', () => { $('#iNotaR22').classList.toggle('oculto', !foraAipor($('#iFluidoC').value)); gerar(); });
   gerar();
 
   $('#iGuardar').onclick = () => {
@@ -1910,7 +1915,8 @@ async function abrirIntervencao(id) {
         ${i.comentarios ? `<div><dt>Observações</dt><dd>${esc(i.comentarios)}</dd></div>` : ''}
       </dl>
     </div>
-    ${meu && i.aiporEstado === 'Por lançar' ? `
+    ${i.aiporEstado === 'Por lançar' && foraAipor(m.fluido) ? `<div class="cartao" id="semAipor"><p class="muted" style="margin:0">R-22 não existe na AIPOR (não é gás fluorado do Reg. 2024/573): esta intervenção fica só registada aqui, não se lança.</p></div>` : ''}
+    ${meu && i.aiporEstado === 'Por lançar' && !foraAipor(m.fluido) ? `
     <div class="cartao" id="cartaoAipor">
       <h3 style="margin-top:0">Lançar na AIPOR</h3>
       <ol style="padding-left:20px;margin:0 0 10px">

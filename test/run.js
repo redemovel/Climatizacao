@@ -1726,6 +1726,33 @@ teste('avisos no telemóvel: técnico liga os avisos (regista o telemóvel) e de
   semErros(page); await ctx.close();
 });
 
+teste('máquinas: fluido R-22 na lista; intervenção fica fora da AIPOR; aviso na carga', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'tecnico1');
+  await fake(page, () => window.__fake.set('maquinas/maq2', { ...window.__fake.db()['maquinas/maq2'], fluido: 'R22', cargaKg: 4 }));
+  await page.goto(BASE + '/maquinas.html?m=maq2&intervencao=1');
+  await page.waitForSelector('#iGuardar');
+  igual(await page.$eval('#iFluidoC', (s) => s.options[s.selectedIndex].text), 'R-22 (HCFC)', 'R-22 escolhido');
+  await page.check('[data-t="fluid_charge"]');
+  await page.waitForSelector('#iNotaR22', { state: 'visible' });
+  await page.uncheck('[data-t="fluid_charge"]');
+  await page.check('[data-t="search_or_leak_detection"]');
+  await page.check('[name="iFuga"][value="0"]');
+  await page.click('#iGuardar');
+  await page.waitForFunction(() => Object.keys(window.__fake.db()).some((k) => k.startsWith('intervencoes/') && window.__fake.db()[k].maquinaId === 'maq2'));
+  const id = await fake(page, () => Object.keys(window.__fake.db()).find((k) => k.startsWith('intervencoes/') && window.__fake.db()[k].maquinaId === 'maq2').split('/')[1]);
+  await page.goto(BASE + '/maquinas.html?i=' + id);
+  await page.waitForSelector('#semAipor');
+  igual(await contar(page, '#btnCopiarAipor'), 0, 'sem botões da AIPOR');
+  await page.click('#btnSair');
+  await entrar(page, 'backoffice');
+  await page.goto(BASE + '/maquinas.html');
+  await page.selectOption('#fModo', 'aipor');
+  await page.waitForFunction(() => !document.querySelector('#lista').textContent.includes('A carregar'));
+  igual(await contar(page, `#lista [data-i="${id}"]`), 0, 'não aparece em «Por lançar na AIPOR»');
+  semErros(page); await ctx.close();
+});
+
 teste('fotos da obra: técnico junta foto (reduzida), vê, apaga; folha concluída não aceita fotos', async () => {
   for (const vp of MOVEIS) {
     const { ctx, page } = await contexto({ viewport: vp });
