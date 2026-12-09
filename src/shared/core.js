@@ -731,7 +731,7 @@ async function marcarConversa(folhaId, lida) {
 
 // ---------- Avisos no telemóvel (Firebase Cloud Messaging; a PontePHC envia) ----------
 // Chave pública «Web Push» (Definições do projeto › Cloud Messaging › Certificados Web Push). Pública: pode estar no código.
-const VAPID_KEY = window.__VAPID_TESTE || '';   // a preencher com a chave do projeto
+const VAPID_KEY = window.__VAPID_TESTE || 'BFzZ0WuEyUd1zff42N6lK1FTH1q80Ne6iNQZk7MfM-zwYFOo4T7aEFKCAX5YHrNwB5hfYM-C8bYlNL2iUKJDVe0';
 const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const emModoApp = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // 'ativo' | 'desligado' | 'bloqueado' | 'instalar' (iPhone fora do ecrã principal) | 'indisponivel'
