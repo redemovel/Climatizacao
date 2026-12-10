@@ -3321,9 +3321,12 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
         using (SqlConnection cn = Abrir())
         using (SqlCommand c = new SqlCommand(
             "SELECT no, nome, ncont, morada, local, codpost FROM fl WITH (NOLOCK) WHERE estab = 0 AND ISNULL(inactivo, 0) = 0 " +
-            "AND no IN (SELECT DISTINCT no FROM bo WITH (NOLOCK) WHERE ndos = 115 AND dataobra >= DATEADD(year, -3, GETDATE()))", cn))
+            "AND (no IN (SELECT DISTINCT no FROM bo WITH (NOLOCK) WHERE ndos = 115 AND dataobra >= DATEADD(year, -3, GETDATE()))" +
+            // fornecedores novos (criados desde a passagem a produção): aparecem logo, antes da primeira compra
+            " OR ousrdata >= @novos)", cn))
         {
             c.CommandTimeout = 120;
+            c.Parameters.AddWithValue("@novos", ArtigosNovosDesde);
             using (SqlDataReader r = c.ExecuteReader())
                 while (r.Read())
                     l.Add(new[] { Convert.ToString(r["no"]).Trim(), Convert.ToString(r["nome"]).Trim(), Convert.ToString(r["ncont"]).Trim(),
@@ -5068,13 +5071,14 @@ class Motor
         return fs.Consultar("emails", "estado", estado, 20);
     }
 
-    public void CicloCompleto()
+    // pedido: sincronização pedida na plataforma (↻ PHC) — também atualiza já os fornecedores
+    public void CicloCompleto(bool pedido = false)
     {
         Ciclo();
         CicloFolhas();
         CicloArtigos();
         CicloEquipamentos();
-        CicloFornecedores(false);
+        CicloFornecedores(pedido);
         CicloEmails();
         CicloAvisos();
         CicloPropostas();
@@ -5556,7 +5560,7 @@ class Servico : ServiceBase
                     {
                         for (int i = 0; i < verificar * 2 && !parar && DateTime.Now < fim; i++) Thread.Sleep(500);
                         if (parar) break;
-                        if (m.HaPedidoSincronizar()) { m.CicloCompleto(); m.ConcluirPedido(); }
+                        if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); }
                         else { m.CicloEmails(); m.CicloAvisos(); m.CicloPropostas(); }
                     }
                 }
@@ -5968,7 +5972,7 @@ static class Programa
             if (cmd == "/verificar-pedido")
             {
                 m.Preparar();
-                if (m.HaPedidoSincronizar()) { m.CicloCompleto(); m.ConcluirPedido(); Console.WriteLine("Pedido de sincronizacao atendido."); }
+                if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); Console.WriteLine("Pedido de sincronizacao atendido."); }
                 else Console.WriteLine("Sem pedido de sincronizacao.");
                 return 0;
             }
