@@ -1237,6 +1237,22 @@ teste('n.º de série: procurar pelo n.º de um equipamento em armazém (PHC/MA)
   semErros(page); await ctx.close();
 });
 
+teste('folha da plataforma escrita no PHC: horas registadas no PHC aparecem no registo de tempos (só consulta)', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'backoffice');
+    await fake(page, () => window.__fake.set('folhas/fo001', { ...window.__fake.doc('folhas/fo001'), estado: 'Em curso', tempos: [],
+      temposPHC: [{ data: new Date('2026-12-09T00:00:00Z'), horas: 3, funcionario: 'Paulo Duarte' }, { data: new Date('2026-12-09T00:00:00Z'), horas: 3, funcionario: 'João Silva' }] }));
+    await page.goto(BASE + '/folhas.html?id=fo001');
+    await page.waitForSelector('#temposPhcFolha');
+    const t = await page.textContent('#cartaoTempos');
+    assert(t.includes('Paulo Duarte') && t.includes('Total no PHC: 6 h'), 'horas do PHC: ' + t);
+    await semOverflow(page, 'tempos PHC');
+    if (vp.width === 375) await captura(page, 'folha-tempos-phc-375');
+    semErros(page); await ctx.close();
+  }
+});
+
 teste('pesquisa de artigos: «Vent+» encontra VENT+CONTROL pela referência, mesmo com mais de 20 artigos «vent…»', async () => {
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'tecnico1');

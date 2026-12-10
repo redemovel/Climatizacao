@@ -89,7 +89,11 @@ function htmlTrabalho(f) {
             ${podeApagar(t) ? `<button class="lixo" data-apagar-tempo="${esc(t.id)}" aria-label="Apagar">✕</button>` : ''}</div>
           <div class="t-eq">${esc(equipaTexto(t))}${t.nota ? ` · <span class="muted">${esc(t.nota)}</span>` : ''}</div></li>`).join('')}</ul>
         <p class="muted" style="margin:6px 0 0" id="totalHoras">Total: ${esc(fmtHoras(total))} (soma das horas de cada pessoa)</p>`
-        : '<p class="muted" style="margin:0">Sem tempos registados.</p>'}
+        : `<p class="muted" style="margin:0">${(f.temposPHC || []).length && f.origem !== 'phc' ? 'Sem tempos registados na plataforma.' : 'Sem tempos registados.'}</p>`}
+      ${(f.temposPHC || []).length && f.origem !== 'phc' ? `<div id="temposPhcFolha" style="margin-top:10px">
+        <p class="muted" style="margin:0 0 4px"><b>Registado no PHC</b> (só consulta — já está na FO do PHC)</p>
+        <ul class="hist">${f.temposPHC.map((t) => `<li><b>${esc(fmtHoras(Number(t.horas) || 0))}</b><span>${esc(t.funcionario || '')}</span><span class="muted">${esc(fmtData(t.data))}</span></li>`).join('')}</ul>
+        <p class="muted" style="margin:4px 0 0">Total no PHC: ${esc(fmtHoras(f.temposPHC.reduce((s, t) => s + (Number(t.horas) || 0), 0)))}</p></div>` : ''}
       ${sessao.perfil === 'master' && tempos.length ? '<div id="valorMO" class="valor-mo"><p class="muted" style="margin:0">A calcular o valor…</p></div>' : ''}
     </div>
     ${sessao.perfil === 'master' && (tempos.length || mats.length) ? '<div class="cartao" id="cartaoRent"><h3 style="margin-top:0">Rentabilidade <span class="muted" style="font-weight:400">· só o Master vê</span></h3><p class="muted" style="margin:0">A calcular…</p></div>' : ''}

@@ -4568,6 +4568,15 @@ class Motor
         List<Documento> docs = new List<Documento>();
         Documento d = new Documento { Id = id };
         d.Texto("phcEstado", f.Estado ?? ""); d.Bool("phcFechada", f.Fechada); d.Inteiro("phcNumero", f.Numero);
+        // horas registadas diretamente no PHC (NetWorker) nesta FO: a ponte nunca escreve no registo de tempos, por isso são todas de fora
+        List<Documento> ts = new List<Documento>();
+        foreach (TempoPHC t in f.Tempos)
+        {
+            Documento x = new Documento();
+            x.Data("data", t.Data); x.Decimal("horas", t.Horas); x.Texto("funcionario", NomeNormal(t.Funcionario));
+            ts.Add(x);
+        }
+        d.ListaMapas("temposPHC", ts);
         if (f.Fechada && estado != "Faturada" && estado != "Anulada")
         {
             d.Texto("estado", "Faturada");
