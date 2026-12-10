@@ -363,7 +363,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (!['relatorio', 'agendamento', 'orcamento'].includes(depois.tipo) || depois.estado !== 'Pendente' || !/^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$/.test(depois.para || '') || depois.criadoPor !== s.uid) negar('email inválido');
     if (staff) return;
     const fo = dbRaw['folhas/' + depois.folhaId];
-    if (s.perfil === 'tecnico' && depois.tipo === 'relatorio' && fo && fo.tecnicoUid === s.uid) return;
+    if (s.perfil === 'tecnico' && depois.tipo === 'relatorio' && fo) return;
     negar('email de folha de outro técnico');
   }
   if (colecao === 'artigos') {
@@ -401,7 +401,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
   if (colecao === 'folhas' && path.includes('/documentos/')) {
     const fo = dbRaw['folhas/' + id];
     const podeD = fo && ((s.perfil === 'master' && !['Faturada', 'Anulada'].includes(fo.estado)) || (STAFF.includes(s.perfil) && !ESTADOS_MASTER.includes(fo.estado))
-      || (s.perfil === 'tecnico' && fo.tecnicoUid === s.uid && !ESTADOS_MASTER.includes(fo.estado)));
+      || (s.perfil === 'tecnico' && !ESTADOS_MASTER.includes(fo.estado)));
     if (!podeD) negar('documentos: folha fechada ou de outro técnico');
     if (antes && depois) negar('documentos não se alteram');
     if (depois) {
@@ -435,7 +435,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
     const fo = dbRaw['folhas/' + id];
     if (!fo) negar('folha não existe');
     const podeF = (s.perfil === 'master' && !['Faturada', 'Anulada'].includes(fo.estado)) || (s.perfil === 'backoffice' && !['Revista', 'Aguarda NE', 'Faturada', 'Anulada'].includes(fo.estado))
-      || (s.perfil === 'tecnico' && fo.tecnicoUid === s.uid && ['Em curso', 'Pendente'].includes(fo.estado));
+      || (s.perfil === 'tecnico' && ['Em curso', 'Pendente'].includes(fo.estado));
     if (!podeF) negar('fotos: folha fechada ou de outro técnico');
     if (antes && depois) negar('fotos não se alteram');
     if (depois && (typeof depois.imagem !== 'string' || depois.imagem.length > 750000 || depois.criadoPor !== s.uid)) negar('foto inválida');
@@ -474,7 +474,6 @@ function regraEscrever(dbRaw, path, antes, depois) {
       return;
     }
     if (s.perfil === 'tecnico') {
-      if (antes.tecnicoUid !== s.uid) negar('folha de outro técnico');
       const trabalho = ['tempos', 'materiais', 'tarefas', 'relatorio', 'assinatura'];
       const permitidos = ['estado', 'historico', 'estadoAlteradoEm', 'pendencia', 'observacoesTecnico', 'atualizadoEm', 'atualizadoPor', 'relatorioCliente', 'maquinas', ...trabalho];
       const proibidos = mudou.filter((k) => !permitidos.includes(k));

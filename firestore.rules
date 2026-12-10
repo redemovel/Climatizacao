@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-09 (5) — todos os técnicos consultam todas as folhas (fotos e documentos incluídos); o trabalho continua só do técnico responsável
+// Atualizado: 2026-12-10 — todos os técnicos trabalham em todas as folhas (tempos, material, estados, fotos, documentos, relatório)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -148,7 +148,6 @@ service cloud.firestore {
     }
     function atualizacaoTecnico() {
       return eTecnico()
-        && resource.data.tecnicoUid == request.auth.uid
         && !(resource.data.estado in estadosMaster())
         && alterados().hasOnly(['estado', 'historico', 'estadoAlteradoEm', 'pendencia', 'observacoesTecnico', 'atualizadoEm', 'atualizadoPor',
                                 'tempos', 'materiais', 'tarefas', 'relatorio', 'assinatura', 'relatorioCliente', 'maquinas'])
@@ -161,7 +160,7 @@ service cloud.firestore {
             || request.resource.data.get('assinatura', null) is map);
     }
     match /folhas/{id} {
-      // todos os técnicos consultam todas as folhas; alterar, só as suas (atualizacaoTecnico)
+      // todos os técnicos consultam e trabalham em todas as folhas (atualizacaoTecnico)
       allow get, list: if eStaff() || eTecnico();
       allow create: if eStaff() && folhaValida(request.resource.data) && folhaNovaValida(request.resource.data);
       allow update: if folhaValida(request.resource.data)
@@ -201,7 +200,7 @@ service cloud.firestore {
         function podeDocs() {
           return (eMaster() && !(folhaD().estado in ['Faturada', 'Anulada']))
             || (eStaff() && !(folhaD().estado in estadosMaster()))
-            || (eTecnico() && folhaD().tecnicoUid == request.auth.uid && !(folhaD().estado in estadosMaster()));
+            || (eTecnico() && !(folhaD().estado in estadosMaster()));
         }
         allow read: if eStaff() || eTecnico();
         allow create: if podeDocs() && request.resource.data.criadoPor == request.auth.uid
@@ -219,7 +218,7 @@ service cloud.firestore {
         function podeFotos() {
           return (eMaster() && !(folhaF().estado in ['Faturada', 'Anulada']))
             || (eStaff() && !(folhaF().estado in estadosMaster()))
-            || (eTecnico() && folhaF().tecnicoUid == request.auth.uid && folhaF().estado in ['Em curso', 'Pendente']);
+            || (eTecnico() && folhaF().estado in ['Em curso', 'Pendente']);
         }
         allow read: if eStaff() || eTecnico();
         allow create: if podeFotos() && request.resource.data.criadoPor == request.auth.uid
@@ -465,7 +464,7 @@ service cloud.firestore {
     }
     match /emails/{id} {
       allow read: if eStaff();
-      // técnico: só para folhas suas
+      // técnico: relatório de qualquer folha
       // mensagem ou fecho do dia de um técnico: email ao Master (só para os endereços de aviso da lista da equipa)
       allow create: if emailValido(request.resource.data) && request.resource.data.tipo in ['mensagem', 'fecho']
         && ativo() && perfil() in ['master', 'backoffice', 'tecnico'] && request.resource.data.folhaId == ''
@@ -473,7 +472,7 @@ service cloud.firestore {
       allow create: if emailValido(request.resource.data) && !(request.resource.data.tipo in ['mensagem', 'fecho'])
         && (request.resource.data.tipo != 'orcamento' || eMaster())
         && (eStaff() || (eTecnico() && request.resource.data.tipo == 'relatorio'
-            && get(/databases/$(database)/documents/folhas/$(request.resource.data.folhaId)).data.tecnicoUid == request.auth.uid));
+            && exists(/databases/$(database)/documents/folhas/$(request.resource.data.folhaId))));
       allow update, delete: if false;
     }
 

@@ -34,7 +34,7 @@ function nomeSeguro(nome) {
   return (n || 'ficheiro').slice(-80);
 }
 function podeDocs(f) {
-  if (tecnico) return f.tecnicoUid === sessao.uid && !ESTADOS_MASTER.includes(f.estado);
+  if (tecnico) return !ESTADOS_MASTER.includes(f.estado);
   if (sessao.perfil === 'master') return f.estado !== 'Faturada' && f.estado !== 'Anulada';
   return staff && !ESTADOS_MASTER.includes(f.estado);
 }

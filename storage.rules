@@ -1,6 +1,6 @@
 rules_version = '2';
-// Atualizado: 2026-12-09 (2) — todos os técnicos veem os documentos de todas as folhas
-// Ficheiros em folhas/{folha}/{documento}/{nome}. Veem toda a equipa; junta o escritório ou o técnico responsável;
+// Atualizado: 2026-12-10 — todos os técnicos juntam documentos em todas as folhas
+// Ficheiros em folhas/{folha}/{documento}/{nome}. Veem toda a equipa; junta o escritório ou qualquer técnico;
 // apaga o escritório ou quem juntou. Até 25 MB por ficheiro; nada de páginas web nem scripts.
 service firebase.storage {
   match /b/{bucket}/o {
@@ -8,7 +8,7 @@ service firebase.storage {
     function ativo() { return request.auth != null && utilizador().ativo == true; }
     function staff() { return ativo() && utilizador().perfil in ['master', 'backoffice']; }
     function folha(fid) { return firestore.get(/databases/(default)/documents/folhas/$(fid)).data; }
-    function tecnicoDa(fid) { return ativo() && utilizador().perfil == 'tecnico' && folha(fid).tecnicoUid == request.auth.uid; }
+    function tecnicoDa(fid) { return ativo() && utilizador().perfil == 'tecnico'; }
     function aberta(fid) { return !(folha(fid).estado in ['Revista', 'Aguarda NE', 'Faturada', 'Anulada']) || (utilizador().perfil == 'master' && !(folha(fid).estado in ['Faturada', 'Anulada'])); }
 
     match /folhas/{fid}/{docId}/{nome} {

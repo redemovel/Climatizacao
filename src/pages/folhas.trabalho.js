@@ -12,7 +12,7 @@ function unidadesMaterial() { return ['un', 'm', 'kg', 'l', 'cx', 'rolo']; }
 
 // O técnico regista trabalho enquanto a folha está em curso ou pendente; master/backoffice em qualquer estado aberto.
 function podeRegistarTrabalho(f) {
-  if (tecnico) return f.tecnicoUid === sessao.uid && ['Em curso', 'Pendente'].includes(f.estado);
+  if (tecnico) return ['Em curso', 'Pendente'].includes(f.estado);
   if (sessao.perfil === 'master') return f.estado !== 'Faturada' && f.estado !== 'Anulada';
   return staff && !ESTADOS_MASTER.includes(f.estado);
 }

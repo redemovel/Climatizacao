@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 14:33 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 14:43 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -453,7 +453,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-10 14:33 UTC';
+const BUILD = '2026-12-10 14:43 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1374,10 +1374,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-10 14:33 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-10 14:43 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-10 14:33 UTC';
+const VERSAO_APP = '2026-12-10 14:43 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1423,9 +1423,9 @@ $('#fEstado').insertAdjacentHTML('beforeend', `<option value="antigas">Antigas (
 if (new URLSearchParams(location.search).get('filtro') === 'antigas') $('#fEstado').value = 'antigas';
 const selecionadas = new Set();
 if (tecnico) {
-  // os técnicos veem todas as folhas (só registam trabalho nas suas)
+  // os técnicos veem e trabalham em todas as folhas (de qualquer técnico)
   $('#tituloLista').textContent = 'Folhas de obra';
-  $('#fTec').innerHTML = '<option value="__meu">As minhas folhas</option><option value="">Todos os técnicos</option>';
+  $('#fTec').innerHTML = '<option value="">Todos os técnicos</option><option value="__meu">As minhas folhas</option>';
   $('#fTec').classList.remove('oculto');
 }
 const soMinhas = () => tecnico && $('#fTec').value === '__meu';
@@ -1635,7 +1635,7 @@ function renderDetalhe() {
   const f = atual;
   const tel = linkTel(f.telefone);
   const mapa = linkMapa(f);
-  const deOutro = tecnico && f.tecnicoUid !== sessao.uid;   // folha de outro técnico: só consulta
+  const deOutro = false;   // todos os técnicos trabalham em todas as folhas
   const proximos = deOutro ? [] : (TRANSICOES[f.estado] || []).filter((e) => transicoesPermitidas(sessao.perfil, f.estado).includes(e));
   const outros = staff ? transicoesPermitidas(sessao.perfil, f.estado).filter((e) => !proximos.includes(e)) : [];
   const rotulo = {
@@ -2129,7 +2129,7 @@ function nomeSeguro(nome) {
   return (n || 'ficheiro').slice(-80);
 }
 function podeDocs(f) {
-  if (tecnico) return f.tecnicoUid === sessao.uid && !ESTADOS_MASTER.includes(f.estado);
+  if (tecnico) return !ESTADOS_MASTER.includes(f.estado);
   if (sessao.perfil === 'master') return f.estado !== 'Faturada' && f.estado !== 'Anulada';
   return staff && !ESTADOS_MASTER.includes(f.estado);
 }
@@ -2420,7 +2420,7 @@ function unidadesMaterial() { return ['un', 'm', 'kg', 'l', 'cx', 'rolo']; }
 
 // O técnico regista trabalho enquanto a folha está em curso ou pendente; master/backoffice em qualquer estado aberto.
 function podeRegistarTrabalho(f) {
-  if (tecnico) return f.tecnicoUid === sessao.uid && ['Em curso', 'Pendente'].includes(f.estado);
+  if (tecnico) return ['Em curso', 'Pendente'].includes(f.estado);
   if (sessao.perfil === 'master') return f.estado !== 'Faturada' && f.estado !== 'Anulada';
   return staff && !ESTADOS_MASTER.includes(f.estado);
 }

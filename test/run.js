@@ -333,12 +333,18 @@ teste('folhas backoffice: vê as antigas mas sem fecho em lote', async () => {
 // =====================================================================
 // FOLHAS DE OBRA
 // =====================================================================
-teste('folhas técnico: só vê as suas; muda estados pelo fluxo e fica registado', async () => {
+teste('folhas técnico: vê todas; «As minhas folhas» filtra; muda estados pelo fluxo e fica registado', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico1');
   await page.goto(BASE + '/folhas.html');
   await page.waitForSelector('#lista .lista-item');
-  igual(await page.inputValue('#fTec'), '__meu', 'abre em «As minhas folhas»');
+  igual(await page.inputValue('#fTec'), '', 'abre em «Todos os técnicos»');
+  const todos = await page.$$eval('#lista [data-id]', (a) => a.map((x) => x.dataset.id));
+  const tecsTodos = await fake(page, (ids) => ids.map((i) => window.__fake.doc('folhas/' + i).tecnicoUid), todos);
+  assert(tecsTodos.some((t) => t !== 'u-tec1'), 'mostra folhas de outros técnicos');
+  await page.selectOption('#fTec', '__meu');
+  await page.waitForFunction(() => document.querySelectorAll('#lista [data-id]').length > 0);
+  await page.waitForTimeout(300);
   const ids = await page.$$eval('#lista [data-id]', (a) => a.map((x) => x.dataset.id));
   const tecs = await fake(page, (ids) => ids.map((i) => window.__fake.doc('folhas/' + i).tecnicoUid), ids);
   assert(tecs.length > 0 && tecs.every((t) => t === 'u-tec1'), 'todas do técnico');
@@ -629,7 +635,7 @@ teste('folhas importadas do PHC: Master vê valores; backoffice não', async () 
   semErros(page); await ctx.close();
 });
 
-teste('folhas técnico: consulta as folhas dos outros técnicos (sem mudar estado nem registar trabalho)', async () => {
+teste('folhas técnico: trabalha nas folhas dos outros técnicos (estados, tempos, documentos)', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico1');
   const outra = await fake(page, () => Object.keys(window.__fake.db()).find((k) => /^folhas\/fo\d+$/.test(k) && window.__fake.db()[k].tecnicoUid === 'u-tec2' && ['Agendada', 'Em curso'].includes(window.__fake.db()[k].estado)).split('/')[1]);
@@ -637,21 +643,18 @@ teste('folhas técnico: consulta as folhas dos outros técnicos (sem mudar estad
   // lista: «Todos os técnicos» mostra-a
   await page.goto(BASE + '/folhas.html');
   await page.waitForSelector('#lista .lista-item');
-  igual(await contar(page, `#lista [data-id="${outra}"]`), 0, 'em «As minhas» não aparece');
-  await page.selectOption('#fTec', '');
   await page.waitForSelector(`#lista [data-id="${outra}"]`);
   await page.goto(BASE + '/folhas.html?id=' + outra);
-  await page.waitForSelector('#soConsulta');
-  igual(await contar(page, '[data-estado]'), 0, 'sem botões de estado');
-  igual(await contar(page, '#btnTempo'), 0, 'não regista tempos');
-  igual(await contar(page, '#btnDoc'), 0, 'não junta documentos');
+  await page.waitForSelector('#btnTempo');
+  igual(await contar(page, '#soConsulta'), 0, 'não é só consulta');
+  assert(await contar(page, '[data-estado]') > 0, 'botões de estado');
+  igual(await contar(page, '#btnDoc'), 1, 'junta documentos');
   await page.waitForSelector('#cartaoMsg');
-  // e as regras não deixam alterar
   const r = await page.evaluate(async (id) => {
     const fs = await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js');
     try { await fs.updateDoc(fs.doc(fs.getFirestore(), 'folhas', id), { observacoesTecnico: 'x' }); return 'ok'; } catch (e) { return e.code; }
   }, outra);
-  igual(r, 'permission-denied', 'não altera a folha de outro técnico');
+  igual(r, 'ok', 'altera a folha de outro técnico');
   semErros(page); await ctx.close();
 });
 
@@ -1152,7 +1155,7 @@ teste('pesquisa de folhas: por cliente, NIF e descrição da avaria (técnico s�
   await page.waitForTimeout(400);
   const ids = await page.$$eval('#lista [data-id]', (a) => a.map((x) => x.dataset.id));
   const tecs = await fake(page, (ids) => ids.map((i) => window.__fake.doc('folhas/' + i).tecnicoUid), ids);
-  assert(ids.length > 0 && tecs.every((t) => t === 'u-tec2'), 'técnico só encontra as suas');
+  assert(ids.length > 0 && tecs.some((t) => t !== 'u-tec2'), 'técnico encontra as de todos');
   semErros(page); await ctx.close();
 });
 

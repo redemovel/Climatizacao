@@ -27,8 +27,8 @@ const SECCOES = [
 
   { id: 'todasfolhas', perfis: ['master', 'tecnico'], titulo: 'Folhas dos colegas', html: `
     <ul>
-      <li>Em <b>Folhas</b>, escolha <b>«Todos os técnicos»</b> para ver as folhas de toda a equipa (por defeito vê «As minhas folhas»). A pesquisa também procura em todas.</li>
-      <li>Nas folhas dos colegas pode consultar tudo (trabalho, material, fotos, documentos) e escrever <b>mensagens</b>; o trabalho, os estados e as assinaturas continuam a ser registados só pelo técnico responsável.</li>
+      <li>Em <b>Folhas</b> vê as folhas de toda a equipa. Para ver só as suas, escolha <b>«As minhas folhas»</b>. A pesquisa procura em todas.</li>
+      <li>Em qualquer folha, seja de quem for, pode registar tempos e material, mudar o estado, juntar fotos e documentos, recolher a assinatura e escrever <b>mensagens</b>.</li>
     </ul>` },
 
   { id: 'fecho', perfis: ['master', 'tecnico'], titulo: 'Fecho do dia', html: `
@@ -43,7 +43,7 @@ const SECCOES = [
     <ul>
       <li>No quadro <b>Documentos</b> da folha, carregue em <b>+ Documento</b> e escolha um ou vários ficheiros: fotografia de uma peça, manual de instruções, projeto, PDF, Word, Excel… (até 25 MB cada). No telemóvel pode tirar a fotografia na hora.</li>
       <li>Quando escolhe um só ficheiro, pode escrever uma descrição (ex.: «manual da unidade exterior»).</li>
-      <li>Carregue no nome para abrir ou descarregar. Veem os documentos o técnico responsável e o escritório.</li>
+      <li>Carregue no nome para abrir ou descarregar. Veem os documentos todos os técnicos e o escritório.</li>
       <li>Apaga quem juntou o documento, ou o escritório. Depois de faturada, a folha já não aceita documentos.</li>
     </ul>` },
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 14:33 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 14:43 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -441,7 +441,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-10 14:33 UTC';
+const BUILD = '2026-12-10 14:43 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -1362,10 +1362,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-10 14:33 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-10 14:43 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-10 14:33 UTC';
+const VERSAO_APP = '2026-12-10 14:43 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1425,8 +1425,8 @@ const SECCOES = [
 
   { id: 'todasfolhas', perfis: ['master', 'tecnico'], titulo: 'Folhas dos colegas', html: `
     <ul>
-      <li>Em <b>Folhas</b>, escolha <b>«Todos os técnicos»</b> para ver as folhas de toda a equipa (por defeito vê «As minhas folhas»). A pesquisa também procura em todas.</li>
-      <li>Nas folhas dos colegas pode consultar tudo (trabalho, material, fotos, documentos) e escrever <b>mensagens</b>; o trabalho, os estados e as assinaturas continuam a ser registados só pelo técnico responsável.</li>
+      <li>Em <b>Folhas</b> vê as folhas de toda a equipa. Para ver só as suas, escolha <b>«As minhas folhas»</b>. A pesquisa procura em todas.</li>
+      <li>Em qualquer folha, seja de quem for, pode registar tempos e material, mudar o estado, juntar fotos e documentos, recolher a assinatura e escrever <b>mensagens</b>.</li>
     </ul>` },
 
   { id: 'fecho', perfis: ['master', 'tecnico'], titulo: 'Fecho do dia', html: `
@@ -1441,7 +1441,7 @@ const SECCOES = [
     <ul>
       <li>No quadro <b>Documentos</b> da folha, carregue em <b>+ Documento</b> e escolha um ou vários ficheiros: fotografia de uma peça, manual de instruções, projeto, PDF, Word, Excel… (até 25 MB cada). No telemóvel pode tirar a fotografia na hora.</li>
       <li>Quando escolhe um só ficheiro, pode escrever uma descrição (ex.: «manual da unidade exterior»).</li>
-      <li>Carregue no nome para abrir ou descarregar. Veem os documentos o técnico responsável e o escritório.</li>
+      <li>Carregue no nome para abrir ou descarregar. Veem os documentos todos os técnicos e o escritório.</li>
       <li>Apaga quem juntou o documento, ou o escritório. Depois de faturada, a folha já não aceita documentos.</li>
     </ul>` },
 

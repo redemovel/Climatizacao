@@ -13,9 +13,9 @@ $('#fEstado').insertAdjacentHTML('beforeend', `<option value="antigas">Antigas (
 if (new URLSearchParams(location.search).get('filtro') === 'antigas') $('#fEstado').value = 'antigas';
 const selecionadas = new Set();
 if (tecnico) {
-  // os técnicos veem todas as folhas (só registam trabalho nas suas)
+  // os técnicos veem e trabalham em todas as folhas (de qualquer técnico)
   $('#tituloLista').textContent = 'Folhas de obra';
-  $('#fTec').innerHTML = '<option value="__meu">As minhas folhas</option><option value="">Todos os técnicos</option>';
+  $('#fTec').innerHTML = '<option value="">Todos os técnicos</option><option value="__meu">As minhas folhas</option>';
   $('#fTec').classList.remove('oculto');
 }
 const soMinhas = () => tecnico && $('#fTec').value === '__meu';
@@ -225,7 +225,7 @@ function renderDetalhe() {
   const f = atual;
   const tel = linkTel(f.telefone);
   const mapa = linkMapa(f);
-  const deOutro = tecnico && f.tecnicoUid !== sessao.uid;   // folha de outro técnico: só consulta
+  const deOutro = false;   // todos os técnicos trabalham em todas as folhas
   const proximos = deOutro ? [] : (TRANSICOES[f.estado] || []).filter((e) => transicoesPermitidas(sessao.perfil, f.estado).includes(e));
   const outros = staff ? transicoesPermitidas(sessao.perfil, f.estado).filter((e) => !proximos.includes(e)) : [];
   const rotulo = {
