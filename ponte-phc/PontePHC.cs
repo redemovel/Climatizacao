@@ -2945,6 +2945,9 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
         return colunasBo.Contains(col) ? "bo." + col : "''";
     }
 
+    // /fo: lê só uma FO (n.º e ano) em vez das seguintes à marca
+    public long SoNumero; public int SoAno;
+
     public List<FolhaPHC> FolhasSeguintes(Marca m, int max)
     {
         List<FolhaPHC> l = new List<FolhaPHC>();
@@ -2966,8 +2969,9 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                 "ISNULL(cl." + (colunas.Contains("telefone") ? "telefone" : "nome") + ", '') AS telefone, ISNULL(cl." + (colunas.Contains("tlmvl") ? "tlmvl" : "nome") + ", '') AS tlmvl " +
                 "FROM bo WITH (NOLOCK) LEFT JOIN bo2 WITH (NOLOCK) ON bo2.bo2stamp = bo.bostamp " +
                 "LEFT JOIN cl WITH (NOLOCK) ON cl.no = bo.no AND cl.estab = 0 " +
-                "WHERE bo.ndos = @ndos" + filtroData + " AND (bo.usrdata > @d OR (bo.usrdata = @d AND bo.usrhora > @h) " +
-                "OR (bo.usrdata = @d AND bo.usrhora = @h AND (bo.boano * 10000000 + bo.obrano) > @no)) " +
+                "WHERE bo.ndos = @ndos" + (SoNumero > 0 ? " AND bo.obrano = " + SoNumero + " AND bo.boano = " + SoAno + " " :
+                filtroData + " AND (bo.usrdata > @d OR (bo.usrdata = @d AND bo.usrhora > @h) " +
+                "OR (bo.usrdata = @d AND bo.usrhora = @h AND (bo.boano * 10000000 + bo.obrano) > @no)) ") +
                 "ORDER BY bo.usrdata, bo.usrhora, bo.boano, bo.obrano";
             using (SqlCommand c = new SqlCommand(sql, cn))
             {
@@ -4557,6 +4561,48 @@ class Motor
 
     // FO gravada pela PontePHC (produção): encontra a folha da plataforma (campo phc.bostamp) e devolve-lhe o estado do PHC.
     // Fechada/faturada no PHC -> «Faturada» na plataforma, e o material deixa de estar reservado na plataforma (resFolhas).
+    // /fo N [ANO] [enviar]: mostra o que a ponte lê do PHC para uma FO e o que está na plataforma; com «enviar», atualiza já.
+    public List<string> DiagnosticoFO(long num, int ano, bool enviar)
+    {
+        List<string> o = new List<string>();
+        PhcSql sql = FonteFolhas as PhcSql;
+        if (sql == null) { o.Add("So funciona com o SQL do PHC."); return o; }
+        sql.SoNumero = num; sql.SoAno = ano;
+        List<FolhaPHC> l;
+        try { l = sql.FolhasSeguintes(new Marca(), 1); } finally { sql.SoNumero = 0; }
+        if (l.Count == 0) { o.Add("FO " + num + "/" + ano + " nao encontrada no PHC (serie " + cfg.GetInt("SerieFolhas", 114) + ")."); return o; }
+        FolhaPHC f = l[0];
+        bool daPonte = (f.CriadaPor ?? "").Trim().ToUpperInvariant() == "PONTE";
+        o.Add("PHC: FO " + f.Numero + "/" + f.Ano + " · stamp " + f.Stamp + " · criada por «" + f.CriadaPor + "»" + (daPonte ? " (pela ponte: folha da plataforma)" : " (importada como phc-)"));
+        o.Add("  cliente " + f.ClienteNo + " " + f.Nome + " · estado «" + f.Estado + "»" + (f.Fechada ? " · fechada" : "") + " · alterada " + f.AltData.ToString("dd-MM-yyyy") + " " + f.AltHora);
+        o.Add("  registo de tempos (U_NWRegistoTempos): " + f.Tempos.Count);
+        foreach (TempoPHC t in f.Tempos) o.Add("    " + t.Data.ToString("dd-MM-yyyy") + " · " + t.Horas.ToString(CultureInfo.InvariantCulture) + " h · " + t.Funcionario);
+        o.Add("  linhas (bi): " + f.Linhas.Count);
+        foreach (LinhaPHC li in f.Linhas) o.Add("    " + li.Ref + " · " + li.Design + " · " + li.Qtd.ToString(CultureInfo.InvariantCulture) + " " + li.Unidade + (li.Data.HasValue ? " · " + li.Data.Value.ToString("dd-MM-yyyy") : ""));
+        if (fs == null) fs = new Firestore(cfg);
+        string id = null; Dictionary<string, object> atual = null;
+        if (daPonte)
+        {
+            List<KeyValuePair<string, Dictionary<string, object>>> r = fs.Consultar("folhas", "phc.bostamp", f.Stamp, 1);
+            if (r.Count > 0) { id = r[0].Key; atual = r[0].Value; }
+        }
+        else
+        {
+            id = IdFolha(f);
+            Dictionary<string, Dictionary<string, object>> e = fs.LerVarios("folhas", new List<string> { id });
+            if (e.ContainsKey(id)) atual = e[id];
+        }
+        if (atual == null) { o.Add("Plataforma: nao encontrei a folha" + (id != null ? " " + id : " com este bostamp") + "."); return o; }
+        o.Add("Plataforma: folhas/" + id + " · " + Firestore.Valor(atual, "numero") + " · temposPHC: " + TamanhoLista(atual, "temposPHC") + " · tempos da plataforma: " + TamanhoLista(atual, "tempos"));
+        if (enviar)
+        {
+            if (daPonte) VoltarFolhaPonte(f);
+            else fs.Gravar("folhas", new List<Documento> { AtualizarFolha(f, atual), Privado(f) });
+            o.Add("Enviado: a folha foi atualizada na plataforma.");
+        }
+        return o;
+    }
+
     int VoltarFolhaPonte(FolhaPHC f)
     {
         List<KeyValuePair<string, Dictionary<string, object>>> r = fs.Consultar("folhas", "phc.bostamp", f.Stamp, 1);
@@ -5781,6 +5827,15 @@ static class Programa
                 if (sql == null) { Console.WriteLine("So funciona com o SQL do PHC."); return 1; }
                 foreach (string v in sql.GuiasAbertas()) Console.WriteLine(v);
                 Console.WriteLine("Nada foi enviado.");
+                return 0;
+            }
+            if (cmd == "/fo" && args.Length >= 2)
+            {
+                long nfo = Numero(args[1]);
+                int afo = args.Length >= 3 && Regex.IsMatch(args[2], @"^\d{4}$") ? int.Parse(args[2]) : DateTime.Today.Year;
+                bool env = args[args.Length - 1].ToLowerInvariant() == "enviar";
+                foreach (string v in m.DiagnosticoFO(nfo, afo, env)) Console.WriteLine(v);
+                if (!env) Console.WriteLine("Nada foi enviado. Para atualizar ja a plataforma: PontePHC.exe /fo " + nfo + " " + afo + " enviar");
                 return 0;
             }
             if (cmd == "/refolhas" && args.Length == 2)
