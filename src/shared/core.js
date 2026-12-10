@@ -930,7 +930,11 @@ async function verificarFechoDia(forcar = false) {
         toast('Fecho do dia enviado. Bom trabalho!', 'ok');
       } catch (e) { erro(e.code === 'permission-denied' ? 'Sem permissão (o fecho deste dia já foi enviado?).' : erroFirebase(e)); }
     });
-  } catch (e) { console.warn('fecho do dia:', e.message); }
+  } catch (e) {
+    // não falhar em silêncio: avisa quem entra (e tenta outra vez na próxima página)
+    console.warn('fecho do dia:', e.message);
+    toast('Não foi possível preparar o fecho do dia: ' + erroFirebase(e) + '. Avise o escritório.', 'erro');
+  }
 }
 
 

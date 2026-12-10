@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 20:10 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 20:29 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -441,7 +441,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-10 20:10 UTC';
+const BUILD = '2026-12-10 20:29 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -1358,15 +1358,19 @@ async function verificarFechoDia(forcar = false) {
         toast('Fecho do dia enviado. Bom trabalho!', 'ok');
       } catch (e) { erro(e.code === 'permission-denied' ? 'Sem permissão (o fecho deste dia já foi enviado?).' : erroFirebase(e)); }
     });
-  } catch (e) { console.warn('fecho do dia:', e.message); }
+  } catch (e) {
+    // não falhar em silêncio: avisa quem entra (e tenta outra vez na próxima página)
+    console.warn('fecho do dia:', e.message);
+    toast('Não foi possível preparar o fecho do dia: ' + erroFirebase(e) + '. Avise o escritório.', 'erro');
+  }
 }
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-10 20:10 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-10 20:29 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-10 20:10 UTC';
+const VERSAO_APP = '2026-12-10 20:29 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
