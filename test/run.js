@@ -592,7 +592,8 @@ teste('folhas importadas do PHC: mostram dossier, estado PHC e linhas (sem preç
   const t = await page.textContent('#cartaoPhc');
   assert(t.includes('Dossier 1785') && t.includes('3-Em Execução') && t.includes('Serviço Técnico (Equipa)') && t.includes('8 h'), 'conteúdo: ' + t);
   assert(!/€|preço/i.test(t), 'sem preços');
-  assert(t.includes('Registo de tempos') && t.includes('Ricardo Pereira') && t.includes('Ficha fluorados'), 'tempos e tarefas');
+  assert(t.includes('Ficha fluorados'), 'tarefas');
+  assert((await page.textContent('#temposPhcFolha')).includes('Ricardo Pereira'), 'tempos do PHC no registo de tempos');
   assert(t.includes('Substituído o ligador') && t.includes('2146895') && t.includes('Em garantia'), 'relatório, V/Encomenda e situação');
   assert(!t.includes('paga a 60 dias'), 'observações internas não aparecem ao técnico');
   igual(await contar(page, '#btnValores'), 0, 'técnico sem botão de valores');
@@ -1249,6 +1250,11 @@ teste('folha da plataforma escrita no PHC: horas registadas no PHC aparecem no r
     assert(t.includes('Paulo Duarte') && t.includes('Total no PHC: 6 h'), 'horas do PHC: ' + t);
     await semOverflow(page, 'tempos PHC');
     if (vp.width === 375) await captura(page, 'folha-tempos-phc-375');
+    // folha importada do PHC (phc-…): as horas do PHC também aparecem no registo de tempos
+    await fake(page, () => window.__fake.set('folhas/fo001', { ...window.__fake.doc('folhas/fo001'), origem: 'phc', phcNumero: 1807 }));
+    await page.goto(BASE + '/folhas.html?id=fo001&r=2');
+    await page.waitForSelector('#temposPhcFolha');
+    assert((await page.textContent('#cartaoTempos')).includes('Total no PHC: 6 h'), 'phc-: horas no registo de tempos');
     semErros(page); await ctx.close();
   }
 });

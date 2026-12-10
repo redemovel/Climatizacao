@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 14:17 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 14:33 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -453,7 +453,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-10 14:17 UTC';
+const BUILD = '2026-12-10 14:33 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1374,10 +1374,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-10 14:17 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-10 14:33 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-10 14:17 UTC';
+const VERSAO_APP = '2026-12-10 14:33 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1699,8 +1699,6 @@ function renderDetalhe() {
       ${(f.linhasPHC || []).length ? `<ul class="hist">${f.linhasPHC.map((l) => `
         <li><b>${esc(String(l.qtd ?? ''))} ${esc(l.unidade || '')}</b><span>${esc(l.descricao || '')}</span><span class="muted">${esc(l.ref || '')}${l.data ? ' · ' + esc(fmtData(l.data)) : ''}</span></li>`).join('')}</ul>`
         : '<p class="muted" style="margin:0">Sem linhas de trabalho ou material.</p>'}
-      ${(f.temposPHC || []).length ? `<h3>Registo de tempos</h3><ul class="hist" id="temposPhc">${f.temposPHC.map((t) => `
-        <li><b>${esc(String(t.horas ?? ''))} h</b><span>${esc(t.funcionario || '')}</span><span class="muted">${esc(fmtData(t.data))}</span></li>`).join('')}</ul>` : ''}
       ${(f.tarefasPHC || []).length ? `<h3>Tarefas</h3><ul class="hist">${[...new Set(f.tarefasPHC)].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${sessao.perfil === 'master' ? '<div id="valoresPhc" style="margin-top:12px"><button class="btn btn-sec btn-bloco" id="btnValores">Ver valores (só Master)</button></div>' : ''}
     </div>` : ''}
@@ -2499,9 +2497,9 @@ function htmlTrabalho(f) {
             ${podeApagar(t) ? `<button class="lixo" data-apagar-tempo="${esc(t.id)}" aria-label="Apagar">✕</button>` : ''}</div>
           <div class="t-eq">${esc(equipaTexto(t))}${t.nota ? ` · <span class="muted">${esc(t.nota)}</span>` : ''}</div></li>`).join('')}</ul>
         <p class="muted" style="margin:6px 0 0" id="totalHoras">Total: ${esc(fmtHoras(total))} (soma das horas de cada pessoa)</p>`
-        : `<p class="muted" style="margin:0">${(f.temposPHC || []).length && f.origem !== 'phc' ? 'Sem tempos registados na plataforma.' : 'Sem tempos registados.'}</p>`}
-      ${(f.temposPHC || []).length && f.origem !== 'phc' ? `<div id="temposPhcFolha" style="margin-top:10px">
-        <p class="muted" style="margin:0 0 4px"><b>Registado no PHC</b> (só consulta — já está na FO do PHC)</p>
+        : `<p class="muted" style="margin:0">${(f.temposPHC || []).length ? 'Sem tempos registados na plataforma.' : 'Sem tempos registados.'}</p>`}
+      ${(f.temposPHC || []).length ? `<div id="temposPhcFolha" style="margin-top:10px">
+        <p class="muted" style="margin:0 0 4px"><b>Registado no PHC</b> (só consulta)</p>
         <ul class="hist">${f.temposPHC.map((t) => `<li><b>${esc(fmtHoras(Number(t.horas) || 0))}</b><span>${esc(t.funcionario || '')}</span><span class="muted">${esc(fmtData(t.data))}</span></li>`).join('')}</ul>
         <p class="muted" style="margin:4px 0 0">Total no PHC: ${esc(fmtHoras(f.temposPHC.reduce((s, t) => s + (Number(t.horas) || 0), 0)))}</p></div>` : ''}
       ${sessao.perfil === 'master' && tempos.length ? '<div id="valorMO" class="valor-mo"><p class="muted" style="margin:0">A calcular o valor…</p></div>' : ''}
