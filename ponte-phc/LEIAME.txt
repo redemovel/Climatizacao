@@ -73,3 +73,9 @@ AVISOS NO TELEMOVEL (mensagens das folhas de obra)
   para os telemoveis registados (colecao dispositivos). Ligado por omissao; EnviarAvisos=0 desliga.
   PontePHC.exe /avisos   envia ja os avisos pendentes (veja o registo).
   Os emails ao Master das mensagens dos tecnicos seguem pelo circuito normal dos emails (EnviarEmails=1).
+
+ARTIGOS NOVOS DE AR CONDICIONADO
+  Referencias criadas no PHC desde ArtigosNovosDesde (por omissao 2026-12-08) cuja familia e de ar condicionado
+  vao para a plataforma mesmo sem stock no armazem 99. Familias: FamiliasAC=codigo1;codigo2 no .ini ou, por
+  omissao, as familias cujo nome tem "ar condicionado".
+  PontePHC.exe /familias   lista as familias do PHC e as que a ponte esta a usar.

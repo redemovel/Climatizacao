@@ -3226,6 +3226,52 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
     // ---- artigos do armazem da climatizacao (ArmazemAC, por omissao 99)
     int ArmazemAC { get { return cfg.GetInt("ArmazemAC", 99); } }
 
+    // Famílias de artigos da climatização: FamiliasAC=codigo1;codigo2 no .ini, ou (por omissão) as famílias cujo nome
+    // tem «ar condicionado». Referências NOVAS destas famílias (criadas desde ArtigosNovosDesde, por omissão 08/12/2026)
+    // vão para a plataforma mesmo antes de terem stock no armazém da climatização.
+    List<string> familiasAC;
+    public List<string> FamiliasAC(SqlConnection cn)
+    {
+        if (familiasAC != null) return familiasAC;
+        List<string> l = new List<string>();
+        string conf = cfg.Get("FamiliasAC", "").Trim();
+        if (conf != "") { foreach (string x in conf.Split(';', ',')) if (x.Trim() != "") l.Add(x.Trim()); }
+        else
+            try
+            {
+                using (SqlCommand c = new SqlCommand("SELECT ref FROM stfami WITH (NOLOCK) WHERE nome LIKE '%ar condicionado%' OR nome LIKE '%ar-condicionado%' OR nome LIKE '%ar condic%'", cn))
+                using (SqlDataReader r = c.ExecuteReader())
+                    while (r.Read()) { string x = Valor(r[0]); if (x != "") l.Add(x); }
+            }
+            catch (Exception e) { Log.Erro("Familias de ar condicionado (stfami): " + e.Message); }
+        familiasAC = l;
+        return l;
+    }
+    DateTime ArtigosNovosDesde
+    {
+        get
+        {
+            DateTime d;
+            return DateTime.TryParseExact(cfg.Get("ArtigosNovosDesde", "2026-12-08"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : new DateTime(2026, 12, 8);
+        }
+    }
+    public List<string> ListaFamilias()
+    {
+        List<string> o = new List<string>();
+        using (SqlConnection cn = Abrir())
+        {
+            List<string> ac = FamiliasAC(cn);
+            o.Add("Familias de ar condicionado usadas: " + (ac.Count > 0 ? string.Join(", ", ac.ToArray()) : "(nenhuma — defina FamiliasAC no .ini)"));
+            o.Add("Referencias novas destas familias criadas desde " + ArtigosNovosDesde.ToString("dd-MM-yyyy") + " vao para a plataforma mesmo sem stock no armazem " + ArmazemAC + ".");
+            o.Add("");
+            o.Add("Todas as familias do PHC (codigo · nome · n.º de referencias):");
+            using (SqlCommand c = new SqlCommand("SELECT f.ref, f.nome, (SELECT COUNT(*) FROM st WITH (NOLOCK) WHERE st.familia = f.ref) FROM stfami f WITH (NOLOCK) ORDER BY f.ref", cn))
+            using (SqlDataReader r = c.ExecuteReader())
+                while (r.Read()) o.Add("  " + Valor(r[0]) + " · " + Valor(r[1]) + " · " + Valor(r[2]));
+        }
+        return o;
+    }
+
     public List<string> ArtigosAlterados(DateTime? desde)
     {
         List<string> l = new List<string>();
@@ -3245,6 +3291,24 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
             if (desde.HasValue) c.Parameters.AddWithValue("@d", desde.Value.Date);
             using (SqlDataReader r = c.ExecuteReader())
                 while (r.Read()) { string x = Valor(r[0]); if (x != "" && vistos.Add(x)) l.Add(x); }
+            // referências novas das famílias de ar condicionado, mesmo ainda sem stock no armazém
+            List<string> fam = FamiliasAC(cn);
+            if (fam.Count > 0)
+            {
+                List<string> ps = new List<string>();
+                using (SqlCommand c2 = new SqlCommand())
+                {
+                    c2.Connection = cn;
+                    c2.CommandTimeout = 120;
+                    for (int i = 0; i < fam.Count; i++) { ps.Add("@f" + i); c2.Parameters.AddWithValue("@f" + i, fam[i]); }
+                    c2.Parameters.AddWithValue("@novos", ArtigosNovosDesde);
+                    c2.CommandText = "SELECT st.ref FROM st WITH (NOLOCK) WHERE st.familia IN (" + string.Join(", ", ps.ToArray()) + ") AND st.inactivo = 0 AND st.ousrdata >= @novos" +
+                                     (desde.HasValue ? " AND st.usrdata >= @d" : "");
+                    if (desde.HasValue) c2.Parameters.AddWithValue("@d", desde.Value.Date);
+                    using (SqlDataReader r = c2.ExecuteReader())
+                        while (r.Read()) { string x = Valor(r[0]); if (x != "" && vistos.Add(x)) l.Add(x); }
+                }
+            }
         }
         return l;
     }
@@ -5689,6 +5753,14 @@ static class Programa
                 Console.WriteLine("Nada foi enviado.");
                 return 0;
             }
+            if (cmd == "/familias")
+            {
+                PhcSql sql = m.Fonte as PhcSql;
+                if (sql == null) { Console.WriteLine("So funciona com o SQL do PHC."); return 1; }
+                foreach (string v in sql.ListaFamilias()) Console.WriteLine(v);
+                Console.WriteLine("Nada foi enviado.");
+                return 0;
+            }
             if (cmd == "/armazens")
             {
                 PhcSql sql = m.Fonte as PhcSql;
@@ -5920,6 +5992,7 @@ static class Programa
                 Console.WriteLine("  PontePHC.exe /guias             como sao usadas as Guias 111 (estado, origem, armazens, viaturas)");
                 Console.WriteLine("  PontePHC.exe /guias-abertas     linhas das Guias 111 abertas (levado e ja passado para FO)");
                 Console.WriteLine("  PontePHC.exe /emails            emails da plataforma (pendentes, com erro, enviados) e envia os pendentes");
+                Console.WriteLine("  PontePHC.exe /familias          familias de artigos (e as de ar condicionado que a ponte usa)");
                 Console.WriteLine("  PontePHC.exe /avisos            envia ja os avisos no telemovel pendentes (mensagens das folhas)");
                 Console.WriteLine("  PontePHC.exe /estrutura SERIE   colunas, gatilhos e ultimos documentos de uma serie (preparacao da Fase 5)");
                 Console.WriteLine("  PontePHC.exe /duracoes          calcula ja a duracao real media das intervencoes (normalmente 1 vez por dia)");
