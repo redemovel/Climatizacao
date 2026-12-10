@@ -1704,6 +1704,8 @@ partial class EscritaTeste
     // linhas de serviço a partir dos tempos e da tabela de preço/hora (igual ao valorTempo da plataforma):
     // uma linha ST1 (uma pessoa) ou ST2 (equipa) por registo, com qtd = horas e preço/hora da tabela; o acréscimo da 1.ª/2.ª
     // hora vai numa linha STDESL; o fim de semana numa linha STFDS (ou STDESL, se a STFDS não existir).
+    static decimal Sobrepor(decimal a, decimal b, decimal c, decimal d) { return Math.Max(0, Math.Min(b, d) - Math.Max(a, c)); }
+
     List<LinhaNova> LinhasServico(SqlConnection p, Dictionary<string, object> folha, Dictionary<string, object> tabela, List<string> avisos)
     {
         List<LinhaNova> r = new List<LinhaNova>();
@@ -1716,6 +1718,9 @@ partial class EscritaTeste
         decimal fds = tabela != null && tabela.ContainsKey("fimDeSemana") ? N(tabela, "fimDeSemana") : 100m;
         string r1 = cfg.Get("RefServico1", "ST1"), r2 = cfg.Get("RefServicoEquipa", "ST2"), rd = cfg.Get("RefSuplemento", "STDESL"), rf = cfg.Get("RefFimDeSemana", "STFDS");
         Artigo st1 = LerArtigo(p, r1), st2 = LerArtigo(p, r2), sd = LerArtigo(p, rd), sf = LerArtigo(p, rf);
+        // a deslocação (acréscimo da 1.ª/2.ª hora) e o fim de semana contam uma vez por dia: manhã e tarde são a mesma deslocação
+        List<DateTime> dias = new List<DateTime>();
+        Dictionary<DateTime, decimal> horasDia = new Dictionary<DateTime, decimal>(), supDia = new Dictionary<DateTime, decimal>(), valorDia = new Dictionary<DateTime, decimal>();
         foreach (Dictionary<string, object> t in L(folha, "tempos"))
         {
             decimal h = N(t, "horas");
@@ -1734,19 +1739,29 @@ partial class EscritaTeste
             Artigo a = equipa ? st2 : st1;
             if (!a.Existe) throw new Exception("A referencia " + a.Ref + " nao existe no PHC.");
             r.Add(new LinhaNova { Ref = a.Ref, Design = a.Design, Unidade = a.Unidade != "" ? a.Unidade : "h", Qtd = Math.Round(h, 2), Preco = preco, Servico = true, Armazem = 1, Quando = dia });
-            decimal base1 = Math.Min(h, 1) * a1 / 100m + Math.Min(Math.Max(h - 1, 0), 1) * a2 / 100m;
-            decimal sup = Math.Round(preco * base1, 2);
+            DateTime k = dia.Date;
+            if (!horasDia.ContainsKey(k)) { dias.Add(k); horasDia[k] = 0; supDia[k] = 0; valorDia[k] = 0; }
+            // acréscimo só sobre a 1.ª e a 2.ª hora DO DIA (as horas da tarde continuam as da manhã)
+            decimal ant = horasDia[k];
+            decimal base1 = Sobrepor(ant, ant + h, 0, 1) * a1 / 100m + Sobrepor(ant, ant + h, 1, 2) * a2 / 100m;
+            horasDia[k] += h;
+            supDia[k] += preco * base1;
+            valorDia[k] += preco * h;
+        }
+        foreach (DateTime k in dias)
+        {
+            decimal sup = Math.Round(supDia[k], 2);
             if (sup > 0)
             {
                 if (!sd.Existe) avisos.Add("A referencia " + rd + " nao existe no PHC: acrescimo da 1.ª/2.ª hora (" + sup + " €) nao foi lancado.");
-                else r.Add(new LinhaNova { Ref = sd.Ref, Design = sd.Design, Unidade = "un", Qtd = 1, Preco = sup, Servico = true, Armazem = 1, Quando = dia });
+                else r.Add(new LinhaNova { Ref = sd.Ref, Design = sd.Design, Unidade = "un", Qtd = 1, Preco = sup, Servico = true, Armazem = 1, Quando = k });
             }
-            if (dia.DayOfWeek == DayOfWeek.Saturday || dia.DayOfWeek == DayOfWeek.Sunday)
+            if (k.DayOfWeek == DayOfWeek.Saturday || k.DayOfWeek == DayOfWeek.Sunday)
             {
-                decimal v = Math.Round(preco * (h + base1) * fds / 100m, 2);
+                decimal v = Math.Round((valorDia[k] + supDia[k]) * fds / 100m, 2);
                 Artigo af = sf.Existe ? sf : sd;
                 if (!af.Existe) avisos.Add("Sem referencia para o acrescimo de fim de semana (" + v + " €).");
-                else r.Add(new LinhaNova { Ref = af.Ref, Design = sf.Existe ? sf.Design : "Suplemento de fim de semana", Unidade = "un", Qtd = 1, Preco = v, Servico = true, Armazem = 1, Quando = dia });
+                else r.Add(new LinhaNova { Ref = af.Ref, Design = sf.Existe ? sf.Design : "Suplemento de fim de semana", Unidade = "un", Qtd = 1, Preco = v, Servico = true, Armazem = 1, Quando = k });
             }
         }
         return r;

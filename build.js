@@ -56,4 +56,6 @@ for (const nome of PAGINAS) {
     gerados.push(saida);
   }
 }
+// versão publicada: as páginas abertas comparam com esta e atualizam-se sozinhas (core.js, verificarVersao)
+fs.writeFileSync(path.join(ROOT, 'versao.json'), JSON.stringify({ build }) + '\n');
 console.log('Gerado (' + build + '): ' + gerados.join(', '));

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 09:39 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 13:01 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -438,7 +438,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-10 09:39 UTC';
+const BUILD = '2026-12-10 13:01 UTC';
 const PAGINA = 'index';
 
 const FIREBASE_CONFIG = {
@@ -1346,6 +1346,41 @@ async function verificarFechoDia(forcar = false) {
     });
   } catch (e) { console.warn('fecho do dia:', e.message); }
 }
+
+
+// ===================== Atualização automática =====================
+// Cada página sabe com que versão foi gerada (2026-12-10 13:01 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
+// mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
+const VERSAO_APP = '2026-12-10 13:01 UTC';
+const ABERTA_EM = Date.now();
+let _recarregar = null;
+function ocupado() {
+  const a = document.activeElement;
+  if (document.querySelector('.modal-fundo')) return true;
+  if (a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio') return true;
+  return document.visibilityState !== 'visible';
+}
+function recarregarQuandoLivre(v) {
+  if (_recarregar) return;
+  const tentar = () => {
+    if (ocupado()) { _recarregar = setTimeout(tentar, 30000); return; }
+    const u = new URL(location.href);
+    u.searchParams.set('_v', (v || '').replace(/\D/g, '') || String(Date.now()));
+    location.replace(u.href);
+  };
+  _recarregar = setTimeout(tentar, 1500);
+}
+async function verificarVersao() {
+  if (VERSAO_APP.startsWith('@@')) return;
+  try {
+    const r = await fetch('versao.json?t=' + Date.now(), { cache: 'no-store' });
+    const v = r.ok ? (await r.json()).build : null;
+    if ((v && v !== VERSAO_APP) || Date.now() - ABERTA_EM > 20 * 3600 * 1000) recarregarQuandoLivre(v);
+  } catch (e) { /* sem rede: tenta mais tarde */ }
+}
+setInterval(verificarVersao, 10 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verificarVersao(); });
 
 // ===== página: index =====
 $('#versao').textContent = (ENV === 'dev' ? 'DESENVOLVIMENTO · ' : '') + 'build ' + BUILD;

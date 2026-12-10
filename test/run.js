@@ -533,6 +533,17 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   // 51 × (1×1,2 + 1×1,1 + 0,5) = 142,80
   assert((await page.textContent('#totalMO')).includes('142,80'), 'total MO: ' + await page.textContent('#totalMO'));
   await captura(page, 'valor-mo-375');
+  // manhã + tarde no mesmo dia: a deslocação (acréscimo da 1.ª/2.ª hora) conta só uma vez
+  const temposOrig = await fake(page, () => window.__fake.db()['folhas/fo006'].tempos);
+  await fake(page, () => {
+    const f = window.__fake.db()['folhas/fo006'], t = f.tempos[0];
+    window.__fake.set('folhas/fo006', { ...f, tempos: [{ ...t, id: 'm', inicio: '09:00', fim: '12:30', horas: 3.5 }, { ...t, id: 't', inicio: '14:00', fim: '18:00', horas: 4 }] });
+  });
+  await page.goto(BASE + '/folhas.html?id=fo006&r=2');
+  await page.waitForSelector('#totalMO');
+  // 51 × (7,5 + 0,2 + 0,1) = 397,80 (antes contava duas vezes: 412,08)
+  assert((await page.textContent('#totalMO')).includes('397,80'), 'deslocação uma vez por dia: ' + await page.textContent('#totalMO'));
+  await fake(page, (t) => window.__fake.set('folhas/fo006', { ...window.__fake.db()['folhas/fo006'], tempos: t }), temposOrig);
   // rentabilidade: custo/hora por pessoa (definido em Colaboradores) + material com custo e PVP
   await page.goto(BASE + '/utilizadores.html');
   await page.waitForSelector('[data-col]');
@@ -1847,6 +1858,19 @@ teste('máquinas: escritório marca todas as intervenções por lançar como lan
   await page.waitForFunction(() => document.querySelector('#lista').textContent.includes('Nenhuma intervenção por lançar'));
   const est = await fake(page, () => [0, 1, 2].map((n) => window.__fake.doc('intervencoes/lote' + n).aiporEstado));
   igual(est.join(','), 'Lançada,Lançada,Lançada', 'todas lançadas');
+  semErros(page); await ctx.close();
+});
+
+teste('atualização automática: página aberta recarrega quando há nova versão publicada', async () => {
+  const { ctx, page } = await contexto();
+  await entrar(page, 'backoffice');
+  await page.goto(BASE + '/folhas.html');
+  await page.waitForSelector('#lista .lista-item');
+  await page.route('**/versao.json*', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ build: '2099-01-01 00:00 UTC' }) }));
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForURL(/_v=209901010000/, { timeout: 8000 });
+  await page.waitForSelector('#lista .lista-item');
   semErros(page); await ctx.close();
 });
 

@@ -435,7 +435,7 @@ async function guardarRelatorio() {
 // Devolve { relatorio, assinatura } ou null se cancelar.
 function pedirConclusao(f) {
   return new Promise((resolve) => {
-    const semTempos = !(f.tempos || []).length;
+    const semTempos = !(f.tempos || []).length && !(f.temposPHC || []).length && !(f.linhasPHC || []).some((l) => /^h/i.test(l.unidade || ''));
     const c = abrirModal('Concluir trabalho', `
       ${semTempos ? '<p class="aviso-concl">Ainda não registou tempos nesta folha.</p>' : ''}
       <label class="campo"><span>Relatório de intervenção *</span><textarea id="cRel" placeholder="O que foi feito…">${esc(($('#relatorio') && $('#relatorio').value) || f.relatorio || '')}</textarea></label>
@@ -496,18 +496,31 @@ function tiposPreco(tipo) {
   if (tipo === 'Instalação') return ['Instalação', 'AT/Instalação', 'Assistência Técnica'];
   return ['Assistência Técnica', 'AT/Instalação'];
 }
-function valorTempo(t, tipoFolha, tabela) {
+// horasAntes: horas já registadas nesse dia antes deste tempo — o acréscimo da 1.ª/2.ª hora (deslocação) é só uma vez por dia
+function valorTempo(t, tipoFolha, tabela, horasAntes = 0) {
   const mesmaEquipa = (l) => l.tecnicos === (t.tecnicos || 1) && (l.ajudantes || 0) === (t.ajudantes || 0) && (l.aprendizes || 0) === (t.aprendizes || 0);
   let linha = null;
   for (const tp of tiposPreco(tipoFolha)) { linha = (tabela.linhas || []).find((l) => l.tipo === tp && mesmaEquipa(l)); if (linha) break; }
   if (!linha) return null;
   const p = linha.preco, h = Number(t.horas) || 0;
   const a1 = 1 + (tabela.primeiraHora ?? 20) / 100, a2 = 1 + (tabela.segundaHora ?? 10) / 100;
-  let v = p * (Math.min(h, 1) * a1 + Math.min(Math.max(h - 1, 0), 1) * a2 + Math.max(h - 2, 0));
+  const ov = (c, d) => Math.max(0, Math.min(horasAntes + h, d) - Math.max(horasAntes, c));
+  let v = p * (h + ov(0, 1) * (a1 - 1) + ov(1, 2) * (a2 - 1));
   const dow = paraData(t.data).getDay();
   const fds = dow === 0 || dow === 6;
   if (fds) v *= 1 + (tabela.fimDeSemana ?? 100) / 100;
   return { preco: p, valor: Math.round(v * 100) / 100, fds, composicao: linha.composicao || '' };
+}
+// valor de cada tempo, por ordem do dia (o acréscimo da 1.ª/2.ª hora conta uma vez por dia: manhã + tarde = 1 deslocação)
+function valoresTempos(tempos, tipoFolha, tabela) {
+  const ordem = (tempos || []).map((t, i) => ({ t, i })).sort((x, y) => (paraData(x.t.data) - paraData(y.t.data)) || String(x.t.inicio || '').localeCompare(String(y.t.inicio || '')));
+  const antes = {}, r = [];
+  for (const { t, i } of ordem) {
+    const dia = isoLocal(paraData(t.data));
+    r[i] = valorTempo(t, tipoFolha, tabela, antes[dia] || 0);
+    antes[dia] = (antes[dia] || 0) + (Number(t.horas) || 0);
+  }
+  return r;
 }
 let tabelaPrecosCache = null;
 async function mostrarValorMO() {
@@ -518,8 +531,9 @@ async function mostrarValorMO() {
     if (!$('#valorMO')) return;
     if (!(tab.linhas || []).length) { $('#valorMO').innerHTML = '<p class="muted" style="margin:0">Falta a tabela de preço/hora (Utilizadores › Preço/hora).</p>'; return; }
     let total = 0, falta = false;
-    const linhas = (atual.tempos || []).map((t) => {
-      const r = valorTempo(t, atual.tipo, tab);
+    const vals = valoresTempos(atual.tempos, atual.tipo, tab);
+    const linhas = (atual.tempos || []).map((t, i) => {
+      const r = vals[i];
       if (!r) { falta = true; return `<li><span>${esc(fmtData(t.data))}</span><span>${esc(equipaTexto(t))}</span><b class="muted">sem preço</b></li>`; }
       total += r.valor;
       return `<li><span>${esc(fmtData(t.data))}${r.fds ? ' (fim de semana)' : ''}</span><span>${esc(fmtHoras(t.horas))} · ${esc(r.composicao)} · ${esc(eur(r.preco))}/h</span><b>${esc(eur(r.valor))}</b></li>`;
@@ -543,8 +557,9 @@ async function mostrarRentabilidade() {
     const avisos = [];
     // mão de obra
     let vMO = 0, cMO = 0;
-    for (const t of atual.tempos || []) {
-      const r = valorTempo(t, atual.tipo, tabelaPrecosCache);
+    const vals = valoresTempos(atual.tempos, atual.tipo, tabelaPrecosCache);
+    for (const [i, t] of (atual.tempos || []).entries()) {
+      const r = vals[i];
       if (r) vMO += r.valor; else avisos.push(`tempo de ${fmtData(t.data)} sem preço na tabela`);
       const h = Number(t.horas) || 0;
       if ((t.equipa || []).length) {
