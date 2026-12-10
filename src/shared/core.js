@@ -366,10 +366,20 @@ async function pesquisarArtigos(texto) {
   const palavras = normalizar(texto).split(/[^a-z0-9]+/).filter((p) => p.length >= 2).map((p) => p.slice(0, 15));
   if (!palavras.length) return [];
   const chave = palavras.reduce((a, b) => (b.length > a.length ? b : a));
-  const snap = await getDocs(query(collection(db, 'artigos'), where('pesquisa', 'array-contains', chave), limit(PAGINA_TAM)));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-    .filter((a) => a.ativo !== false && palavras.every((p) => (a.pesquisa || []).includes(p)))
-    .sort((a, b) => disponivel(b) - disponivel(a) || (a.ref || '').localeCompare(b.ref || ''));
+  // Texto sem espaços também é procurado como início da referência (ex.: «Vent+» → VENT+CONTROL):
+  // uma palavra curta e comum («vent») pode ter mais de 20 artigos e deixar de fora o que se procura.
+  const ref = String(texto || '').trim().toUpperCase();
+  const porRef = ref.length >= 2 && !/\s/.test(ref)
+    ? getDocs(query(collection(db, 'artigos'), where('ref', '>=', ref), where('ref', '<=', ref + '\uf8ff'), limit(10))).catch(() => null)
+    : null;
+  const [snap, snapRef] = await Promise.all([
+    getDocs(query(collection(db, 'artigos'), where('pesquisa', 'array-contains', chave), limit(PAGINA_TAM))), porRef]);
+  const vistos = new Set();
+  const lista = (sn) => (sn ? sn.docs : []).filter((d) => !vistos.has(d.id) && vistos.add(d.id)).map((d) => ({ id: d.id, ...d.data() }));
+  const exatos = lista(snapRef).filter((a) => a.ativo !== false);
+  const resto = lista(snap).filter((a) => a.ativo !== false && palavras.every((p) => (a.pesquisa || []).includes(p)));
+  const ordem = (a, b) => disponivel(b) - disponivel(a) || (a.ref || '').localeCompare(b.ref || '');
+  return [...exatos.sort(ordem), ...resto.sort(ordem)];
 }
 // Acumula movimentos de reserva por artigo e aplica-os dentro de uma transação (lê primeiro, escreve depois).
 // mov: { artigoId: { resFolhas: +x, resGuias: -y } }; exigeDisponivel: artigos que não podem ficar negativos.

@@ -1237,6 +1237,26 @@ teste('n.º de série: procurar pelo n.º de um equipamento em armazém (PHC/MA)
   semErros(page); await ctx.close();
 });
 
+teste('pesquisa de artigos: «Vent+» encontra VENT+CONTROL pela referência, mesmo com mais de 20 artigos «vent…»', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'tecnico1');
+  await page.goto(BASE + '/registos.html');
+  await page.waitForSelector('#lista .vazio');
+  await page.evaluate(() => {
+    const tk = ['ve', 'ven', 'vent', 'venti', 'ventil', 'ventila', 'ventilad', 'ventilado', 'ventilador'];
+    for (let i = 0; i < 25; i++) window.__fake.set('artigos/VT' + i, { ref: 'VT' + i, design: 'Ventilador ' + i, unidade: 'un', ativo: true, stock: 5, origem: 'phc', pesquisa: tk });
+    window.__fake.set('artigos/VENT+CONTROL', { ref: 'VENT+CONTROL', design: 'ELUTENG Ventilador USB 120mm con Controlador Digital de Temp', unidade: 'un', ativo: true, stock: 0, origem: 'phc',
+      pesquisa: ['ve', 'ven', 'vent', 'co', 'con', 'cont', 'contr', 'contro', 'control', 'el', 'te', 'tem', 'temp'] });
+  });
+  await page.click('#btnNovo');
+  await page.waitForSelector('#rProc');
+  await page.fill('#rProc', 'Vent+');
+  await page.click('#rProcBtn');
+  await page.waitForSelector('#rRes [data-a="0"]');
+  assert((await page.textContent('#rRes [data-a="0"]')).includes('VENT+CONTROL'), 'VENT+CONTROL aparece primeiro');
+  semErros(page); await ctx.close();
+});
+
 teste('compras de material: técnico regista compra (artigo existente + referência nova com n.º de série); preços só o Master vê', async () => {
   for (const vp of MOVEIS) {
     const { ctx, page } = await contexto({ viewport: vp });
