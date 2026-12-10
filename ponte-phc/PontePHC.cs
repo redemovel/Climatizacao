@@ -2360,12 +2360,37 @@ partial class EscritaTeste
 
     // ---- escrita automática das guias na TESTE (com EscreverTeste=1 e GuiasATSoArpuro=1): guias novas da plataforma -> 111.
     // O resultado volta à guia em phcTeste {bostamp, obrano, ano, base, em, erro, linhas {id da linha: bistamp}}.
+    // documentos que falharam numa volta anterior (erro e ainda sem bostamp): tenta outra vez, no máximo de 10 em 10 minutos
+    List<KeyValuePair<string, Dictionary<string, object>>> ParaRepetir(Firestore fs, string colecao, string estado, List<KeyValuePair<string, Dictionary<string, object>>> ja)
+    {
+        List<KeyValuePair<string, Dictionary<string, object>>> r = new List<KeyValuePair<string, Dictionary<string, object>>>();
+        HashSet<string> ids = new HashSet<string>();
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in ja) ids.Add(kv.Key);
+        try
+        {
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar(colecao, "estado", estado, 20))
+            {
+                if (ids.Contains(kv.Key)) continue;
+                object raw; kv.Value.TryGetValue(Campo, out raw);
+                Dictionary<string, object> pt = FS(raw) as Dictionary<string, object>;
+                if (pt == null || S(pt, "erro") == "" || S(pt, "bostamp") != "") continue;
+                DateTime? em = D(pt, "em");
+                if (em.HasValue && DateTime.UtcNow - em.Value.ToUniversalTime() < TimeSpan.FromMinutes(10)) continue;
+                Log.Info("Escrita " + Rotulo + ": nova tentativa de " + colecao + "/" + kv.Key + " (erro anterior: " + S(pt, "erro") + ")");
+                r.Add(kv);
+            }
+        }
+        catch (Exception e) { Log.Erro("Repetir " + colecao + ": " + e.Message); }
+        return r;
+    }
+
     public int CicloGuiasTeste(Firestore fs)
     {
         if (cfg.Get("GuiasATSoArpuro", "0") != "1") return 0;
         string fMarca = FicheiroMarca("estado_escrita_teste_guias.txt");
         DateTime desde = Desde(fMarca);
         List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarDesde("guias", "criadoEm", desde, 20);
+        l.AddRange(ParaRepetir(fs, "guias", "Por comunicar", l));
         int n = 0;
         DateTime marca = desde;
         foreach (KeyValuePair<string, Dictionary<string, object>> kv in l)
@@ -2681,6 +2706,7 @@ partial class EscritaTeste
         string fMarca = FicheiroMarca("estado_escrita_teste_registos.txt");
         DateTime desde = Desde(fMarca);
         List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarDesde("registos", "criadoEm", desde, 20);
+        l.AddRange(ParaRepetir(fs, "registos", "Por gravar", l));
         int n = 0;
         DateTime marca = desde;
         foreach (KeyValuePair<string, Dictionary<string, object>> kv in l)
