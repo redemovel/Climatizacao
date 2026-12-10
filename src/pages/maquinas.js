@@ -181,8 +181,36 @@ async function carregarLista(mais = false) {
     $('#maisWrap').classList.toggle('oculto', !paginado || docs.length < PAGINA_TAM);
     const vazio = { cliente: 'Este cliente ainda não tem máquinas registadas.', procurar: 'Nenhuma máquina encontrada.', verificar: 'Nenhuma máquina para verificar nos próximos ' + DIAS_AVISO + ' dias.', aipor: 'Nenhuma intervenção por lançar na AIPOR.', confirmar: 'Nenhuma máquina com dados a confirmar.', minhas: 'Ainda não registou intervenções.' }[md];
     if (md === 'cliente') { desenharCliente(); return; }
-    $('#lista').innerHTML = lista.length ? lista.map(intervs ? htmlIntervencao : htmlMaquina).join('') : `<div class="vazio">${esc(vazio)}</div>`;
+    $('#lista').innerHTML = (md === 'aipor' && staff && lista.length ? `<div class="cartao" id="cartaoLote" style="margin-bottom:10px">
+        <p style="margin:0 0 8px">Já lançou estas intervenções na AIPOR? Marque-as todas de uma vez.</p>
+        <label class="campo" style="margin:0 0 8px"><span>Intervenções até ao dia (inclusive)</span><input type="date" id="loteAte" value="${isoLocal(new Date())}" max="${isoLocal(new Date())}"></label>
+        <button class="btn btn-primario" type="button" id="btnLoteLancadas">Marcar todas como lançadas</button></div>` : '')
+      + (lista.length ? lista.map(intervs ? htmlIntervencao : htmlMaquina).join('') : `<div class="vazio">${esc(vazio)}</div>`);
+    if ($('#btnLoteLancadas')) $('#btnLoteLancadas').onclick = () => marcarTodasLancadas();
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
+}
+// escritório: marcar como lançadas na AIPOR todas as intervenções por lançar até um dia (o R-22 fica de fora: vai para a APA)
+async function marcarTodasLancadas() {
+  const ate = $('#loteAte').value ? deIsoLocal($('#loteAte').value, '23:59') : new Date();
+  const btn = $('#btnLoteLancadas');
+  let docs;
+  try {
+    const s = await getDocs(query(collection(db, 'intervencoes'), where('aiporEstado', '==', 'Por lançar'), orderBy('data'), limit(500)));
+    docs = s.docs.filter((d) => { const x = d.data(); return !foraAipor((x.maquina || {}).fluido) && paraData(x.data) <= ate; });
+  } catch (e) { toast(erroFirebase(e), 'erro'); return; }
+  if (!docs.length) { toast('Não há intervenções por lançar até esse dia.', 'info'); return; }
+  if (!(await confirmar(`Marcar ${docs.length} intervenç${docs.length === 1 ? 'ão' : 'ões'} até ${fmtData(ate)} como já lançada${docs.length === 1 ? '' : 's'} na AIPOR?`, { ok: 'Marcar todas' }))) return;
+  comBotao(btn, async () => {
+    try {
+      for (let i = 0; i < docs.length; i += 400) {
+        const b = writeBatch(db);
+        for (const d of docs.slice(i, i + 400)) b.update(d.ref, { aiporEstado: 'Lançada', aiporEm: serverTimestamp(), aiporPor: sessao.uid, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+        await b.commit();
+      }
+      toast(`${docs.length} intervenç${docs.length === 1 ? 'ão marcada' : 'ões marcadas'} como lançada${docs.length === 1 ? '' : 's'} na AIPOR.`, 'ok');
+      carregarLista();
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
 }
 // máquinas do cliente: já estão todas carregadas, por isso filtra-se no telemóvel (sem leituras)
 function desenharCliente() {

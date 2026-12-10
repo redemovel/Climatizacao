@@ -1831,6 +1831,25 @@ teste('fecho do dia: técnico confirma horas (≠ 8 h justifica) e material da g
   semErros(page); await ctx.close();
 });
 
+teste('máquinas: escritório marca todas as intervenções por lançar como lançadas na AIPOR', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'backoffice');
+  await fake(page, () => {
+    const m = window.__fake.db()['maquinas/maq1'];
+    for (let n = 0; n < 3; n++) window.__fake.set('intervencoes/lote' + n, { maquinaId: 'maq1', clienteId: m.clienteId, clienteNome: m.clienteNome, maquina: { marca: m.marca, modelo: m.modelo, fluido: m.fluido },
+      data: { __ts: Date.now() - (n + 1) * 86400000 }, tipos: ['search_or_leak_detection'], tecnicoUid: 'u-tec1', tecnicoNome: 'João Silva', aiporEstado: 'Por lançar', comentarios: 'teste' });
+  });
+  await page.goto(BASE + '/maquinas.html');
+  await page.selectOption('#fModo', 'aipor');
+  await page.waitForSelector('#btnLoteLancadas');
+  await page.click('#btnLoteLancadas');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForFunction(() => document.querySelector('#lista').textContent.includes('Nenhuma intervenção por lançar'));
+  const est = await fake(page, () => [0, 1, 2].map((n) => window.__fake.doc('intervencoes/lote' + n).aiporEstado));
+  igual(est.join(','), 'Lançada,Lançada,Lançada', 'todas lançadas');
+  semErros(page); await ctx.close();
+});
+
 teste('fotos da obra: técnico junta foto (reduzida), vê, apaga; folha concluída não aceita fotos', async () => {
   for (const vp of MOVEIS) {
     const { ctx, page } = await contexto({ viewport: vp });
