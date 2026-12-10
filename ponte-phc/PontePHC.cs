@@ -2609,8 +2609,16 @@ partial class EscritaTeste
                         { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "ousrhora", HoraMin(agora) }, { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
                     }));
                     fora.AddRange(Gravar(t, tx, "bi2", new Dictionary<string, object> { { "bi2stamp", bistamp }, { "bostamp", bostamp }, { "ousrinis", "PONTE" }, { "ousrdata", agora.Date }, { "usrinis", "PONTE" }, { "usrdata", agora.Date } }));
-                    // movimento de stock (entrada no armazém 99), como a NetWorker: slstamp = bistamp
-                    fora.AddRange(Gravar(t, tx, "sl", new Dictionary<string, object>
+                    // movimento de stock (entrada no armazém 99), como a NetWorker: slstamp = bistamp.
+                    // Na ARPURO um gatilho da base já cria o movimento ao gravar a linha: nesse caso não se cria outro.
+                    bool slJa;
+                    using (SqlCommand q = new SqlCommand("SELECT COUNT(*) FROM sl WHERE slstamp = @s", t, tx))
+                    {
+                        q.Parameters.AddWithValue("@s", bistamp);
+                        slJa = Convert.ToInt32(q.ExecuteScalar(), CultureInfo.InvariantCulture) > 0;
+                    }
+                    if (slJa) { if (!avisos.Contains("movimento de stock criado pela propria base (gatilho)")) avisos.Add("movimento de stock criado pela propria base (gatilho)"); }
+                    else fora.AddRange(Gravar(t, tx, "sl", new Dictionary<string, object>
                     {
                         { "slstamp", bistamp }, { "bistamp", bistamp }, { "ref", ln.Ref }, { "design", ln.Design }, { "datalc", data.Date },
                         { "cm", 11 }, { "cmdesc", "Reg Mat AC" }, { "origem", "BO" }, { "armazem", 99 }, { "adoc", obrano.ToString(CultureInfo.InvariantCulture) },
