@@ -4429,20 +4429,10 @@ class Motor
             else tecUid = "phc:sem-tecnico";
         }
         if (semData && estado != "Por agendar") estado = "Por agendar";
-        string pais; bool ok;
-        string nif = Regras.Nif(f.Ncont, out pais, out ok);
-        string cp = Regex.Match(f.CodPost ?? "", @"\d{4}-\d{3}").Value;
         DateTime criada = Juntar(f.Criada, "");
 
         d.Texto("numero", "FO-" + f.Ano + "-" + f.Numero.ToString("0000"));
-        d.Texto("clienteId", "phc-" + f.ClienteNo);
-        d.Texto("clienteNome", f.Nome != "" ? f.Nome : "(sem nome)");
-        d.Texto("clienteNif", nif);
-        d.Texto("morada", (f.Morada ?? "").Replace("|", ", ").Trim());
-        d.Texto("codigoPostal", cp);
-        d.Texto("localidade", f.Local);
-        d.Texto("contacto", f.Contacto);
-        d.Texto("telefone", f.Telefone);
+        DadosCliente(d, f);
         d.Texto("tipo", Tipo(f.Tipo));
         d.Texto("tecnicoUid", tecUid);
         d.Texto("tecnicoNome", tecNome);
@@ -4597,11 +4587,38 @@ class Motor
     }
 
     // Folha que ja existe na plataforma: so dados do PHC; se foi faturada no PHC, passa a Faturada.
+    // Cliente da FO (n.º, nome, NIF, morada da obra, contacto). clientePHC guarda «n.º|nome» do PHC para saber quando muda.
+    static string ChaveCliente(FolhaPHC f) { return f.ClienteNo + "|" + (f.Nome ?? "").Trim(); }
+    static void DadosCliente(Documento d, FolhaPHC f)
+    {
+        string pais; bool ok;
+        d.Texto("clienteId", "phc-" + f.ClienteNo);
+        d.Texto("clienteNome", f.Nome != "" ? f.Nome : "(sem nome)");
+        d.Texto("clienteNif", Regras.Nif(f.Ncont, out pais, out ok));
+        d.Texto("morada", (f.Morada ?? "").Replace("|", ", ").Trim());
+        d.Texto("codigoPostal", Regex.Match(f.CodPost ?? "", @"\d{4}-\d{3}").Value);
+        d.Texto("localidade", f.Local);
+        d.Texto("contacto", f.Contacto);
+        d.Texto("telefone", f.Telefone);
+        d.Texto("clientePHC", ChaveCliente(f));
+    }
+
     static Documento AtualizarFolha(FolhaPHC f, Dictionary<string, object> atual)
     {
         Documento d = new Documento();
         d.Id = IdFolha(f);
         DadosPHC(d, f);
+        // Cliente trocado (ou renomeado) no PHC depois de a folha ter sido importada: a plataforma acompanha.
+        string cliAnt = Firestore.Valor(atual, "clientePHC");
+        bool mudouCliente = cliAnt != ""
+            ? cliAnt != ChaveCliente(f)
+            : Firestore.Valor(atual, "clienteId") != "phc-" + f.ClienteNo || Firestore.Valor(atual, "clienteNome") != (f.Nome != "" ? f.Nome : "(sem nome)");
+        if (mudouCliente)
+        {
+            DadosCliente(d, f);
+            Log.Info("Folha " + d.Id + ": cliente no PHC passou a " + f.ClienteNo + " " + f.Nome + " (era " + Firestore.Valor(atual, "clienteNome") + ")");
+        }
+        else if (cliAnt == "") d.Texto("clientePHC", ChaveCliente(f));
         // Data agendada no PHC («Marcação Cliente» + hora). Só substitui a da plataforma quando a marcação muda no PHC;
         // um reagendamento feito na plataforma mantém-se até haver nova marcação no PHC.
         DateTime prev = Prevista(f);
@@ -5755,6 +5772,17 @@ static class Programa
                 if (sql == null) { Console.WriteLine("So funciona com o SQL do PHC."); return 1; }
                 foreach (string v in sql.GuiasAbertas()) Console.WriteLine(v);
                 Console.WriteLine("Nada foi enviado.");
+                return 0;
+            }
+            if (cmd == "/refolhas" && args.Length == 2)
+            {
+                // Volta a ler do PHC as FO alteradas desde a data indicada (na próxima sincronização).
+                DateTime desde;
+                if (!DateTime.TryParseExact(args[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out desde))
+                { Console.WriteLine("Use: PontePHC.exe /refolhas AAAA-MM-DD"); return 1; }
+                Marca mr = new Marca { Data = desde.AddDays(-1), Hora = "99:99:99", No = -1 };
+                mr.Gravar(Path.Combine(cfg.Pasta, "estado_folhas.txt"));
+                Console.WriteLine("As FO alteradas no PHC desde " + desde.ToString("dd-MM-yyyy") + " vao ser lidas de novo na proxima sincronizacao (botao PHC na plataforma ou ate 5 minutos).");
                 return 0;
             }
             if (cmd == "/familias")
