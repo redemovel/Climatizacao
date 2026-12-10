@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 14:43 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 20:10 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -441,7 +441,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-10 14:43 UTC';
+const BUILD = '2026-12-10 20:10 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -692,7 +692,8 @@ function iniciarPagina({ perfis = null } = {}) {
       }
       document.body.classList.add('perfil-' + SESSAO.perfil);
       if (['master', 'backoffice', 'tecnico'].includes(SESSAO.perfil)) { vigiarMensagens(); if (SESSAO.perfil === 'master') atualizarEscritorio(); }
-      if (SESSAO.perfil === 'tecnico' && !window.__SEM_FECHO_TESTE) setTimeout(() => verificarFechoDia(), 300);
+      // fecho do dia: técnicos e backoffice que também é técnico (ficha do utilizador: «Também é técnico»)
+      if ((SESSAO.perfil === 'tecnico' || (SESSAO.perfil === 'backoffice' && SESSAO.tecnico === true)) && !window.__SEM_FECHO_TESTE) setTimeout(() => verificarFechoDia(), 300);
       resolve(SESSAO);
     });
   });
@@ -1362,10 +1363,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-10 14:43 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-10 20:10 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-10 14:43 UTC';
+const VERSAO_APP = '2026-12-10 20:10 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1429,9 +1430,9 @@ const SECCOES = [
       <li>Em qualquer folha, seja de quem for, pode registar tempos e material, mudar o estado, juntar fotos e documentos, recolher a assinatura e escrever <b>mensagens</b>.</li>
     </ul>` },
 
-  { id: 'fecho', perfis: ['master', 'tecnico'], titulo: 'Fecho do dia', html: `
+  { id: 'fecho', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Fecho do dia', html: `
     <ul>
-      <li>Na primeira vez que abre a app em cada dia útil, aparece o <b>Fecho</b> do dia útil anterior: as horas que registou em cada folha e o total.</li>
+      <li>Para os técnicos (e o escritório marcado como «Também é técnico»): na primeira vez que abre a app em cada dia útil, aparece o <b>Fecho</b> do dia útil anterior: as horas que registou em cada folha e o total.</li>
       <li>Se o total não for <b>8 horas</b>, escreva porquê (oficina, ajuda a um colega noutra folha, consulta…).</li>
       <li>Aparece também o material das guias desse dia que <b>não foi aplicado</b> em nenhuma folha. Se o aplicou, carregue em «Registar primeiro nas folhas» e registe-o; se não, confirme cada linha com o visto.</li>
       <li>Ao carregar em «Confirmar e enviar», o Master recebe um email com o resumo. Só aparece uma vez por dia.</li>

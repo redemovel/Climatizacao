@@ -31,9 +31,9 @@ const SECCOES = [
       <li>Em qualquer folha, seja de quem for, pode registar tempos e material, mudar o estado, juntar fotos e documentos, recolher a assinatura e escrever <b>mensagens</b>.</li>
     </ul>` },
 
-  { id: 'fecho', perfis: ['master', 'tecnico'], titulo: 'Fecho do dia', html: `
+  { id: 'fecho', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Fecho do dia', html: `
     <ul>
-      <li>Na primeira vez que abre a app em cada dia útil, aparece o <b>Fecho</b> do dia útil anterior: as horas que registou em cada folha e o total.</li>
+      <li>Para os técnicos (e o escritório marcado como «Também é técnico»): na primeira vez que abre a app em cada dia útil, aparece o <b>Fecho</b> do dia útil anterior: as horas que registou em cada folha e o total.</li>
       <li>Se o total não for <b>8 horas</b>, escreva porquê (oficina, ajuda a um colega noutra folha, consulta…).</li>
       <li>Aparece também o material das guias desse dia que <b>não foi aplicado</b> em nenhuma folha. Se o aplicou, carregue em «Registar primeiro nas folhas» e registe-o; se não, confirme cada linha com o visto.</li>
       <li>Ao carregar em «Confirmar e enviar», o Master recebe um email com o resumo. Só aparece uma vez por dia.</li>

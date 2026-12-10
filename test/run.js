@@ -1887,6 +1887,24 @@ teste('fecho do dia: técnico confirma horas (≠ 8 h justifica) e material da g
   semErros(page); await ctx.close();
 });
 
+teste('fecho do dia: backoffice que também é técnico recebe; Master e backoffice sem «técnico» não', async () => {
+  for (const [quem, espera, ajuste] of [['backoffice', 1, null], ['backoffice', 0, false], ['master', 0, null]]) {
+    const { ctx, page } = await contexto({ viewport: MOVEIS[1], fecho: true });
+    await ctx.addInitScript(() => { window.__FECHO_TESTE = true; });
+    await entrar(page, quem);
+    if (ajuste === false) {
+      await fake(page, () => window.__fake.set('utilizadores/u-bo', { ...window.__fake.doc('utilizadores/u-bo'), tecnico: false }));
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(BASE + '/agenda.html');
+    }
+    if (espera) await page.waitForSelector('#fechoOk');
+    else await page.waitForTimeout(1200);
+    igual(await contar(page, '#fechoOk'), espera, quem + (ajuste === false ? ' sem técnico' : '') + ': fecho');
+    if (espera) await semOverflow(page, 'fecho backoffice');
+    semErros(page); await ctx.close();
+  }
+});
+
 teste('máquinas: escritório marca todas as intervenções por lançar como lançadas na AIPOR', async () => {
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'backoffice');

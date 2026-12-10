@@ -264,7 +264,8 @@ function iniciarPagina({ perfis = null } = {}) {
       }
       document.body.classList.add('perfil-' + SESSAO.perfil);
       if (['master', 'backoffice', 'tecnico'].includes(SESSAO.perfil)) { vigiarMensagens(); if (SESSAO.perfil === 'master') atualizarEscritorio(); }
-      if (SESSAO.perfil === 'tecnico' && !window.__SEM_FECHO_TESTE) setTimeout(() => verificarFechoDia(), 300);
+      // fecho do dia: técnicos e backoffice que também é técnico (ficha do utilizador: «Também é técnico»)
+      if ((SESSAO.perfil === 'tecnico' || (SESSAO.perfil === 'backoffice' && SESSAO.tecnico === true)) && !window.__SEM_FECHO_TESTE) setTimeout(() => verificarFechoDia(), 300);
       resolve(SESSAO);
     });
   });
