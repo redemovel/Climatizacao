@@ -5633,7 +5633,9 @@ class Servico : ServiceBase
                         for (int i = 0; i < verificar * 2 && !parar && DateTime.Now < fim; i++) Thread.Sleep(500);
                         if (parar) break;
                         if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); }
-                        else { m.CicloEmails(); m.CicloAvisos(); m.CicloPropostas(); }
+                        // guias/compras novas para o PHC e códigos AT de volta: não esperar pelo ciclo completo (10 min);
+                        // CicloEscritaTeste só corre de EscreverProducaoSegundos em EscreverProducaoSegundos (60 s por omissão)
+                        else { m.CicloEscritaTeste(false); m.CicloEmails(); m.CicloAvisos(); m.CicloPropostas(); }
                     }
                 }
             }
