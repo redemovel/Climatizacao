@@ -5184,6 +5184,15 @@ class Motor
         catch (Exception e) { Log.Erro("Escrita " + (prod ? "PRODUCAO" : "TESTE") + ": " + e.Message); return 0; }
     }
 
+    // Horário de trabalho (2.a a 6.a, HorarioInicio–HorarioFim): campainha mais frequente
+    public int CampainhaSegundos { get { return Math.Max(5, cfg.GetInt("CampainhaSegundos", 15)); } }
+    public int CampainhaForaSegundos { get { return Math.Max(15, cfg.GetInt("CampainhaForaSegundos", 300)); } }
+    public bool EmHorario(DateTime t)
+    {
+        if (t.DayOfWeek == DayOfWeek.Saturday || t.DayOfWeek == DayOfWeek.Sunday) return false;
+        return t.Hour >= cfg.GetInt("HorarioInicio", 8) && t.Hour < cfg.GetInt("HorarioFim", 20);
+    }
+
     // Campainha: controlo/campainha {em, por}. Devolve true quando mudou desde a última leitura (e na primeira).
     // Se a leitura falhar, faz como antes (de 30 em 30 s).
     string campainhaVista = null;
@@ -5685,27 +5694,33 @@ class Servico : ServiceBase
                 while (!parar)
                 {
                     m.CicloCompleto();
-                    // ate ao proximo ciclo (10 min), de 10 em 10 s:
-                    //  - le so o documento controlo/campainha (a plataforma toca-a ao criar guias, compras, emails, avisos
-                    //    ou ao pedir a sincronizacao); se mudou: pedido de sincronizacao, guias e compras novas para o PHC,
-                    //    emails e avisos
-                    //  - codigo AT: so enquanto houver guia gravada no PHC a espera do codigo (uma leitura por guia, pela chave)
-                    //  - de 2 em 2 min: respostas as propostas (o cliente nao tem conta: nao toca a campainha)
+                    // ate ao proximo ciclo (10 min):
+                    //  - campainha (controlo/campainha; a plataforma toca-a ao criar guias, compras, emails, avisos ou ao pedir
+                    //    a sincronizacao): de 15 em 15 s das 8h as 20h de 2.a a 6.a; fora disso de 5 em 5 min
+                    //    (CampainhaSegundos, CampainhaForaSegundos, HorarioInicio, HorarioFim no PontePHC.ini).
+                    //    Se mudou: pedido de sincronizacao, guias e compras novas para o PHC, emails e avisos
+                    //  - codigo AT: de 10 em 10 s, so enquanto houver guia gravada no PHC a espera do codigo
+                    //  - respostas as propostas (o cliente nao tem conta: nao toca a campainha): de 2 em 2 min no horario, 5 min fora
                     // Sem campainha, tudo e tratado no ciclo completo.
                     DateTime fim = DateTime.Now.AddSeconds(intervalo);
-                    int passo = 0;
+                    DateTime proxCampainha = DateTime.MinValue, proxCodigos = DateTime.MinValue, proxPropostas = DateTime.Now.AddMinutes(2);
                     while (!parar && DateTime.Now < fim)
                     {
-                        for (int i = 0; i < 20 && !parar && DateTime.Now < fim; i++) Thread.Sleep(500);
+                        for (int i = 0; i < 10 && !parar && DateTime.Now < fim; i++) Thread.Sleep(500);
                         if (parar) break;
-                        passo++;
-                        m.CicloCodigosRapido();
-                        if (m.TocouCampainha())
+                        DateTime agora = DateTime.Now;
+                        bool horario = m.EmHorario(agora);
+                        if (agora >= proxCodigos) { proxCodigos = agora.AddSeconds(10); m.CicloCodigosRapido(); }
+                        if (agora >= proxCampainha)
                         {
-                            if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); }
-                            else { m.CicloGuiasRapido(); m.CicloEmails(); m.CicloAvisos(); }
+                            proxCampainha = agora.AddSeconds(horario ? m.CampainhaSegundos : m.CampainhaForaSegundos);
+                            if (m.TocouCampainha())
+                            {
+                                if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); }
+                                else { m.CicloGuiasRapido(); m.CicloEmails(); m.CicloAvisos(); }
+                            }
                         }
-                        if (passo % 12 == 0) m.CicloPropostas();
+                        if (agora >= proxPropostas) { proxPropostas = agora.AddMinutes(horario ? 2 : 5); m.CicloPropostas(); }
                     }
                 }
             }

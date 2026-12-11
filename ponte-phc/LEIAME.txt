@@ -83,3 +83,13 @@ ARTIGOS NOVOS DE AR CONDICIONADO
                            e o que esta na plataforma; com «enviar» atualiza ja a plataforma.
   PontePHC.exe /refolhas AAAA-MM-DD   volta a ler do PHC as FO alteradas desde essa data
                            (ex.: para corrigir o cliente de FO trocado no PHC).
+
+CAMPAINHA (guias, compras, emails e avisos tratados logo)
+  A plataforma escreve em controlo/campainha quando cria guias, compras, emails ou avisos.
+  A ponte le so esse documento: de 15 em 15 s das 8h as 20h de 2.a a 6.a; fora disso de 5 em 5 min.
+  Opcional no PontePHC.ini (valores por omissao):
+    CampainhaSegundos=15
+    CampainhaForaSegundos=300
+    HorarioInicio=8
+    HorarioFim=20
+  O codigo AT e procurado de 10 em 10 s so enquanto ha guia gravada no PHC a espera.
