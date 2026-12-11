@@ -1186,6 +1186,18 @@ teste('guias: aplicar todo o material fecha a guia sozinha; guia com material po
   semErros(page); await ctx.close();
 });
 
+teste('guias técnico: sem o índice composto na base de dados, a lista abre na mesma', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await ctx.addInitScript(() => {
+    Object.defineProperty(window, '__fakeIndexes', { configurable: true, set(v) { this.__ix = v.filter((i) => !(i.collectionGroup === 'guias' && i.fields.some((f) => f.fieldPath === 'tecnicoUid'))); }, get() { return this.__ix; } });
+  });
+  await entrar(page, 'tecnico1');
+  await page.goto(BASE + '/guias.html');
+  await page.waitForSelector('#lista [data-id="g1"]');
+  igual(await contar(page, '#lista .vazio'), 0, 'sem «Falta um índice»');
+  semErros(page); await ctx.close();
+});
+
 teste('n.º de série: importar equipamento da guia pelo n.º de série; não se repete', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico1');

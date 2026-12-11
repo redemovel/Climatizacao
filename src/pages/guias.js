@@ -33,10 +33,23 @@ async function carregarLista(mais = false) {
   if (cursor) c.push(startAfter(cursor));
   c.push(limit(PAGINA_TAM));
   try {
-    const snap = await getDocs(query(collection(db, 'guias'), ...c));
-    lista = lista.concat(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    cursor = snap.docs[snap.docs.length - 1] || cursor;
-    $('#maisWrap').classList.toggle('oculto', snap.docs.length < PAGINA_TAM);
+    let snap, semIndice = false;
+    try { snap = await getDocs(query(collection(db, 'guias'), ...c)); }
+    catch (e) {
+      if (e.code !== 'failed-precondition') throw e;
+      // índice composto ainda não criado na base de dados: só igualdades (índices simples), ordena aqui
+      semIndice = true;
+      const c2 = [];
+      if (tecnico) c2.push(where('tecnicoUid', '==', sessao.uid));
+      c2.push(est === 'abertas' ? where('estado', 'in', ESTADOS_GUIA_ABERTOS) : where('estado', '==', est));
+      snap = await getDocs(query(collection(db, 'guias'), ...c2, limit(100)));
+      console.warn('guias: falta o índice composto (tecnicoUid, estado, criadoEm) — lista sem paginação', e.message);
+    }
+    const novos = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (semIndice) { novos.sort((x, y) => (y.criadoEm?.toMillis?.() || 0) - (x.criadoEm?.toMillis?.() || 0)); lista = novos; }
+    else lista = lista.concat(novos);
+    cursor = semIndice ? null : (snap.docs[snap.docs.length - 1] || cursor);
+    $('#maisWrap').classList.toggle('oculto', semIndice || snap.docs.length < PAGINA_TAM);
     $('#lista').innerHTML = lista.length ? lista.map((g) => `
       <a class="lista-item ${classeEstado(g.estado).replace('estado-', 'b-')}${porGastar(g) ? ' b-por-gastar' : ''}" href="${pagina('guias', { id: g.id })}" data-id="${esc(g.id)}">
         <div class="li-topo"><span class="li-titulo">${esc(nomeGuia(g))} · ${esc(g.clienteNome)}</span>${badgeEstado(g.estado)}</div>
