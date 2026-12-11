@@ -3323,7 +3323,9 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
             ? "SELECT DISTINCT x.ref FROM (" +
               " SELECT st.ref FROM st WITH (NOLOCK) JOIN sa WITH (NOLOCK) ON sa.ref = st.ref AND sa.armazem = @a WHERE st.usrdata >= @d OR sa.usrdata >= @d" +
               " UNION SELECT bi.ref FROM bi WITH (NOLOCK) JOIN bo WITH (NOLOCK) ON bo.bostamp = bi.bostamp" +
-              "   WHERE bo.ndos IN (114, 111) AND bi.armazem = @a AND bi.ref <> '' AND (bo.usrdata >= @d OR bi.usrdata >= @d)" +
+              "   WHERE bo.ndos IN (114, 111, 115) AND bi.armazem = @a AND bi.ref <> '' AND (bo.usrdata >= @d OR bi.usrdata >= @d)" +
+              // movimentos de stock do armazém (compras/Registo de Material AC, faturas, acertos...): o stock pode mudar sem mexer em st/sa.usrdata
+              " UNION SELECT sl.ref FROM sl WITH (NOLOCK) WHERE sl.ousrdata >= @d AND sl.armazem = @a AND sl.ref <> ''" +
               ") x"
             : "SELECT st.ref FROM st WITH (NOLOCK) JOIN sa WITH (NOLOCK) ON sa.ref = st.ref AND sa.armazem = @a WHERE st.inactivo = 0";
         using (SqlConnection cn = Abrir())
