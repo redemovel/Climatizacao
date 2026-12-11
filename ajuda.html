@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-11 16:40 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-11 17:28 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -441,7 +441,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-11 16:40 UTC';
+const BUILD = '2026-12-11 17:28 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -1378,10 +1378,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-11 16:40 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-11 17:28 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-11 16:40 UTC';
+const VERSAO_APP = '2026-12-11 17:28 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1500,8 +1500,14 @@ const SECCOES = [
       <li>O relatório segue sozinho por email para o cliente.</li>
       <li>Depois de concluída já não pode alterar a folha: peça ao escritório.</li>
     </ol>` },
-  { id: 'fecharguia', perfis: T, titulo: '6. No regresso: fechar a guia', html: `
-    <ul><li>Abra a guia em <b>Guias</b> e carregue em <b>Fechar guia (devolver o que sobrou)</b>. O que não gastou volta a ficar disponível no armazém.</li></ul>` },
+  { id: 'fecharguia', perfis: T, titulo: '6. No regresso: o que sobrou da guia', html: `
+    <p>Tudo o que levou na guia tem de acabar <b>numa folha</b> (se gastou) ou <b>de volta ao armazém</b> (se sobrou). Enquanto a guia estiver aberta, o material conta como «fora do armazém» e ninguém o pode usar.</p>
+    <ol>
+      <li><b>Gastou:</b> na folha, quadro Material › <b>Importar da guia</b> › escolha só o que gastou e a quantidade. Não use «+ Material» para material que veio na guia (fica a contar duas vezes).</li>
+      <li><b>Sobrou e voltou ao armazém:</b> pouse o material no armazém e, em <b>Guias</b>, abra a guia › <b>Fechar guia (devolver o que sobrou)</b>. O que não foi gasto volta a ficar disponível.</li>
+      <li><b>Sobrou e fica na carrinha para outra obra amanhã:</b> deixe a guia aberta e importe o resto na folha seguinte (do mesmo cliente). Para outro cliente faça guia nova: devolva primeiro (feche esta) e leve com a guia nova.</li>
+      <li>Feche a guia <b>no próprio dia</b> do regresso. O <b>Fecho do dia</b> da manhã seguinte mostra o material ainda por aplicar.</li>
+    </ol>` },
   { id: 'compras', perfis: T, titulo: '7. Comprei material num fornecedor', html: `
     <ol>
       <li><b>Compras</b> › <b>+ Novo registo</b>.</li>

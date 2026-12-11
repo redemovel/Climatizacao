@@ -86,8 +86,14 @@ const SECCOES = [
       <li>O relatório segue sozinho por email para o cliente.</li>
       <li>Depois de concluída já não pode alterar a folha: peça ao escritório.</li>
     </ol>` },
-  { id: 'fecharguia', perfis: T, titulo: '6. No regresso: fechar a guia', html: `
-    <ul><li>Abra a guia em <b>Guias</b> e carregue em <b>Fechar guia (devolver o que sobrou)</b>. O que não gastou volta a ficar disponível no armazém.</li></ul>` },
+  { id: 'fecharguia', perfis: T, titulo: '6. No regresso: o que sobrou da guia', html: `
+    <p>Tudo o que levou na guia tem de acabar <b>numa folha</b> (se gastou) ou <b>de volta ao armazém</b> (se sobrou). Enquanto a guia estiver aberta, o material conta como «fora do armazém» e ninguém o pode usar.</p>
+    <ol>
+      <li><b>Gastou:</b> na folha, quadro Material › <b>Importar da guia</b> › escolha só o que gastou e a quantidade. Não use «+ Material» para material que veio na guia (fica a contar duas vezes).</li>
+      <li><b>Sobrou e voltou ao armazém:</b> pouse o material no armazém e, em <b>Guias</b>, abra a guia › <b>Fechar guia (devolver o que sobrou)</b>. O que não foi gasto volta a ficar disponível.</li>
+      <li><b>Sobrou e fica na carrinha para outra obra amanhã:</b> deixe a guia aberta e importe o resto na folha seguinte (do mesmo cliente). Para outro cliente faça guia nova: devolva primeiro (feche esta) e leve com a guia nova.</li>
+      <li>Feche a guia <b>no próprio dia</b> do regresso. O <b>Fecho do dia</b> da manhã seguinte mostra o material ainda por aplicar.</li>
+    </ol>` },
   { id: 'compras', perfis: T, titulo: '7. Comprei material num fornecedor', html: `
     <ol>
       <li><b>Compras</b> › <b>+ Novo registo</b>.</li>
