@@ -859,7 +859,8 @@ async function resumoDia(dia) {
   }
   const total = Math.round(folhas.reduce((s, f) => s + f.horas, 0) * 100) / 100;
   // material: guias que saíram nesse dia, ainda abertas, com linhas por aplicar
-  const gs = await getDocs(query(collection(db, 'guias'), where('tecnicoUid', '==', SESSAO.uid), where('estado', '==', 'Comunicada'), orderBy('criadoEm', 'desc'), limit(30)));
+  // só igualdades (sem orderBy): o Firestore serve com os índices simples, não precisa de índice composto
+  const gs = await getDocs(query(collection(db, 'guias'), where('tecnicoUid', '==', SESSAO.uid), where('estado', '==', 'Comunicada'), limit(60)));
   const materiais = [];
   for (const d of gs.docs) {
     const g = d.data();

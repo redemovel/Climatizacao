@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-10 20:29 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-11 09:13 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -441,7 +441,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-10 20:29 UTC';
+const BUILD = '2026-12-11 09:13 UTC';
 const PAGINA = 'ajuda';
 
 const FIREBASE_CONFIG = {
@@ -1287,7 +1287,8 @@ async function resumoDia(dia) {
   }
   const total = Math.round(folhas.reduce((s, f) => s + f.horas, 0) * 100) / 100;
   // material: guias que saíram nesse dia, ainda abertas, com linhas por aplicar
-  const gs = await getDocs(query(collection(db, 'guias'), where('tecnicoUid', '==', SESSAO.uid), where('estado', '==', 'Comunicada'), orderBy('criadoEm', 'desc'), limit(30)));
+  // só igualdades (sem orderBy): o Firestore serve com os índices simples, não precisa de índice composto
+  const gs = await getDocs(query(collection(db, 'guias'), where('tecnicoUid', '==', SESSAO.uid), where('estado', '==', 'Comunicada'), limit(60)));
   const materiais = [];
   for (const d of gs.docs) {
     const g = d.data();
@@ -1367,10 +1368,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-10 20:29 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-11 09:13 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-10 20:29 UTC';
+const VERSAO_APP = '2026-12-11 09:13 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
