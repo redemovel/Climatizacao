@@ -1091,6 +1091,8 @@ teste('fase 3: técnico cria guia a partir da folha (por comunicar, sem impress�
   const gs = await fake(page, () => Object.entries(window.__fake.db()).filter(([k, v]) => k.startsWith('guias/') && v.estado === 'Por comunicar').map(([, v]) => v));
   igual(gs.length + ' ' + gs[0].viatura + ' ' + gs[0].tecnicoUid + ' ' + gs[0].folhaId, '1 AV-78-ER u-tec1 fo003', 'guia gravada');
   igual((await fake(page, () => window.__fake.doc('artigos/SOLDESINFECTANTE'))).resGuias, 0.5, 'reservado na guia');
+  await page.waitForFunction(() => window.__fake.doc('controlo/campainha'));
+  igual((await fake(page, () => window.__fake.doc('controlo/campainha'))).por, 'u-tec1', 'guia nova toca a campainha da PontePHC');
   await captura(page, 'guia-por-comunicar-375');
   await page.goto(BASE + '/guias.html');
   await page.waitForSelector('#lista .lista-item');
@@ -1318,6 +1320,7 @@ teste('compras de material: técnico regista compra (artigo existente + referên
     const id = new URL(page.url()).searchParams.get('id');
     const r = await fake(page, (id) => window.__fake.doc('registos/' + id), id);
     igual(r.estado + ' ' + r.fornecedorNo + ' ' + r.documento, 'Por gravar 409 FAC 2/43976', 'registo');
+    await page.waitForFunction(() => window.__fake.doc('controlo/campainha'));
     igual(r.linhas.map((l) => (l.ref || 'NOVA') + ':' + l.qtd + ':' + l.series.join(',')).join(' '), 'TC14:10: NOVA:2:CS-001,CS-002', 'linhas');
     assert(!JSON.stringify(r).includes('3.29'), 'preços fora do registo');
     const v = await fake(page, (id) => window.__fake.doc('registos/' + id + '/privado/valores'), id);

@@ -441,6 +441,7 @@ async function mudarEstado(novo, btn) {
         return { ...d, ...alt, estadoAlteradoEm: Timestamp.now(), atualizadoEm: Timestamp.now() };
       });
       atual = { id: f.id, ...resultado };
+      if (avisoPara || enviarPara) tocarCampainha();
       const i = lista.findIndex((x) => x.id === f.id);
       if (i >= 0) lista[i] = atual;
       toast('Estado alterado para «' + novo + '».' + (enviarPara ? ' Relatório a enviar para ' + enviarPara + '.' : '') + (avisoPara ? ' Aviso de agendamento a enviar para ' + avisoPara + '.' : ''), 'ok', enviarPara || avisoPara ? 6000 : 3000);
@@ -609,7 +610,7 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
           else if (reagendada) {
             const para = await pedirAvisoAgendamento(atual, true);
             if (para) {
-              try { await setDoc(doc(collection(db, 'emails')), dadosEmailAgendamento(atual, para, true)); toast('Aviso de reagendamento a enviar para ' + para + '.', 'ok', 5000); }
+              try { await setDoc(doc(collection(db, 'emails')), dadosEmailAgendamento(atual, para, true)); tocarCampainha(); toast('Aviso de reagendamento a enviar para ' + para + '.', 'ok', 5000); }
               catch (e) { toast(erroFirebase(e), 'erro'); }
             }
           }

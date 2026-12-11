@@ -178,6 +178,7 @@ async function mudarGuia(btn, novo, fn, nota) {
         return { ...g, ...tudo };
       });
       atual = { id: atual.id, ...res };
+      tocarCampainha();
       lista = [];
       toast('Guia ' + (novo === 'Fechada' ? 'fechada.' : 'anulada.'), 'ok');
       renderDetalhe();
@@ -366,6 +367,7 @@ async function formNova(folhaId) {
           });
           aplicar();
         });
+        tocarCampainha();
         toast('Guia criada. Aguarda comunicação à AT.', 'ok', 5000);
         lista = [];
         history.replaceState({}, '', pagina('guias', { id: ref.id }));

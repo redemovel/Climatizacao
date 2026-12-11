@@ -5184,6 +5184,32 @@ class Motor
         catch (Exception e) { Log.Erro("Escrita " + (prod ? "PRODUCAO" : "TESTE") + ": " + e.Message); return 0; }
     }
 
+    // Campainha: controlo/campainha {em, por}. Devolve true quando mudou desde a última leitura (e na primeira).
+    // Se a leitura falhar, faz como antes (de 30 em 30 s).
+    string campainhaVista = null;
+    DateTime proxSemCampainha = DateTime.MinValue;
+    public bool TocouCampainha()
+    {
+        if (cfg.Simular) return false;
+        try
+        {
+            if (fs == null) fs = new Firestore(cfg);
+            Dictionary<string, Dictionary<string, object>> r = fs.LerVarios("controlo", new List<string> { "campainha" });
+            Dictionary<string, object> c;
+            string v = r.TryGetValue("campainha", out c) ? Firestore.Valor(c, "em") + "|" + Firestore.Valor(c, "por") : "";
+            if (v == campainhaVista) return false;
+            campainhaVista = v;
+            return true;
+        }
+        catch (Exception e)
+        {
+            if (DateTime.Now < proxSemCampainha) return false;
+            proxSemCampainha = DateTime.Now.AddSeconds(30);
+            Log.Erro("Campainha: " + e.Message);
+            return true;
+        }
+    }
+
     // Guias e compras novas da plataforma -> PHC sem esperar pelo ciclo completo (só na produção).
     // Depois de gravar uma guia, o código AT passa a ser procurado de 10 em 10 s (CicloCodigosRapido).
     bool aguardaCodigoAT = true;
@@ -5656,24 +5682,30 @@ class Servico : ServiceBase
                 m = new Motor(cfg);
                 m.Preparar();
                 int intervalo = Math.Max(1, cfg.GetInt("IntervaloMinutos", 10)) * 60;
-                int verificar = Math.Max(15, cfg.GetInt("VerificarPedidosSegundos", 30));
                 while (!parar)
                 {
                     m.CicloCompleto();
                     // ate ao proximo ciclo (10 min), de 10 em 10 s:
+                    //  - le so o documento controlo/campainha (a plataforma toca-a ao criar guias, compras, emails, avisos
+                    //    ou ao pedir a sincronizacao); se mudou: pedido de sincronizacao, guias e compras novas para o PHC,
+                    //    emails e avisos
                     //  - codigo AT: so enquanto houver guia gravada no PHC a espera do codigo (uma leitura por guia, pela chave)
-                    //  - de 30 em 30 s: pedido de sincronizacao (botao na plataforma); guias e compras novas da plataforma
-                    //    para o PHC (consulta no Firebase; o SQL so e usado quando ha alguma nova); emails, avisos, propostas
+                    //  - de 2 em 2 min: respostas as propostas (o cliente nao tem conta: nao toca a campainha)
+                    // Sem campainha, tudo e tratado no ciclo completo.
                     DateTime fim = DateTime.Now.AddSeconds(intervalo);
-                    int passo = 0, cada = Math.Max(1, verificar / 10);
+                    int passo = 0;
                     while (!parar && DateTime.Now < fim)
                     {
                         for (int i = 0; i < 20 && !parar && DateTime.Now < fim; i++) Thread.Sleep(500);
                         if (parar) break;
+                        passo++;
                         m.CicloCodigosRapido();
-                        if (++passo % cada != 0) continue;
-                        if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); }
-                        else { m.CicloGuiasRapido(); m.CicloEmails(); m.CicloAvisos(); m.CicloPropostas(); }
+                        if (m.TocouCampainha())
+                        {
+                            if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); }
+                            else { m.CicloGuiasRapido(); m.CicloEmails(); m.CicloAvisos(); }
+                        }
+                        if (passo % 12 == 0) m.CicloPropostas();
                     }
                 }
             }

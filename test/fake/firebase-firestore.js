@@ -332,6 +332,10 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (depois && (!['guia', 'folha'].includes(depois.estado) || !depois.serie || depois.uid !== s.uid)) negar('série inválida');
     return;
   }
+  if (colecao === 'controlo' && id === 'campainha') {
+    if (!['master', 'backoffice', 'tecnico'].includes(s.perfil) || !depois || depois.por !== s.uid || Object.keys(depois).some((k) => !['em', 'por'].includes(k))) negar('campainha');
+    return;
+  }
   if (colecao === 'controlo') {
     if (!staff || id !== 'sincronizar' || !depois || depois.estado !== 'Pedido' || depois.pedidoPor !== s.uid) negar('controlo');
     return;

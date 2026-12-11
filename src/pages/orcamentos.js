@@ -399,6 +399,7 @@ function enviar() {
         b.set(doc(collection(db, 'emails')), emailProposta(oo, para, link));
         b.update(doc(db, 'orcamentos', o.id), { estado: 'Enviado', codigo, validade, clienteEmail: para, enviadoPara: para, enviadoEm: serverTimestamp(), envio: null, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
         await b.commit();
+        tocarCampainha();
         fecharModal();
         toast('Proposta a enviar para ' + para + '.', 'ok', 5000);
         abrirDetalhe(o.id);

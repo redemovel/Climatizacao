@@ -165,4 +165,5 @@ async function gravarMovimento(f, { uid, nome, quando, duracao, avisoPara }) {
     }
     tx.update(ref, alt);
   });
+  if (avisoPara) tocarCampainha();
 }

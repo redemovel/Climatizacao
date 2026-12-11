@@ -458,12 +458,20 @@ function movLibertarFolha(f) {
   return mov;
 }
 
+// ---------- «Campainha» da PontePHC: depois de criar guias, compras, emails ou avisos, a ponte (que lê só este documento
+// de 10 em 10 s) trata-os logo. Sem campainha também são tratados, no ciclo de 10 min. Erros ignorados.
+function tocarCampainha() {
+  if (!SESSAO) return;
+  setDoc(doc(db, 'controlo', 'campainha'), { em: serverTimestamp(), por: SESSAO.uid }).catch(() => {});
+}
+
 // ---------- «Sincronizar com o PHC agora» (staff): a PontePHC vê o pedido em ~30 s e corre um ciclo completo ----------
 async function pedirSincronizacao(btn, aoConcluir) {
   await comBotao(btn, async () => {
     const ref = doc(db, 'controlo', 'sincronizar');
     try {
       await setDoc(ref, { estado: 'Pedido', pedidoEm: serverTimestamp(), pedidoPor: SESSAO.uid, pedidoPorNome: SESSAO.nome || SESSAO.email });
+      tocarCampainha();
     } catch (e) { toast(erroFirebase(e), 'erro'); return; }
     toast('Pedido enviado ao servidor. A sincronização demora 1 a 2 minutos…', 'ok', 6000);
     for (let i = 0; i < 24; i++) {   // até 4 minutos, uma leitura a cada 10 s
@@ -737,6 +745,7 @@ async function enviarMensagem(f, texto, etiqueta = '') {
     }
   }
   await b.commit();
+  if (porLer.length || SESSAO.perfil === 'tecnico') tocarCampainha();
 }
 async function marcarConversa(folhaId, lida) {
   await updateDoc(doc(db, 'conversas', folhaId), { porLer: lida ? arrayRemove(SESSAO.uid) : arrayUnion(SESSAO.uid) });
@@ -926,6 +935,7 @@ async function verificarFechoDia(forcar = false) {
             html, texto, assinaturaPng: '', folhaId: '', criadoPor: SESSAO.uid, criadoEm: serverTimestamp() });
         }
         await b.commit();
+        tocarCampainha();
         localStorage.setItem(chave, iso);
         fecharModal();
         toast('Fecho do dia enviado. Bom trabalho!', 'ok');

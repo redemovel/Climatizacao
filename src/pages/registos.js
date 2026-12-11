@@ -112,6 +112,7 @@ async function abrirDetalhe(id) {
     if (!(await confirmar('Anular este registo? O material não entra no stock.', { ok: 'Anular', perigo: true }))) return;
     try {
       await updateDoc(doc(db, 'registos', id), { estado: 'Anulado', atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      tocarCampainha();
       toast('Registo anulado.', 'ok');
       lista = [];
       abrirDetalhe(id);
@@ -275,6 +276,7 @@ function formNovo() {
         for (const l of linhas) val[l.id] = { preco: Number(l.preco) || 0, desconto: Number(l.desconto) || 0 };
         b.set(doc(db, 'registos', ref.id, 'privado', 'valores'), { linhas: val, total: Math.round(linhas.reduce((s, l) => s + totalLinha(l), 0) * 100) / 100, criadoPor: sessao.uid });
         await b.commit();
+        tocarCampainha();
         toast('Registo guardado. Vai ser gravado no PHC.', 'ok');
         lista = [];
         history.replaceState({}, '', pagina('registos', { id: ref.id }));

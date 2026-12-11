@@ -683,6 +683,7 @@ function ligarRelatorioCliente() {
       comBotao($('#eOk', c), async () => {
         try {
           await setDoc(doc(collection(db, 'emails')), dadosEmailRelatorio(atual, para));
+          tocarCampainha();
           fecharModal();
           toast('Relatório em fila de envio (a PontePHC envia em poucos minutos).', 'ok', 6000);
           $('#estadoRelatorio').textContent = `A enviar para ${para}…`;
