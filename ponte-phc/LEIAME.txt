@@ -79,6 +79,9 @@ ARTIGOS NOVOS DE AR CONDICIONADO
   vao para a plataforma mesmo sem stock no armazem 99. Familias: FamiliasAC=codigo1;codigo2 no .ini ou, por
   omissao, as familias cujo nome tem "ar condicionado".
   PontePHC.exe /familias   lista as familias do PHC e as que a ponte esta a usar.
+  PontePHC.exe /reservas "REF" [acertar]   de onde vem o disponivel de um artigo (PHC e plataforma);
+                           com «acertar» corrige as reservas da plataforma desse artigo.
+  PontePHC.exe /reservas TODAS [acertar]   o mesmo para todos os artigos.
   PontePHC.exe /fo N [ANO] [enviar]   mostra o que a ponte le do PHC para a FO N (tempos, linhas)
                            e o que esta na plataforma; com «enviar» atualiza ja a plataforma.
   PontePHC.exe /refolhas AAAA-MM-DD   volta a ler do PHC as FO alteradas desde essa data

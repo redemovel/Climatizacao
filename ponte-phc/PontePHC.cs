@@ -713,6 +713,13 @@ class Firestore
                    Json.Texto(campo) + "},\"op\":\"NOT_EQUAL\",\"value\":{\"stringValue\":" + Json.Texto(valor) + "}}},\"limit\":" + max + "}}";
         return CorrerConsulta(colecao, q);
     }
+    // campo numérico diferente de zero (inteiro ou decimal)
+    public List<KeyValuePair<string, Dictionary<string, object>>> ConsultarNaoZero(string colecao, string campo, int max)
+    {
+        string q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":" + Json.Texto(colecao) + "}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":" +
+                   Json.Texto(campo) + "},\"op\":\"NOT_EQUAL\",\"value\":{\"doubleValue\":0}}},\"limit\":" + max + "}}";
+        return CorrerConsulta(colecao, q);
+    }
     List<KeyValuePair<string, Dictionary<string, object>>> CorrerConsulta(string colecao, string q)
     {
         List<KeyValuePair<string, Dictionary<string, object>>> r = new List<KeyValuePair<string, Dictionary<string, object>>>();
@@ -2785,6 +2792,36 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
     }
 
     // /reservas-fo: linhas das FO abertas por origem (NetWorker ou PHC), armazém, serviço e «rescli» — só leitura
+    // /reservas REF: de onde vem o reservado do PHC (FO 114 abertas) e o material em guias 111 abertas — sem as linhas da ponte
+    public List<string> DetalheReservasPHC(string refa)
+    {
+        List<string> o = new List<string>();
+        using (SqlConnection cn = Abrir())
+        using (SqlCommand c = new SqlCommand(
+            "SELECT bo.ndos, bo.obrano, bo.boano, bo.dataobra, bo.nome, bi.qtt, ISNULL(bi.qtt2, 0) AS qtt2, bi.ousrinis FROM bi WITH (NOLOCK) JOIN bo WITH (NOLOCK) ON bo.bostamp = bi.bostamp " +
+            "WHERE bi.ref = @r AND bi.armazem = @a AND bo.fechada = 0 AND (bo.ndos = 114 OR (bo.ndos = 111 AND bo.dataobra >= @dg)) ORDER BY bo.ndos, bo.dataobra", cn))
+        {
+            c.Parameters.AddWithValue("@r", refa);
+            c.Parameters.AddWithValue("@a", ArmazemAC);
+            c.Parameters.AddWithValue("@dg", DateTime.Today.AddDays(-cfg.GetInt("GuiasDiasAbertas", 30)));
+            decimal fo = 0, gu = 0;
+            using (SqlDataReader r = c.ExecuteReader())
+                while (r.Read())
+                {
+                    bool ponte = Convert.ToString(r["ousrinis"]).Trim().ToUpperInvariant() == "PONTE";
+                    decimal q = Convert.ToDecimal(r["qtt"]), q2 = Convert.ToDecimal(r["qtt2"]);
+                    bool eFo = Convert.ToInt32(r["ndos"]) == 114;
+                    decimal conta = ponte ? 0 : (eFo ? q : Math.Max(0, q - q2));
+                    if (eFo) fo += conta; else gu += conta;
+                    o.Add("  " + (eFo ? "FO " : "Guia 111 ") + r["obrano"] + "/" + r["boano"] + " · " + Convert.ToDateTime(r["dataobra"]).ToString("dd-MM-yyyy") + " · " + Convert.ToString(r["nome"]).Trim() +
+                          " · qtd " + q.ToString("0.###", CultureInfo.InvariantCulture) + (eFo ? "" : " (ja na FO " + q2.ToString("0.###", CultureInfo.InvariantCulture) + ")") +
+                          (ponte ? " · linha da ponte (conta na plataforma, nao aqui)" : " · conta " + conta.ToString("0.###", CultureInfo.InvariantCulture)));
+                }
+            o.Insert(0, "PHC: reservado em FO abertas = " + fo.ToString("0.###", CultureInfo.InvariantCulture) + "; em guias 111 abertas (ultimos " + cfg.GetInt("GuiasDiasAbertas", 30) + " dias) = " + gu.ToString("0.###", CultureInfo.InvariantCulture));
+        }
+        return o;
+    }
+
     public List<string> ReservasFO()
     {
         List<string> o = new List<string>();
@@ -5193,6 +5230,98 @@ class Motor
         return t.Hour >= cfg.GetInt("HorarioInicio", 8) && t.Hour < cfg.GetInt("HorarioFim", 20);
     }
 
+    // /reservas [REF|TODAS] [acertar]: recalcula o material reservado na plataforma (resFolhas: folhas não faturadas/anuladas;
+    // resGuias: o que falta aplicar ou devolver nas guias abertas) e compara com o que está nos artigos; «acertar» corrige.
+    public List<string> Reservas(string alvo, bool acertar)
+    {
+        List<string> o = new List<string>();
+        if (fs == null) fs = new Firestore(cfg);
+        bool todas = alvo.ToUpperInvariant() == "TODAS";
+        string idAlvo = todas ? "" : IdArtigo(alvo);
+        Dictionary<string, decimal> resF = new Dictionary<string, decimal>(), resG = new Dictionary<string, decimal>();
+        List<string> det = new List<string>();
+        int nf = 0, ng = 0;
+        foreach (string est in new[] { "Por agendar", "Agendada", "Em curso", "Pendente", "Concluída", "Revista", "Aguarda NE" })
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar("folhas", "estado", est, 3000))
+            {
+                nf++;
+                object mo; if (!kv.Value.TryGetValue("materiais", out mo)) continue;
+                List<object> ms = EscritaTeste.FS(mo) as List<object>;
+                if (ms == null) continue;
+                foreach (object x in ms)
+                {
+                    Dictionary<string, object> mm = x as Dictionary<string, object>;
+                    string art = mm != null && mm.ContainsKey("artigoId") ? Convert.ToString(mm["artigoId"]) : "";
+                    if (art == "") continue;
+                    decimal q = mm.ContainsKey("qtd") ? Convert.ToDecimal(mm["qtd"], CultureInfo.InvariantCulture) : 0;
+                    resF[art] = (resF.ContainsKey(art) ? resF[art] : 0) + q;
+                    if (art == idAlvo) det.Add("  folha " + Firestore.Valor(kv.Value, "numero") + " · " + Firestore.Valor(kv.Value, "clienteNome") + " · " + est + " · " + q.ToString("0.###", CultureInfo.InvariantCulture));
+                }
+            }
+        foreach (string est in new[] { "Por comunicar", "Comunicada" })
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar("guias", "estado", est, 2000))
+            {
+                ng++;
+                object lo; if (!kv.Value.TryGetValue("linhas", out lo)) continue;
+                List<object> ls = EscritaTeste.FS(lo) as List<object>;
+                if (ls == null) continue;
+                foreach (object x in ls)
+                {
+                    Dictionary<string, object> l = x as Dictionary<string, object>;
+                    string art = l != null && l.ContainsKey("artigoId") ? Convert.ToString(l["artigoId"]) : "";
+                    if (art == "") continue;
+                    Func<string, decimal> n = k => l.ContainsKey(k) && l[k] != null ? Convert.ToDecimal(l[k], CultureInfo.InvariantCulture) : 0;
+                    decimal saldo = n("qtd") - n("consumido") - n("devolvido");
+                    if (saldo <= 0) continue;
+                    resG[art] = (resG.ContainsKey(art) ? resG[art] : 0) + saldo;
+                    if (art == idAlvo) det.Add("  guia " + (Firestore.Valor(kv.Value, "numero") != "" ? Firestore.Valor(kv.Value, "numero") : kv.Key) + " · " + Firestore.Valor(kv.Value, "clienteNome") + " · " + est + " · por aplicar/devolver " + saldo.ToString("0.###", CultureInfo.InvariantCulture));
+                }
+            }
+        o.Add("Plataforma: " + nf + " folhas abertas e " + ng + " guias abertas lidas.");
+        // artigos a comparar
+        List<string> ids = new List<string>();
+        if (todas) { foreach (string k in resF.Keys) ids.Add(k); foreach (string k in resG.Keys) if (!ids.Contains(k)) ids.Add(k);
+                     foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarNaoZero("artigos", "resFolhas", 5000)) if (!ids.Contains(kv.Key)) ids.Add(kv.Key);
+                     foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarNaoZero("artigos", "resGuias", 5000)) if (!ids.Contains(kv.Key)) ids.Add(kv.Key); }
+        else ids.Add(idAlvo);
+        List<Documento> corr = new List<Documento>();
+        for (int i = 0; i < ids.Count; i += 100)
+        {
+            List<string> parte = ids.GetRange(i, Math.Min(100, ids.Count - i));
+            Dictionary<string, Dictionary<string, object>> arts = fs.LerVarios("artigos", parte);
+            foreach (string id in parte)
+            {
+                Dictionary<string, object> a;
+                if (!arts.TryGetValue(id, out a)) { if (!todas) o.Add("Artigo " + id + " nao existe na plataforma."); continue; }
+                Func<string, decimal> v = k => { decimal d; return decimal.TryParse(Firestore.Valor(a, k), NumberStyles.Any, CultureInfo.InvariantCulture, out d) ? d : 0; };
+                decimal f = resF.ContainsKey(id) ? resF[id] : 0, g = resG.ContainsKey(id) ? resG[id] : 0;
+                bool dif = Math.Abs(v("resFolhas") - f) > 0.0005m || Math.Abs(v("resGuias") - g) > 0.0005m;
+                if (!todas)
+                {
+                    o.Add("Artigo " + Firestore.Valor(a, "ref") + " (" + id + "): stock " + v("stock").ToString("0.###", CultureInfo.InvariantCulture) +
+                          " · reservado PHC " + v("reservadoPHC").ToString("0.###", CultureInfo.InvariantCulture) + " · em guias PHC " + v("emGuiasPHC").ToString("0.###", CultureInfo.InvariantCulture));
+                    o.Add("  plataforma: em folhas " + v("resFolhas").ToString("0.###", CultureInfo.InvariantCulture) + " (devia ser " + f.ToString("0.###", CultureInfo.InvariantCulture) + ")" +
+                          " · em guias " + v("resGuias").ToString("0.###", CultureInfo.InvariantCulture) + " (devia ser " + g.ToString("0.###", CultureInfo.InvariantCulture) + ")");
+                    o.Add("  disponivel = " + (v("stock") - v("reservadoPHC") - v("emGuiasPHC") - v("resFolhas") - v("resGuias")).ToString("0.###", CultureInfo.InvariantCulture) +
+                          (dif ? " · depois de acertar: " + (v("stock") - v("reservadoPHC") - v("emGuiasPHC") - f - g).ToString("0.###", CultureInfo.InvariantCulture) : ""));
+                    o.AddRange(det);
+                }
+                else if (dif) o.Add("  " + Firestore.Valor(a, "ref") + ": folhas " + v("resFolhas").ToString("0.###", CultureInfo.InvariantCulture) + " -> " + f.ToString("0.###", CultureInfo.InvariantCulture) +
+                                    " · guias " + v("resGuias").ToString("0.###", CultureInfo.InvariantCulture) + " -> " + g.ToString("0.###", CultureInfo.InvariantCulture));
+                if (dif) { Documento d = new Documento { Id = id }; d.Decimal("resFolhas", f); d.Decimal("resGuias", g); corr.Add(d); }
+            }
+        }
+        o.Add(corr.Count + " artigo(s) com reservas da plataforma diferentes do que as folhas e guias abertas somam.");
+        if (acertar && corr.Count > 0)
+        {
+            for (int i = 0; i < corr.Count; i += 100) fs.Gravar("artigos", corr.GetRange(i, Math.Min(100, corr.Count - i)));
+            o.Add("Acertado.");
+            Log.Info("Reservas da plataforma acertadas em " + corr.Count + " artigo(s).");
+        }
+        else if (corr.Count > 0) o.Add("Nada foi alterado. Para corrigir: PontePHC.exe /reservas " + (todas ? "TODAS" : "\"" + alvo + "\"") + " acertar");
+        return o;
+    }
+
     // Campainha: controlo/campainha {em, por}. Devolve true quando mudou desde a última leitura (e na primeira).
     // Se a leitura falhar, faz como antes (de 30 em 30 s).
     string campainhaVista = null;
@@ -6092,6 +6221,18 @@ static class Programa
                 string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "modelo_" + serie + ".txt");
                 File.WriteAllLines(f, r.ToArray(), Encoding.UTF8);
                 Console.WriteLine("Gravado em " + f + " (" + r.Count + " linhas). Nada foi alterado no PHC.");
+                return 0;
+            }
+            if (cmd == "/reservas" && args.Length >= 2)
+            {
+                bool acertar = args[args.Length - 1].ToLowerInvariant() == "acertar";
+                string alvo = string.Join(" ", args, 1, args.Length - (acertar ? 2 : 1));
+                foreach (string v in m.Reservas(alvo, acertar)) Console.WriteLine(v);
+                if (alvo.ToUpperInvariant() != "TODAS")
+                {
+                    PhcSql sqlr = m.Fonte as PhcSql;
+                    if (sqlr != null) foreach (string v in sqlr.DetalheReservasPHC(alvo)) Console.WriteLine(v);
+                }
                 return 0;
             }
             if (cmd == "/reservas-fo")
