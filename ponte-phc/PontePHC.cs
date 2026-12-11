@@ -2461,10 +2461,12 @@ partial class EscritaTeste
 {
     // Guias «Por comunicar» já gravadas no PHC: quando o GuiasAT grava o código AT (bo2.atcodeid), a guia passa a «Comunicada»
     // (só então pode sair e ser impressa). Só na produção.
+    public int AguardamCodigo;   // guias já gravadas no PHC ainda sem código AT (na última volta)
     public int CicloCodigosAT(Firestore fs)
     {
         if (!Producao) return 0;
         int n = 0;
+        AguardamCodigo = 0;
         List<KeyValuePair<string, Dictionary<string, object>>> l = fs.Consultar("guias", "estado", "Por comunicar", 30);
         if (l.Count == 0) return 0;
         using (SqlConnection p = Abrir(false))
@@ -2479,7 +2481,7 @@ partial class EscritaTeste
                 string codigo = "";
                 using (SqlCommand c = new SqlCommand("SELECT TOP 1 bo2.atcodeid FROM bo2 WHERE bo2.bo2stamp = @s", p))
                 { c.Parameters.AddWithValue("@s", bostamp); codigo = Convert.ToString(c.ExecuteScalar() ?? "").Trim(); }
-                if (codigo == "" || codigo.Equals("TESTE", StringComparison.OrdinalIgnoreCase)) continue;
+                if (codigo == "" || codigo.Equals("TESTE", StringComparison.OrdinalIgnoreCase)) { AguardamCodigo++; continue; }
                 Documento d = new Documento { Id = kv.Key };
                 d.Texto("estado", "Comunicada"); d.Texto("codigoAT", codigo);
                 d.Texto("numero", S(ph, "obrano") + "/" + S(ph, "ano"));
@@ -5174,10 +5176,42 @@ class Motor
             if (escritaTeste == null || escritaTeste.Producao != prod) escritaTeste = new EscritaTeste(cfg, prod);
             int g = escritaTeste.CicloGuiasTeste(fs);   // primeiro as guias: as folhas ligam-se às linhas delas
             int r = escritaTeste.CicloRegistosTeste(fs);
+            if (g > 0) aguardaCodigoAT = true;
             int c = escritaTeste.CicloCodigosAT(fs);
+            if (prod) aguardaCodigoAT = escritaTeste.AguardamCodigo > 0;
             return g + r + c + escritaTeste.CicloFolhasTeste(fs);
         }
         catch (Exception e) { Log.Erro("Escrita " + (prod ? "PRODUCAO" : "TESTE") + ": " + e.Message); return 0; }
+    }
+
+    // Guias e compras novas da plataforma -> PHC sem esperar pelo ciclo completo (só na produção).
+    // Depois de gravar uma guia, o código AT passa a ser procurado de 10 em 10 s (CicloCodigosRapido).
+    bool aguardaCodigoAT = true;
+    public int CicloGuiasRapido()
+    {
+        if (cfg.Get("EscreverProducao", "0") != "1") return 0;
+        try
+        {
+            if (fs == null) fs = new Firestore(cfg);
+            if (escritaTeste == null || !escritaTeste.Producao) escritaTeste = new EscritaTeste(cfg, true);
+            int g = escritaTeste.CicloGuiasTeste(fs);
+            if (g > 0) aguardaCodigoAT = true;
+            return g + escritaTeste.CicloRegistosTeste(fs);
+        }
+        catch (Exception e) { Log.Erro("Escrita PRODUCAO (guias/compras): " + e.Message); return 0; }
+    }
+    public int CicloCodigosRapido()
+    {
+        if (!aguardaCodigoAT || cfg.Get("EscreverProducao", "0") != "1") return 0;
+        try
+        {
+            if (fs == null) fs = new Firestore(cfg);
+            if (escritaTeste == null || !escritaTeste.Producao) escritaTeste = new EscritaTeste(cfg, true);
+            int c = escritaTeste.CicloCodigosAT(fs);
+            aguardaCodigoAT = escritaTeste.AguardamCodigo > 0;
+            return c;
+        }
+        catch (Exception e) { Log.Erro("Codigos AT: " + e.Message); return 0; }
     }
 
     // ---- respostas dos clientes às propostas (página pública): passa a resposta para o orçamento e avisa por email
@@ -5626,16 +5660,20 @@ class Servico : ServiceBase
                 while (!parar)
                 {
                     m.CicloCompleto();
-                    // ate ao proximo ciclo: de 30 em 30 s ve se ha pedido de sincronizacao (botao na plataforma) e emails por enviar
+                    // ate ao proximo ciclo (10 min), de 10 em 10 s:
+                    //  - codigo AT: so enquanto houver guia gravada no PHC a espera do codigo (uma leitura por guia, pela chave)
+                    //  - de 30 em 30 s: pedido de sincronizacao (botao na plataforma); guias e compras novas da plataforma
+                    //    para o PHC (consulta no Firebase; o SQL so e usado quando ha alguma nova); emails, avisos, propostas
                     DateTime fim = DateTime.Now.AddSeconds(intervalo);
+                    int passo = 0, cada = Math.Max(1, verificar / 10);
                     while (!parar && DateTime.Now < fim)
                     {
-                        for (int i = 0; i < verificar * 2 && !parar && DateTime.Now < fim; i++) Thread.Sleep(500);
+                        for (int i = 0; i < 20 && !parar && DateTime.Now < fim; i++) Thread.Sleep(500);
                         if (parar) break;
+                        m.CicloCodigosRapido();
+                        if (++passo % cada != 0) continue;
                         if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); }
-                        // guias/compras novas para o PHC e códigos AT de volta: não esperar pelo ciclo completo (10 min);
-                        // CicloEscritaTeste só corre de EscreverProducaoSegundos em EscreverProducaoSegundos (60 s por omissão)
-                        else { m.CicloEscritaTeste(false); m.CicloEmails(); m.CicloAvisos(); m.CicloPropostas(); }
+                        else { m.CicloGuiasRapido(); m.CicloEmails(); m.CicloAvisos(); m.CicloPropostas(); }
                     }
                 }
             }
