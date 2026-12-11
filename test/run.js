@@ -1161,6 +1161,31 @@ teste('pesquisa de folhas: por cliente, NIF e descrição da avaria (técnico s�
   semErros(page); await ctx.close();
 });
 
+teste('guias: aplicar todo o material fecha a guia sozinha; guia com material por gastar a rosa na lista', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'tecnico1');
+  // g1 só com a linha do TC14 (50 por gastar)
+  await fake(page, () => { const g = window.__fake.doc('guias/g1'); window.__fake.set('guias/g1', { ...g, linhas: [g.linhas[0]] }); });
+  await page.goto(BASE + '/guias.html');
+  await page.waitForSelector('#lista [data-id="g1"]');
+  assert(await page.$eval('#lista [data-id="g1"]', (e) => e.classList.contains('b-por-gastar')), 'guia com material por gastar a rosa');
+  await captura(page, 'guias-por-gastar-375');
+  await page.goto(BASE + '/folhas.html?id=fo003');
+  await page.click('#btnImportarGuia');
+  await page.waitForSelector('input[type=number][data-g=g1]');
+  await page.fill('input[type=number][data-g=g1]', '50');
+  await page.click('#iOk');
+  await page.waitForSelector('.toast-ok >> text=Material importado da guia.');
+  const g = await fake(page, () => window.__fake.doc('guias/g1'));
+  igual(g.estado + ' ' + g.historico[g.historico.length - 1].nota, 'Fechada Fechada automaticamente: todo o material aplicado', 'guia fechada sozinha');
+  // guia antiga já toda gasta mas ainda «Comunicada»: fecha ao abrir
+  await fake(page, () => { const g = window.__fake.doc('guias/g1'); window.__fake.set('guias/g1', { ...g, estado: 'Comunicada' }); });
+  await page.goto(BASE + '/guias.html?id=g1');
+  await page.waitForSelector('.toast-ok >> text=Guia fechada');
+  igual((await fake(page, () => window.__fake.doc('guias/g1'))).estado, 'Fechada', 'fecha ao abrir');
+  semErros(page); await ctx.close();
+});
+
 teste('n.º de série: importar equipamento da guia pelo n.º de série; não se repete', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico1');

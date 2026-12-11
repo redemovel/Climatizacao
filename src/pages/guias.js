@@ -18,6 +18,8 @@ $('#fEstado').onchange = () => carregarLista();
 $('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregarLista(true));
 
 const saldo = (l) => r3((l.qtd || 0) - (l.consumido || 0) - (l.devolvido || 0));
+// comunicada com material ainda por aplicar ou devolver: falta o técnico fazer alguma coisa
+const porGastar = (g) => g.estado === 'Comunicada' && (g.linhas || []).some((l) => saldo(l) > 0);
 const nomeGuia = (g) => g.numero ? 'GTAC ' + g.numero : 'Guia por comunicar';
 
 // ---------- Lista ----------
@@ -36,10 +38,10 @@ async function carregarLista(mais = false) {
     cursor = snap.docs[snap.docs.length - 1] || cursor;
     $('#maisWrap').classList.toggle('oculto', snap.docs.length < PAGINA_TAM);
     $('#lista').innerHTML = lista.length ? lista.map((g) => `
-      <a class="lista-item ${classeEstado(g.estado).replace('estado-', 'b-')}" href="${pagina('guias', { id: g.id })}" data-id="${esc(g.id)}">
+      <a class="lista-item ${classeEstado(g.estado).replace('estado-', 'b-')}${porGastar(g) ? ' b-por-gastar' : ''}" href="${pagina('guias', { id: g.id })}" data-id="${esc(g.id)}">
         <div class="li-topo"><span class="li-titulo">${esc(nomeGuia(g))} · ${esc(g.clienteNome)}</span>${badgeEstado(g.estado)}</div>
         <div class="li-sub">${esc(g.viatura)} · ${esc(fmtDataHora(g.dataSaida))} · ${esc(g.tecnicoNome || '')}</div>
-        <div class="li-meta">${(g.linhas || []).length} artigos${g.folhaNumero ? ' · ' + esc(nFO(g.folhaNumero)) : ''}${(g.linhas || []).some((l) => saldo(l) > 0) && g.estado === 'Comunicada' ? ' · com material por gastar' : ''}</div>
+        <div class="li-meta">${(g.linhas || []).length} artigos${g.folhaNumero ? ' · ' + esc(nFO(g.folhaNumero)) : ''}${porGastar(g) ? ' · <b class="txt-por-gastar">com material por gastar</b>' : ''}</div>
       </a>`).join('') : '<div class="vazio">Sem guias.</div>';
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
@@ -79,8 +81,28 @@ async function abrirDetalhe(id) {
     const s = await getDoc(doc(db, 'guias', id));
     if (!s.exists()) { mostrar('<div class="vazio">Guia não encontrada.</div>'); return; }
     atual = { id: s.id, ...s.data() };
+    await fecharSeGasta();
     renderDetalhe();
   } catch (e) { mostrar(`<div class="vazio">${esc(erroFirebase(e))}</div>`); }
+}
+// Guia comunicada sem nada por gastar (tudo aplicado em folhas ou devolvido): fecha-se sozinha ao abrir
+async function fecharSeGasta() {
+  const g = atual;
+  if (g.estado !== 'Comunicada' || !(g.linhas || []).length || (g.linhas || []).some((l) => saldo(l) > 0)) return;
+  if (!(staff || g.tecnicoUid === sessao.uid)) return;
+  try {
+    const ref = doc(db, 'guias', g.id);
+    const res = await runTransaction(db, async (tx) => {
+      const s = await tx.get(ref);
+      const x = s.data();
+      if (x.estado !== 'Comunicada' || (x.linhas || []).some((l) => saldo(l) > 0)) return null;
+      const h = { estado: 'Fechada', de: x.estado, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now(), nota: 'Fechada automaticamente: todo o material aplicado' };
+      const alt = { estado: 'Fechada', historico: [...(x.historico || []), h], atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+      tx.update(ref, alt);
+      return { ...x, ...alt };
+    });
+    if (res) { atual = { id: g.id, ...res }; lista = []; tocarCampainha(); toast('Guia fechada: todo o material foi aplicado.', 'ok'); }
+  } catch (e) { /* sem permissão ou alterada entretanto: fica como está */ }
 }
 
 function renderDetalhe() {

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-11 17:28 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-11 17:44 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -140,6 +140,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outl
 .interruptor input { width: 20px; height: 20px; min-height: 0; }
 .lista-item.b-concluida { border-left-color: #22c55e; }
 .lista-item.b-faturada { border-left-color: #8b5cf6; }
+/* guia comunicada com material por aplicar/devolver */
+.lista-item.b-por-gastar.b-por-gastar { border-left-color: #ec4899; background: #fdf2f8; }
+.txt-por-gastar { color: #be185d; }
 .tipo { font-size: .75rem; font-weight: 600; color: var(--azul-esc); background: var(--azul-claro); border-radius: 6px; padding: 1px 6px; }
 
 /* --- Detalhe --- */
@@ -450,7 +453,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-11 17:28 UTC';
+const BUILD = '2026-12-11 17:44 UTC';
 const PAGINA = 'orcamentos';
 
 const FIREBASE_CONFIG = {
@@ -1387,10 +1390,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-11 17:28 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-11 17:44 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-11 17:28 UTC';
+const VERSAO_APP = '2026-12-11 17:44 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {

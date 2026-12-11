@@ -123,6 +123,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outl
 .interruptor input { width: 20px; height: 20px; min-height: 0; }
 .lista-item.b-concluida { border-left-color: #22c55e; }
 .lista-item.b-faturada { border-left-color: #8b5cf6; }
+/* guia comunicada com material por aplicar/devolver */
+.lista-item.b-por-gastar.b-por-gastar { border-left-color: #ec4899; background: #fdf2f8; }
+.txt-por-gastar { color: #be185d; }
 .tipo { font-size: .75rem; font-weight: 600; color: var(--azul-esc); background: var(--azul-claro); border-radius: 6px; padding: 1px 6px; }
 
 /* --- Detalhe --- */

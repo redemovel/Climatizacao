@@ -48,7 +48,16 @@ async function alterarTrabalho(fn, msgOk, { guiaId = null, series = [] } = {}) {
       alt.atualizadoEm = serverTimestamp();
       alt.atualizadoPor = sessao.uid;
       tx.update(ref, alt);
-      if (r.guiaAlt && guia) tx.update(doc(db, 'guias', guia.id), { ...r.guiaAlt, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      if (r.guiaAlt && guia) {
+        const gAlt = { ...r.guiaAlt, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+        // todo o material da guia aplicado em folhas (ou devolvido): a guia fecha-se sozinha
+        const linhasG = gAlt.linhas || guia.linhas || [];
+        if (guia.estado === 'Comunicada' && linhasG.length && linhasG.every((l) => (Number(l.qtd) || 0) - (Number(l.consumido) || 0) - (Number(l.devolvido) || 0) <= 0.0005)) {
+          gAlt.estado = 'Fechada';
+          gAlt.historico = [...(guia.historico || []), { estado: 'Fechada', de: guia.estado, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now(), nota: 'Fechada automaticamente: todo o material aplicado' }];
+        }
+        tx.update(doc(db, 'guias', guia.id), gAlt);
+      }
       for (const [k, v] of Object.entries(r.seriesSet || {})) tx.set(doc(db, 'series', k), { ...v, atualizadoEm: serverTimestamp(), uid: sessao.uid });
       for (const k of r.seriesDel || []) tx.delete(doc(db, 'series', k));
       if (aplicar) aplicar();
