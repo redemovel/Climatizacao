@@ -1264,7 +1264,9 @@ teste('n.º de série: importar equipamento da guia pelo n.º de série; não se
   // equipamento do stock exige n.º de série
   await page.fill('#mProc', 'daikin');
   await page.click('#mProcBtn');
-  await page.click('.artigo-op >> text=FTXP35');
+  // um só artigo encontrado: fica escolhido sem tocar
+  await page.waitForSelector('#mDisp');
+  assert((await page.inputValue('#mRef')) === 'FTXP35', 'artigo único escolhido sozinho');
   await page.fill('#mQtd', '1');
   await page.dispatchEvent('#mQtd', 'input');
   await page.click('#mGuardar');

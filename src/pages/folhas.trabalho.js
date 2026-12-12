@@ -333,7 +333,9 @@ function formMaterial() {
         if (r && r.artigo) { escolher(r.artigo, r.serie); toast(`N.º de série ${r.serie}: ${r.artigo.ref} (em armazém).`, 'ok'); return; }
       }
       const l = await pesquisarArtigos(t);
-      $('#mRes', c).innerHTML = l.length ? `<div class="lista-artigos">${l.map((x, i) => `
+      // um só artigo encontrado: fica logo escolhido
+      if (l.length === 1) { escolher(l[0]); return; }
+      $('#mRes', c).innerHTML = l.length ? `<p class="muted" style="margin:6px 0 4px">Toque no artigo para o escolher:</p><div class="lista-artigos">${l.map((x, i) => `
         <button type="button" class="artigo-op" data-i="${i}"><b>${esc(x.ref)}</b> ${esc(x.design)}${x.comSerie ? ' <span class="serie-tag">N.º série</span>' : ''}<span class="${disponivel(x) > 0 ? 'disp' : 'disp zero'}">${esc(fmtQtd(disponivel(x)))} ${esc(x.unidade || '')} disp.</span></button>`).join('')}</div>`
         : '<p class="muted">Nenhum artigo encontrado. Se é um n.º de série de um equipamento novo, procure o equipamento pelo nome ou referência.</p>';
       $$('.artigo-op', c).forEach((bt) => bt.onclick = () => escolher(l[+bt.dataset.i]));
@@ -345,7 +347,7 @@ function formMaterial() {
     const erro = (m) => { $('#mErro', c).textContent = m; };
     const descricao = $('#mDesc', c).value.trim();
     const qtd = r3(String($('#mQtd', c).value).replace(',', '.'));
-    if (descricao.length < 2) return erro('Indique a descrição do material.');
+    if (descricao.length < 2) return erro($('#mRes .artigo-op', c) ? 'Toque no artigo encontrado para o escolher (ou escreva a descrição).' : 'Indique a descrição do material.');
     if (!(qtd > 0)) return erro('Indique a quantidade.');
     if (artigo && qtd > disponivel(artigo) + 0.0005) return erro(`Só há ${fmtQtd(disponivel(artigo))} ${artigo.unidade || ''} disponíveis.`);
     let series = [];

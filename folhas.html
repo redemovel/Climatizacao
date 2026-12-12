@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:01 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:22 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -470,7 +470,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-12 12:01 UTC';
+const BUILD = '2026-12-12 12:22 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1409,10 +1409,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-12 12:01 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-12 12:22 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-12 12:01 UTC';
+const VERSAO_APP = '2026-12-12 12:22 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -2777,7 +2777,9 @@ function formMaterial() {
         if (r && r.artigo) { escolher(r.artigo, r.serie); toast(`N.º de série ${r.serie}: ${r.artigo.ref} (em armazém).`, 'ok'); return; }
       }
       const l = await pesquisarArtigos(t);
-      $('#mRes', c).innerHTML = l.length ? `<div class="lista-artigos">${l.map((x, i) => `
+      // um só artigo encontrado: fica logo escolhido
+      if (l.length === 1) { escolher(l[0]); return; }
+      $('#mRes', c).innerHTML = l.length ? `<p class="muted" style="margin:6px 0 4px">Toque no artigo para o escolher:</p><div class="lista-artigos">${l.map((x, i) => `
         <button type="button" class="artigo-op" data-i="${i}"><b>${esc(x.ref)}</b> ${esc(x.design)}${x.comSerie ? ' <span class="serie-tag">N.º série</span>' : ''}<span class="${disponivel(x) > 0 ? 'disp' : 'disp zero'}">${esc(fmtQtd(disponivel(x)))} ${esc(x.unidade || '')} disp.</span></button>`).join('')}</div>`
         : '<p class="muted">Nenhum artigo encontrado. Se é um n.º de série de um equipamento novo, procure o equipamento pelo nome ou referência.</p>';
       $$('.artigo-op', c).forEach((bt) => bt.onclick = () => escolher(l[+bt.dataset.i]));
@@ -2789,7 +2791,7 @@ function formMaterial() {
     const erro = (m) => { $('#mErro', c).textContent = m; };
     const descricao = $('#mDesc', c).value.trim();
     const qtd = r3(String($('#mQtd', c).value).replace(',', '.'));
-    if (descricao.length < 2) return erro('Indique a descrição do material.');
+    if (descricao.length < 2) return erro($('#mRes .artigo-op', c) ? 'Toque no artigo encontrado para o escolher (ou escreva a descrição).' : 'Indique a descrição do material.');
     if (!(qtd > 0)) return erro('Indique a quantidade.');
     if (artigo && qtd > disponivel(artigo) + 0.0005) return erro(`Só há ${fmtQtd(disponivel(artigo))} ${artigo.unidade || ''} disponíveis.`);
     let series = [];
