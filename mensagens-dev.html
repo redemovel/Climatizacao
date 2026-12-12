@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:31 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:36 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -483,7 +483,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-12 12:31 UTC';
+const BUILD = '2026-12-12 12:36 UTC';
 const PAGINA = 'mensagens';
 
 const FIREBASE_CONFIG = {
@@ -907,12 +907,18 @@ function moradaCarga() { return `${ARMAZEM_AC.morada}\n${ARMAZEM_AC.codigoPostal
 // N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
 // Uma consulta por artigo e por página (fica em memória).
 const _seriesArmazem = {};
+function limparCacheSeries() { for (const k of Object.keys(_seriesArmazem)) delete _seriesArmazem[k]; }
 function seriesEmArmazem(artigoId) {
   if (!artigoId) return Promise.resolve([]);
   if (!_seriesArmazem[artigoId]) {
-    _seriesArmazem[artigoId] = getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80)))
-      .then((s) => s.docs.map((d) => d.data().serie).filter(Boolean).sort())
-      .catch(() => []);
+    // em armazém no PHC (MA), tirando os que já estão numa guia ou aplicados numa folha da plataforma
+    _seriesArmazem[artigoId] = Promise.all([
+      getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80))),
+      getDocs(query(collection(db, 'series'), where('artigoId', '==', artigoId), limit(200))).catch(() => null),
+    ]).then(([s, u]) => {
+      const usados = new Set(u ? u.docs.filter((d) => ['guia', 'folha'].includes(d.data().estado)).map((d) => idSerie(d.data().serie || d.id)) : []);
+      return s.docs.map((d) => d.data().serie).filter((x) => x && !usados.has(idSerie(x))).sort();
+    }).catch(() => []);
   }
   return _seriesArmazem[artigoId];
 }
@@ -1424,10 +1430,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-12 12:31 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-12 12:36 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-12 12:31 UTC';
+const VERSAO_APP = '2026-12-12 12:36 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {

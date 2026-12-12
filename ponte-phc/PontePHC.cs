@@ -1851,7 +1851,12 @@ partial class EscritaTeste
                     if (!a.Existe) { x.Avisos.Add("Material " + refa + " nao existe no PHC: vai como linha sem referencia."); ln.Ref = ""; }
                     else { ln.Preco = a.Pvp; ln.Servico = a.Servico; if (ln.Design == "") ln.Design = a.Design; if (a.Pvp == 0) x.Avisos.Add("Material " + refa + " sem PVP no PHC."); }
                 }
-                x.Linhas.Add(ln);
+                // o PHC só aceita um n.º de série por linha na fatura: equipamentos com vários n.º de série vão numa linha cada
+                if (ln.Series.Count > 1)
+                    foreach (string sr in ln.Series)
+                        x.Linhas.Add(new LinhaNova { Ref = ln.Ref, Design = ln.Design, Unidade = ln.Unidade, Qtd = 1, Preco = ln.Preco, Servico = ln.Servico,
+                                                     Armazem = ln.Armazem, Quando = ln.Quando, Series = new List<string> { sr }, GuiaBi = ln.GuiaBi, GuiaBo = ln.GuiaBo });
+                else x.Linhas.Add(ln);
             }
             x.Linhas.AddRange(LinhasServico(p, f, tabelaPrecos, x.Avisos));
         }

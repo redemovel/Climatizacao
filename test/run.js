@@ -1324,6 +1324,32 @@ teste('contagens: escritório cria; técnico conta às cegas e entrega; recontag
   semErros(page); await ctx.close();
 });
 
+teste('n.º de série: vários n.º de série do stock → uma linha por n.º de série; os já usados deixam de aparecer', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[1] });
+  await entrar(page, 'tecnico1');
+  // FTXP35: 3 em stock, 1 na guia → 2 disponíveis; em armazém (PHC) K777888 e K777889; a K123456 está na guia g1
+  await fake(page, () => window.__fake.set('equipamentos/K123456', { serie: 'K123456', ref: 'FTXP35', artigoId: 'FTXP35', armazem: 99, emArmazem: true }));
+  await page.goto(BASE + '/folhas.html?id=fo003');
+  await page.click('#btnMaterial');
+  await page.fill('#mProc', 'daikin');
+  await page.click('#mProcBtn');
+  await page.waitForSelector('[data-chip="K777888"]');
+  igual(await contar(page, '[data-chip="K123456"]'), 0, 'a que está na guia não aparece');
+  await page.click('[data-chip="K777888"]');
+  await page.click('[data-chip="K777889"]');
+  igual(await page.inputValue('#mQtd'), '2', 'quantidade = n.º de série escolhidos');
+  await page.click('#mGuardar');
+  await page.waitForSelector('.toast-ok >> text=Material registado.');
+  const ms = (await fake(page, () => window.__fake.doc('folhas/fo003'))).materiais.filter((m) => m.artigoId === 'FTXP35');
+  igual(ms.map((m) => m.qtd + ':' + m.series.join()).join(' '), '1:K777888 1:K777889', 'uma linha por n.º de série');
+  await page.click('#btnMaterial');
+  await page.fill('#mProc', 'daikin');
+  await page.click('#mProcBtn');
+  await page.waitForSelector('#mChips .muted');
+  igual(await contar(page, '[data-chip]'), 0, 'os já aplicados deixam de aparecer');
+  semErros(page); await ctx.close();
+});
+
 teste('n.º de série: importar equipamento da guia pelo n.º de série; não se repete', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'tecnico1');

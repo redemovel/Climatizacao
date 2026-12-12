@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:31 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:36 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -491,7 +491,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-12 12:31 UTC';
+const BUILD = '2026-12-12 12:36 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -915,12 +915,18 @@ function moradaCarga() { return `${ARMAZEM_AC.morada}\n${ARMAZEM_AC.codigoPostal
 // N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
 // Uma consulta por artigo e por página (fica em memória).
 const _seriesArmazem = {};
+function limparCacheSeries() { for (const k of Object.keys(_seriesArmazem)) delete _seriesArmazem[k]; }
 function seriesEmArmazem(artigoId) {
   if (!artigoId) return Promise.resolve([]);
   if (!_seriesArmazem[artigoId]) {
-    _seriesArmazem[artigoId] = getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80)))
-      .then((s) => s.docs.map((d) => d.data().serie).filter(Boolean).sort())
-      .catch(() => []);
+    // em armazém no PHC (MA), tirando os que já estão numa guia ou aplicados numa folha da plataforma
+    _seriesArmazem[artigoId] = Promise.all([
+      getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80))),
+      getDocs(query(collection(db, 'series'), where('artigoId', '==', artigoId), limit(200))).catch(() => null),
+    ]).then(([s, u]) => {
+      const usados = new Set(u ? u.docs.filter((d) => ['guia', 'folha'].includes(d.data().estado)).map((d) => idSerie(d.data().serie || d.id)) : []);
+      return s.docs.map((d) => d.data().serie).filter((x) => x && !usados.has(idSerie(x))).sort();
+    }).catch(() => []);
   }
   return _seriesArmazem[artigoId];
 }
@@ -1432,10 +1438,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-12 12:31 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-12 12:36 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-12 12:31 UTC';
+const VERSAO_APP = '2026-12-12 12:36 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -2718,6 +2724,7 @@ async function formTempo() {
 }
 
 function formMaterial() {
+  limparCacheSeries();   // os n.º de série acabados de usar deixam de aparecer
   let artigo = null;
   let seriesIniciais = [];
   const c = abrirModal('Registar material', `
@@ -2824,15 +2831,16 @@ function formMaterial() {
       if (series.length !== qtd || series.some((x) => x.length < 3)) return erro('Indique o n.º de série de cada unidade.');
       if (new Set(series.map(idSerie)).size !== series.length) return erro('Há números de série repetidos.');
     }
-    const m = { id: novoIdItem(), descricao, ref: $('#mRef', c).value.trim(), qtd, unidade: $('#mUn', c).value, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
-    if (artigo) m.artigoId = artigo.id;
-    if (series.length) m.series = series;
+    const base = { descricao, ref: $('#mRef', c).value.trim(), unidade: $('#mUn', c).value, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
+    if (artigo) base.artigoId = artigo.id;
+    // equipamentos: uma linha por n.º de série (o PHC só aceita um n.º de série por linha na fatura); sem n.º de série: uma linha com o total
+    const novos = series.length ? series.map((sr) => ({ id: novoIdItem(), ...base, qtd: 1, series: [sr] })) : [{ id: novoIdItem(), ...base, qtd }];
     comBotao($('#mGuardar', c), async () => {
       if (await alterarTrabalho((d, g, sers) => {
-        if ((d.materiais || []).length >= 300) { erro('Limite de linhas atingido.'); return null; }
+        if ((d.materiais || []).length + novos.length > 300) { erro('Limite de linhas atingido.'); return null; }
         const seriesSet = {};
         for (const sr of series) { verificarSerieLivre(sr, sers[idSerie(sr)]); seriesSet[idSerie(sr)] = { serie: sr, artigoId: artigo.id, ref: artigo.ref, estado: 'folha', folhaId: atual.id, folhaNumero: d.numero, guiaId: '', guiaNumero: '' }; }
-        const alt = { materiais: [...(d.materiais || []), m] };
+        const alt = { materiais: [...(d.materiais || []), ...novos] };
         return artigo ? { alt, mov: { [artigo.id]: { resFolhas: qtd } }, exige: new Set([artigo.id]), seriesSet } : alt;
       }, 'Material registado.', { series })) fecharModal();
     });
@@ -2890,14 +2898,15 @@ async function importarDaGuia() {
               verificarSerieLivre(sr, sers[idSerie(sr)], guia.id);
               seriesSet[idSerie(sr)] = { serie: sr, artigoId: l.artigoId, ref: l.ref, estado: 'folha', folhaId: atual.id, folhaNumero: d.numero, guiaId: guia.id, guiaNumero: guia.numero || '' };
             }
-            const m = { id: novoIdItem(), descricao: l.design, ref: l.ref, qtd: p.q, unidade: l.unidade || '', artigoId: l.artigoId,
+            // equipamentos: uma linha por n.º de série (o PHC só aceita um n.º de série por linha na fatura)
+            const base = { descricao: l.design, ref: l.ref, unidade: l.unidade || '', artigoId: l.artigoId,
               guiaId: guia.id, guiaNumero: guia.numero || '', guiaLinha: l.id, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
-            if (p.s.length) m.series = p.s;
-            novos.push(m);
+            const ms = p.s.length ? p.s.map((sr) => ({ id: novoIdItem(), ...base, qtd: 1, series: [sr] })) : [{ id: novoIdItem(), ...base, qtd: p.q }];
+            novos.push(...ms);
             const mv = (mov[l.artigoId] = mov[l.artigoId] || { resFolhas: 0, resGuias: 0 });
             mv.resFolhas += p.q; mv.resGuias -= p.q;   // passa de «na guia» para «na folha»: o disponível não muda
             return { ...l, consumido: r3((l.consumido || 0) + p.q), seriesUsadas: [...(l.seriesUsadas || []), ...p.s],
-              consumos: [...(l.consumos || []), { folhaId: atual.id, numero: d.numero, materialId: m.id, qtd: p.q }] };
+              consumos: [...(l.consumos || []), ...ms.map((m) => ({ folhaId: atual.id, numero: d.numero, materialId: m.id, qtd: m.qtd }))] };
           });
           return { alt: { materiais: [...(d.materiais || []), ...novos] }, mov, guiaAlt: { linhas }, seriesSet };
         }, null, { guiaId: gid, series: seriesDaGuia });

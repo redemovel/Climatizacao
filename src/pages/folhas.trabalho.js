@@ -251,6 +251,7 @@ async function formTempo() {
 }
 
 function formMaterial() {
+  limparCacheSeries();   // os n.º de série acabados de usar deixam de aparecer
   let artigo = null;
   let seriesIniciais = [];
   const c = abrirModal('Registar material', `
@@ -357,15 +358,16 @@ function formMaterial() {
       if (series.length !== qtd || series.some((x) => x.length < 3)) return erro('Indique o n.º de série de cada unidade.');
       if (new Set(series.map(idSerie)).size !== series.length) return erro('Há números de série repetidos.');
     }
-    const m = { id: novoIdItem(), descricao, ref: $('#mRef', c).value.trim(), qtd, unidade: $('#mUn', c).value, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
-    if (artigo) m.artigoId = artigo.id;
-    if (series.length) m.series = series;
+    const base = { descricao, ref: $('#mRef', c).value.trim(), unidade: $('#mUn', c).value, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
+    if (artigo) base.artigoId = artigo.id;
+    // equipamentos: uma linha por n.º de série (o PHC só aceita um n.º de série por linha na fatura); sem n.º de série: uma linha com o total
+    const novos = series.length ? series.map((sr) => ({ id: novoIdItem(), ...base, qtd: 1, series: [sr] })) : [{ id: novoIdItem(), ...base, qtd }];
     comBotao($('#mGuardar', c), async () => {
       if (await alterarTrabalho((d, g, sers) => {
-        if ((d.materiais || []).length >= 300) { erro('Limite de linhas atingido.'); return null; }
+        if ((d.materiais || []).length + novos.length > 300) { erro('Limite de linhas atingido.'); return null; }
         const seriesSet = {};
         for (const sr of series) { verificarSerieLivre(sr, sers[idSerie(sr)]); seriesSet[idSerie(sr)] = { serie: sr, artigoId: artigo.id, ref: artigo.ref, estado: 'folha', folhaId: atual.id, folhaNumero: d.numero, guiaId: '', guiaNumero: '' }; }
-        const alt = { materiais: [...(d.materiais || []), m] };
+        const alt = { materiais: [...(d.materiais || []), ...novos] };
         return artigo ? { alt, mov: { [artigo.id]: { resFolhas: qtd } }, exige: new Set([artigo.id]), seriesSet } : alt;
       }, 'Material registado.', { series })) fecharModal();
     });
@@ -423,14 +425,15 @@ async function importarDaGuia() {
               verificarSerieLivre(sr, sers[idSerie(sr)], guia.id);
               seriesSet[idSerie(sr)] = { serie: sr, artigoId: l.artigoId, ref: l.ref, estado: 'folha', folhaId: atual.id, folhaNumero: d.numero, guiaId: guia.id, guiaNumero: guia.numero || '' };
             }
-            const m = { id: novoIdItem(), descricao: l.design, ref: l.ref, qtd: p.q, unidade: l.unidade || '', artigoId: l.artigoId,
+            // equipamentos: uma linha por n.º de série (o PHC só aceita um n.º de série por linha na fatura)
+            const base = { descricao: l.design, ref: l.ref, unidade: l.unidade || '', artigoId: l.artigoId,
               guiaId: guia.id, guiaNumero: guia.numero || '', guiaLinha: l.id, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
-            if (p.s.length) m.series = p.s;
-            novos.push(m);
+            const ms = p.s.length ? p.s.map((sr) => ({ id: novoIdItem(), ...base, qtd: 1, series: [sr] })) : [{ id: novoIdItem(), ...base, qtd: p.q }];
+            novos.push(...ms);
             const mv = (mov[l.artigoId] = mov[l.artigoId] || { resFolhas: 0, resGuias: 0 });
             mv.resFolhas += p.q; mv.resGuias -= p.q;   // passa de «na guia» para «na folha»: o disponível não muda
             return { ...l, consumido: r3((l.consumido || 0) + p.q), seriesUsadas: [...(l.seriesUsadas || []), ...p.s],
-              consumos: [...(l.consumos || []), { folhaId: atual.id, numero: d.numero, materialId: m.id, qtd: p.q }] };
+              consumos: [...(l.consumos || []), ...ms.map((m) => ({ folhaId: atual.id, numero: d.numero, materialId: m.id, qtd: m.qtd }))] };
           });
           return { alt: { materiais: [...(d.materiais || []), ...novos] }, mov, guiaAlt: { linhas }, seriesSet };
         }, null, { guiaId: gid, series: seriesDaGuia });

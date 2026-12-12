@@ -223,6 +223,7 @@ async function mudarGuia(btn, novo, fn, nota) {
 
 // ---------- Nova guia ----------
 async function formNova(folhaId) {
+  limparCacheSeries();
   let folha = null, cliente = null;
   const linhas = [];
   mostrar('<div class="vazio">A carregar…</div>');

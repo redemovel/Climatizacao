@@ -437,12 +437,18 @@ function moradaCarga() { return `${ARMAZEM_AC.morada}\n${ARMAZEM_AC.codigoPostal
 // N.º de série em armazém (equipamentos/, vindos da MA do PHC pela PontePHC) de um artigo, para escolher em vez de escrever.
 // Uma consulta por artigo e por página (fica em memória).
 const _seriesArmazem = {};
+function limparCacheSeries() { for (const k of Object.keys(_seriesArmazem)) delete _seriesArmazem[k]; }
 function seriesEmArmazem(artigoId) {
   if (!artigoId) return Promise.resolve([]);
   if (!_seriesArmazem[artigoId]) {
-    _seriesArmazem[artigoId] = getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80)))
-      .then((s) => s.docs.map((d) => d.data().serie).filter(Boolean).sort())
-      .catch(() => []);
+    // em armazém no PHC (MA), tirando os que já estão numa guia ou aplicados numa folha da plataforma
+    _seriesArmazem[artigoId] = Promise.all([
+      getDocs(query(collection(db, 'equipamentos'), where('artigoId', '==', artigoId), limit(80))),
+      getDocs(query(collection(db, 'series'), where('artigoId', '==', artigoId), limit(200))).catch(() => null),
+    ]).then(([s, u]) => {
+      const usados = new Set(u ? u.docs.filter((d) => ['guia', 'folha'].includes(d.data().estado)).map((d) => idSerie(d.data().serie || d.id)) : []);
+      return s.docs.map((d) => d.data().serie).filter((x) => x && !usados.has(idSerie(x))).sort();
+    }).catch(() => []);
   }
   return _seriesArmazem[artigoId];
 }
