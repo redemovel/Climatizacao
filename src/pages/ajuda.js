@@ -46,6 +46,16 @@ const SECCOES = [
       <li><b>Escritório:</b> vê a equipa (total e cada pessoa) e a situação de hoje: <b>trabalho por faturar</b> (as mais antigas primeiro), <b>pendentes</b> por motivo, folhas por agendar e em atraso. Os valores em euros só o Master vê.</li>
       <li>Cores: verde = bem; laranja = a vigiar; rosa = a corrigir. Carregue no n.º de uma folha para a abrir.</li>
     </ul>` },
+  { id: 'contagens', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Contagens de stock (armazém)', html: `
+    <ol>
+      <li><b>Escritório:</b> Contagens › <b>+ Nova contagem</b> › todos os artigos com stock no PHC (ou só os que contêm um texto) › escolha quem conta (rotativo).</li>
+      <li><b>Quem conta:</b> abre a contagem no telemóvel e escreve a quantidade de cada artigo <b>que está no armazém</b> (não o que está nas carrinhas nem nos clientes). Grava sozinho; pode parar e continuar. Use «Por contar» para ver o que falta e «Procurar na lista» para ir direto a um artigo.</li>
+      <li>Não está lá? Botão <b>⋯</b> › «Não encontrei nenhum (0)». Também dá para pôr uma nota e, nos equipamentos, os n.º de série encontrados.</li>
+      <li>Está na prateleira mas não na lista? <b>+ Artigo não listado</b>.</li>
+      <li>No fim: <b>Entregar contagem</b>.</li>
+      <li><b>Escritório:</b> vê o contado ao lado do que <b>devia estar</b> (stock do PHC − material nas FO por faturar − material nas carrinhas), só com as diferenças. Marque «recontar» nos duvidosos › <b>Pedir recontagem</b> (volta ao técnico só com esses). Depois <b>Aprovar</b> e <b>Descarregar lista de acertos (CSV)</b> para fazer o acerto do stock no PHC.</li>
+    </ol>
+    <p class="muted">Quem conta não vê o que «devia estar» — conta o que vê. Não há valores nas contagens.</p>` },
   { id: 'documentos', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Documentos na folha de obra', html: `
     <ul>
       <li>No quadro <b>Documentos</b> da folha, carregue em <b>+ Documento</b> e escolha um ou vários ficheiros: fotografia de uma peça, manual de instruções, projeto, PDF, Word, Excel… (até 25 MB cada). No telemóvel pode tirar a fotografia na hora.</li>

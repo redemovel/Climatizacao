@@ -162,7 +162,7 @@ teste('sessão: sem login, páginas internas redirecionam para o login', async (
 // =====================================================================
 // MENU POR PERFIL
 // =====================================================================
-for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'ajuda']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'contratos', 'clientes', 'ajuda']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'ajuda']]]) {
+for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'contagens', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'ajuda']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'contagens', 'contratos', 'clientes', 'ajuda']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'contagens', 'ajuda']]]) {
   teste(`menu: ${quem} vê ${menus.join(', ')}`, async () => {
     const { ctx, page } = await contexto();
     await entrar(page, quem);
@@ -1239,6 +1239,89 @@ teste('indicadores: Master vê equipa, por faturar e valores; backoffice sem val
     });
     igual(r, 'permission-denied permission-denied', 'técnico não lê os dos colegas nem os da equipa');
     semErros(page); await ctx.close(); }
+});
+
+teste('contagens: escritório cria; técnico conta às cegas e entrega; recontagem; Master aprova; outro técnico não vê', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'backoffice');
+  await page.goto(BASE + '/contagens.html');
+  await page.click('#btnNova');
+  await page.selectOption('#nAmbito', 'texto');
+  await page.fill('#nTexto', 'tubo');
+  await page.check('#nTecs input[value="u-tec1"]');
+  await page.click('#nCriar');
+  await page.waitForSelector('.cont-linha');
+  const cid = new URL(page.url()).searchParams.get('id');
+  igual(await contar(page, '.cont-linha'), 2, 'só os tubos com stock (o inativo fica de fora)');
+  await page.click('#btnSair'); await page.waitForURL(/index\.html/);
+  // técnico conta (não vê o «devia»)
+  await entrar(page, 'tecnico1');
+  await page.goto(BASE + '/contagens.html');
+  await page.waitForSelector(`#lista [data-id="${cid}"]`);
+  await page.goto(BASE + '/contagens.html?id=' + cid);
+  await page.waitForSelector('[data-qtd="TC14"]');
+  assert(!(await page.textContent('#vDetalhe')).includes('devia'), 'técnico não vê o esperado');
+  await page.fill('[data-qtd="TC14"]', '60'); await page.press('[data-qtd="TC14"]', 'Enter');
+  await page.waitForFunction((id) => (window.__fake.doc('contagens/' + id + '/linhas/TC14') || {}).contado === 60, cid);
+  await page.fill('[data-qtd="TC38"]', '75,5'); await page.press('[data-qtd="TC38"]', 'Enter');
+  await page.waitForFunction((id) => (window.__fake.doc('contagens/' + id + '/linhas/TC38') || {}).contado === 75.5, cid);
+  // artigo que está na prateleira mas não na lista
+  await page.click('#cExtra');
+  await page.fill('#eProc', 'daikin'); await page.click('#eProcBtn');
+  await page.click('.artigo-op >> text=FTXP35');
+  await page.waitForSelector('[data-qtd="FTXP35"]');
+  await page.fill('[data-qtd="FTXP35"]', '2'); await page.press('[data-qtd="FTXP35"]', 'Enter');
+  await page.waitForFunction((id) => (window.__fake.doc('contagens/' + id + '/linhas/FTXP35') || {}).contado === 2, cid);
+  await semOverflow(page, 'contagem técnico 375');
+  await captura(page, 'contagem-tecnico-375');
+  const l = await fake(page, (id) => window.__fake.doc('contagens/' + id + '/linhas/TC14'), cid);
+  igual(l.esperado + ' ' + l.contadoPor, '60 u-tec1', 'esperado fotografado (120 − 10 FO − 50 guias)');
+  await page.click('#cEntregar');
+  await page.click(".modal [data-r=\"1\"]");
+  await page.waitForSelector('.toast-ok >> text=Contagem entregue.');
+  igual((await fake(page, (id) => window.__fake.doc('contagens/' + id), cid)).estado, 'Para aprovar', 'entregue');
+  await page.click('#btnSair'); await page.waitForURL(/index\.html/);
+  // outro técnico não lê
+  await entrar(page, 'tecnico2');
+  const r = await page.evaluate(async (id) => {
+    const fs = await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js');
+    return fs.getDoc(fs.doc(fs.getFirestore(), 'contagens', id)).then(() => 'ok', (e) => e.code);
+  }, cid);
+  igual(r, 'permission-denied', 'outro técnico não lê a contagem');
+  await page.click('#btnSair'); await page.waitForURL(/index\.html/);
+  // Master: diferenças, recontagem, aprovação
+  await entrar(page, 'master');
+  await page.goto(BASE + '/contagens.html?id=' + cid);
+  await page.waitForSelector('[data-sel="TC38"]');
+  const t = await page.textContent('#cLinhas');
+  assert(t.includes('-4,5') && !t.includes('TC14'), 'mostra só as diferenças (TC38 −4,5; TC14 certo): ' + t);
+  await page.check('[data-sel="TC38"]');
+  await page.click('#cRecontar');
+  await page.click(".modal [data-r=\"1\"]");
+  await page.waitForSelector('.toast-ok >> text=Recontagem pedida.');
+  igual((await fake(page, (id) => window.__fake.doc('contagens/' + id), cid)).estado, 'Em contagem', 'volta a contagem');
+  await page.click('#btnSair'); await page.waitForURL(/index\.html/);
+  await entrar(page, 'tecnico1');
+  await page.goto(BASE + '/contagens.html?id=' + cid);
+  await page.waitForSelector('[data-qtd="TC38"]');
+  igual(await contar(page, '[data-qtd]'), 1, 'só o artigo a recontar');
+  await page.fill('[data-qtd="TC38"]', '80'); await page.press('[data-qtd="TC38"]', 'Enter');
+  await page.waitForFunction((id) => (window.__fake.doc('contagens/' + id + '/linhas/TC38') || {}).contado === 80, cid);
+  await page.click('#cEntregar');
+  await page.click(".modal [data-r=\"1\"]");
+  await page.waitForSelector('.toast-ok >> text=Contagem entregue.');
+  await page.click('#btnSair'); await page.waitForURL(/index\.html/);
+  await entrar(page, 'master');
+  await page.goto(BASE + '/contagens.html?id=' + cid);
+  await page.waitForSelector('#cAprovar');
+  await captura(page, 'contagem-aprovar-375');
+  await page.click('#cAprovar');
+  await page.click(".modal [data-r=\"1\"]");
+  await page.waitForSelector('.toast-ok >> text=Contagem aprovada.');
+  const cab = await fake(page, (id) => window.__fake.doc('contagens/' + id), cid);
+  igual(cab.estado + ' ' + cab.nDiferencas, 'Aprovada 0', 'aprovada sem diferenças depois da recontagem (FTXP35: 3 − 1 na guia = 2)');
+  await page.waitForSelector('#cCSV');
+  semErros(page); await ctx.close();
 });
 
 teste('n.º de série: importar equipamento da guia pelo n.º de série; não se repete', async () => {

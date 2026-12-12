@@ -188,6 +188,15 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (mm) { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('mensagens'); }
   if (colecao === 'conversas') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('conversas'); }
   if (colecao === 'avisos') { if (STAFF.includes(s.perfil)) return; negar('avisos'); }
+  // contagens: staff; quem conta (contadores) lê a sua e as linhas
+  const mcl = /^contagens\/([^/]+)\/linhas$/.exec(colecao);
+  if (mcl) { if (STAFF.includes(s.perfil)) return; const cab = dbRaw['contagens/' + mcl[1]]; if (s.perfil && cab && (cab.contadores || []).includes(s.uid)) return; negar('linhas da contagem'); }
+  if (colecao === 'contagens') {
+    if (STAFF.includes(s.perfil)) return;
+    if (consulta) { if (s.perfil && consulta.some((c) => c.k === 'where' && c.campo === 'contadores' && c.op === 'array-contains' && c.valor === s.uid)) return; negar('contagens: só as suas'); }
+    if (s.perfil && docRaw && (docRaw.contadores || []).includes(s.uid)) return;
+    negar('contagens');
+  }
   // indicadores: estatisticas (staff); /tecnicos/{uid} o próprio; /privado só master
   if (/^estatisticas\/[^/]+\/privado$/.test(colecao)) { if (s.perfil === 'master') return; negar('estatisticas privado'); }
   if (/^estatisticas\/[^/]+\/tecnicos$/.test(colecao)) { if (STAFF.includes(s.perfil)) return; if (!consulta && s.perfil === 'tecnico' && id === s.uid) return; negar('estatisticas técnico'); }
@@ -231,6 +240,24 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
 function regraEscrever(dbRaw, path, antes, depois) {
   const s = sessaoAtual(dbRaw);
   const [colecao, id] = path.split('/');
+  if (colecao === 'contagens') {
+    if (STAFF.includes(s.perfil)) return;
+    const cab = dbRaw['contagens/' + id] ? dec(dbRaw['contagens/' + id]) : null;
+    const contador = s.perfil && cab && (cab.contadores || []).includes(s.uid);
+    const mud = Object.keys({ ...(antes || {}), ...(depois || {}) }).filter((k) => JSON.stringify((antes || {})[k]) !== JSON.stringify((depois || {})[k]));
+    if (path.split('/').length === 4) {   // linha
+      if (!contador || cab.estado !== 'Em contagem' || !depois) negar('linha: só quem conta, com a contagem aberta');
+      if (!antes) { if (depois.extra === true && depois.contado == null) return; negar('linha nova só «extra»'); }
+      const ok = ['contado', 'naoEncontrado', 'series', 'nota', 'esperado', 'contadoPor', 'contadoPorNome', 'contadoEm', 'recontar'];
+      if (!mud.every((k) => ok.includes(k))) negar('linha: campos não permitidos ' + mud.join());
+      if (mud.includes('recontar') && depois.recontar !== false) negar('recontar só o escritório');
+      return;
+    }
+    if (!contador || !antes || antes.estado !== 'Em contagem' || depois.estado !== 'Para aprovar') negar('contagem: quem conta só entrega');
+    const ok = ['estado', 'historico', 'nContadas', 'nLinhas', 'entregueEm', 'entreguePor', 'entreguePorNome', 'atualizadoEm', 'atualizadoPor'];
+    if (!mud.every((k) => ok.includes(k))) negar('contagem: campos ' + mud.join());
+    return;
+  }
   if (colecao === 'propostas') {
     if (s.perfil === 'master') return;
     if (!antes || !depois || id.length !== 32) negar('propostas: só o master cria');
@@ -544,7 +571,7 @@ export async function getDoc(ref) {
   const db = lerDB();
   const [col, id] = [ref.parent.path, ref.id];
   if (ref.path.includes('/privado/')) { if (sessaoAtual(db).perfil !== 'master') negar('privado só master'); }
-  else regraLer(db, col.startsWith('estatisticas/') ? col : col.split('/')[0], id, db[ref.path], null);
+  else regraLer(db, col.startsWith('estatisticas/') || col.startsWith('contagens/') ? col : col.split('/')[0], id, db[ref.path], null);
   contarLeituras(1);
   return snapDoc(ref.path, db[ref.path]);
 }

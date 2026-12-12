@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-12 — Indicadores (estatisticas: staff; /tecnicos/{uid}: o próprio técnico; /privado: só Master)
+// Atualizado: 2026-12-12 (2) — Contagens de stock (contagens + linhas: escritório cria/aprova; quem conta regista e entrega)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -548,6 +548,38 @@ service cloud.firestore {
             && request.resource.data.respostaNota is string && request.resource.data.respostaNota.size() <= 1000
             && request.resource.data.respostaNE is string && request.resource.data.respostaNE.size() <= 60
             && request.resource.data.respondidoEm == request.time && request.resource.data.notificar == 'sim');
+    }
+
+    // ---------- Contagens de stock do armazém 99 (sem valores) ----------
+    // O escritório cria e aprova; quem conta (contadores) só regista as quantidades e entrega.
+    match /contagens/{id} {
+      function contagemValida(d) {
+        return d.titulo is string && d.titulo.size() >= 1 && d.titulo.size() <= 80
+          && d.estado in ['Em contagem', 'Para aprovar', 'Aprovada', 'Anulada']
+          && d.contadores is list && d.contadores.size() >= 1 && d.contadores.size() <= 20
+          && d.historico is list && d.historico.size() <= 200;
+      }
+      allow read: if eStaff() || (ativo() && request.auth.uid in resource.data.contadores);
+      allow create: if eStaff() && contagemValida(request.resource.data) && request.resource.data.estado == 'Em contagem'
+        && request.resource.data.criadoPor == request.auth.uid;
+      allow update: if contagemValida(request.resource.data) && !alterados().hasAny(['criadoEm', 'criadoPor', 'contadores'])
+        && (eStaff() || (ativo() && request.auth.uid in resource.data.contadores
+            && resource.data.estado == 'Em contagem' && request.resource.data.estado == 'Para aprovar'
+            && alterados().hasOnly(['estado', 'historico', 'nContadas', 'nLinhas', 'entregueEm', 'entreguePor', 'entreguePorNome', 'atualizadoEm', 'atualizadoPor'])));
+      allow update: if eStaff() && contagemValida(request.resource.data) && !alterados().hasAny(['criadoEm', 'criadoPor']);
+      allow delete: if false;
+      match /linhas/{l} {
+        function cab() { return get(/databases/$(database)/documents/contagens/$(id)).data; }
+        function contadorAberta() { return ativo() && request.auth.uid in cab().contadores && cab().estado == 'Em contagem'; }
+        allow read: if eStaff() || (ativo() && request.auth.uid in cab().contadores);
+        allow create: if eStaff() || (contadorAberta() && request.resource.data.extra == true && request.resource.data.contado == null);
+        allow update: if eStaff() || (contadorAberta()
+          && alterados().hasOnly(['contado', 'naoEncontrado', 'series', 'nota', 'esperado', 'contadoPor', 'contadoPorNome', 'contadoEm', 'recontar'])
+          && (request.resource.data.contado == null || (request.resource.data.contado is number && request.resource.data.contado >= 0))
+          && (!alterados().hasAny(['contadoPor']) || request.resource.data.contadoPor == request.auth.uid)
+          && (!alterados().hasAny(['recontar']) || request.resource.data.recontar == false));
+        allow delete: if eStaff();
+      }
     }
 
     // ---------- Indicadores (dashboard): calculados pela PontePHC às 3h; ninguém escreve pela plataforma ----------

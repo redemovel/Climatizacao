@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:22 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:31 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -424,6 +424,27 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .ind-lista li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; }
 .ind-lista li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- Contagens de stock ---------- */
+.estado-em-contagem { background: #e0f2fe; color: #075985; }
+.estado-para-aprovar { background: #fef3c7; color: #92400e; }
+.estado-aprovada { background: #dcf5e6; color: var(--verde); }
+.lista-item.b-em-contagem { border-left-color: #0284c7; }
+.lista-item.b-para-aprovar { border-left-color: #d97706; }
+.lista-item.b-aprovada { border-left-color: #22c55e; }
+.cont-prog { height: 8px; background: #e2e8f0; border-radius: 6px; overflow: hidden; margin-top: 6px; }
+.cont-prog div { height: 100%; background: var(--azul); }
+.cont-linha { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eef2f6; }
+.cont-linha.contada { background: linear-gradient(90deg, #f0fdf4, transparent 60%); }
+.cont-linha.recontar { background: #fdf2f8; }
+.cont-art { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.cont-art span { overflow-wrap: anywhere; font-size: .88rem; }
+.cont-qtd { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.cont-qtd input { width: 78px; text-align: right; font-size: 1.05rem; }
+.cont-res { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 0 0 auto; text-align: right; }
+.cont-sel { font-size: .78rem; display: flex; align-items: center; gap: 4px; }
+.cont-sel input { width: 18px; height: 18px; min-height: 0; }
+.acoes-col { display: flex; flex-direction: column; gap: 8px; }
+
 </style>
 </head>
 <body class="env-prod pagina-indicadores">
@@ -457,7 +478,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-12 12:22 UTC';
+const BUILD = '2026-12-12 12:31 UTC';
 const PAGINA = 'indicadores';
 
 const FIREBASE_CONFIG = {
@@ -655,6 +676,7 @@ const ICONES = {
   faturacao: '<svg viewBox="0 0 24 24"><path d="M5 2h14v20l-2.5-1.5L14 22l-2-1.5L10 22l-2.5-1.5L5 22zm3 5v1.6h8V7zm0 4v1.6h8V11zm0 4v1.6h5V15z"/></svg>',
   contratos: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zm8 1v5h5M9 12h8v1.5H9zm0 3h8v1.5H9zm0 3h5v1.5H9z"/></svg>',
   guias: '<svg viewBox="0 0 24 24"><path d="M1 5h13v11H1zm14 4h4l4 4v3h-8zM5 19.5a2 2 0 1 1 0-.01zm13 0a2 2 0 1 1 0-.01z"/></svg>',
+  contagens: '<svg viewBox="0 0 24 24"><path d="M4 3h16v4H4zm1 6h14v12H5zm3 3v2h8v-2zm0 4v2h5v-2z"/></svg>',
   indicadores: '<svg viewBox="0 0 24 24"><path d="M3 3h2v16h16v2H3zm4 9h3v6H7zm5-5h3v11h-3zm5 3h3v8h-3z"/></svg>',
   mensagens: '<svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2zm2 5v2h12V8zm0 4v2h8v-2z"/></svg>',
   ajuda: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 17h-2v-2h2zm2.1-7.7-.9.9c-.8.7-1.2 1.3-1.2 2.8h-2v-.5c0-1.1.4-2.1 1.2-2.8l1.2-1.3a1.9 1.9 0 0 0-1.4-3.3A2 2 0 0 0 10 9H8a4 4 0 0 1 8 0c0 .9-.4 1.6-.9 2.3z"/></svg>',
@@ -668,6 +690,7 @@ const MENU = [
   { id: 'maquinas', label: 'Máquinas', curto: 'Máquinas', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'mensagens', label: 'Mensagens', curto: 'Mensag.', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'indicadores', label: 'Indicadores', curto: 'Indicad.', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'contagens', label: 'Contagens', curto: 'Contag.', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'contratos', label: 'Contratos', perfis: ['master', 'backoffice'] },
   { id: 'clientes', label: 'Clientes', perfis: ['master', 'backoffice'] },
   { id: 'orcamentos', label: 'Orçamentos', curto: 'Orçam.', perfis: ['master'] },
@@ -1396,10 +1419,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-12 12:22 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-12 12:31 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-12 12:22 UTC';
+const VERSAO_APP = '2026-12-12 12:31 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {

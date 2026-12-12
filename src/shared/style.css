@@ -406,3 +406,24 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .ind-tend-t { font-size: .85rem; color: var(--texto-2); margin-bottom: 2px; }
 .ind-lista li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; }
 .ind-lista li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Contagens de stock ---------- */
+.estado-em-contagem { background: #e0f2fe; color: #075985; }
+.estado-para-aprovar { background: #fef3c7; color: #92400e; }
+.estado-aprovada { background: #dcf5e6; color: var(--verde); }
+.lista-item.b-em-contagem { border-left-color: #0284c7; }
+.lista-item.b-para-aprovar { border-left-color: #d97706; }
+.lista-item.b-aprovada { border-left-color: #22c55e; }
+.cont-prog { height: 8px; background: #e2e8f0; border-radius: 6px; overflow: hidden; margin-top: 6px; }
+.cont-prog div { height: 100%; background: var(--azul); }
+.cont-linha { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eef2f6; }
+.cont-linha.contada { background: linear-gradient(90deg, #f0fdf4, transparent 60%); }
+.cont-linha.recontar { background: #fdf2f8; }
+.cont-art { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.cont-art span { overflow-wrap: anywhere; font-size: .88rem; }
+.cont-qtd { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.cont-qtd input { width: 78px; text-align: right; font-size: 1.05rem; }
+.cont-res { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 0 0 auto; text-align: right; }
+.cont-sel { font-size: .78rem; display: flex; align-items: center; gap: 4px; }
+.cont-sel input { width: 18px; height: 18px; min-height: 0; }
+.acoes-col { display: flex; flex-direction: column; gap: 8px; }
