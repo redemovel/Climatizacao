@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-11 18:55 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-12 12:01 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -410,6 +410,20 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .fecho-lista li:first-child { border-top: 0; }
 .fecho-mat .tarefa { align-items: flex-start; }
 
+/* ---------- Indicadores ---------- */
+.ind-grelha { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ind-num { background: #f8fafc; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ind-num b { font-size: 1.35rem; line-height: 1.2; }
+.ind-num span { font-size: .78rem; color: var(--texto-2); }
+.ind-bom { color: var(--verde, #15803d); }
+.ind-medio { color: #b45309; }
+.ind-mau { color: #be185d; }
+.ind-sec { font-size: 1.05rem; margin: 18px 0 8px; }
+.ind-tends { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.ind-tend-t { font-size: .85rem; color: var(--texto-2); margin-bottom: 2px; }
+.ind-lista li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; }
+.ind-lista li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 </style>
 </head>
 <body class="env-dev pagina-faturacao">
@@ -448,7 +462,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-11 18:55 UTC';
+const BUILD = '2026-12-12 12:01 UTC';
 const PAGINA = 'faturacao';
 
 const FIREBASE_CONFIG = {
@@ -646,6 +660,7 @@ const ICONES = {
   faturacao: '<svg viewBox="0 0 24 24"><path d="M5 2h14v20l-2.5-1.5L14 22l-2-1.5L10 22l-2.5-1.5L5 22zm3 5v1.6h8V7zm0 4v1.6h8V11zm0 4v1.6h5V15z"/></svg>',
   contratos: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zm8 1v5h5M9 12h8v1.5H9zm0 3h8v1.5H9zm0 3h5v1.5H9z"/></svg>',
   guias: '<svg viewBox="0 0 24 24"><path d="M1 5h13v11H1zm14 4h4l4 4v3h-8zM5 19.5a2 2 0 1 1 0-.01zm13 0a2 2 0 1 1 0-.01z"/></svg>',
+  indicadores: '<svg viewBox="0 0 24 24"><path d="M3 3h2v16h16v2H3zm4 9h3v6H7zm5-5h3v11h-3zm5 3h3v8h-3z"/></svg>',
   mensagens: '<svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2zm2 5v2h12V8zm0 4v2h8v-2z"/></svg>',
   ajuda: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 17h-2v-2h2zm2.1-7.7-.9.9c-.8.7-1.2 1.3-1.2 2.8h-2v-.5c0-1.1.4-2.1 1.2-2.8l1.2-1.3a1.9 1.9 0 0 0-1.4-3.3A2 2 0 0 0 10 9H8a4 4 0 0 1 8 0c0 .9-.4 1.6-.9 2.3z"/></svg>',
   utilizadores: '<svg viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5zm0 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm0 8c2 0 6 1 6 3v.5A10 10 0 0 1 12 21a10 10 0 0 1-6-2.5V18c0-2 4-3 6-3z"/></svg>',
@@ -657,6 +672,7 @@ const MENU = [
   { id: 'registos', label: 'Compras', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'maquinas', label: 'Máquinas', curto: 'Máquinas', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'mensagens', label: 'Mensagens', curto: 'Mensag.', perfis: ['master', 'backoffice', 'tecnico'] },
+  { id: 'indicadores', label: 'Indicadores', curto: 'Indicad.', perfis: ['master', 'backoffice', 'tecnico'] },
   { id: 'contratos', label: 'Contratos', perfis: ['master', 'backoffice'] },
   { id: 'clientes', label: 'Clientes', perfis: ['master', 'backoffice'] },
   { id: 'orcamentos', label: 'Orçamentos', curto: 'Orçam.', perfis: ['master'] },
@@ -1385,10 +1401,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-11 18:55 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-12 12:01 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-11 18:55 UTC';
+const VERSAO_APP = '2026-12-12 12:01 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {

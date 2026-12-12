@@ -204,6 +204,25 @@ function gerar() {
   db['series/K123456'] = { serie: 'K123456', artigoId: 'FTXP35', ref: 'FTXP35', estado: 'guia', guiaId: 'g1', guiaNumero: '353/' + ano, folhaId: '', folhaNumero: '', uid: 'u-bo' };
   db['listas/viaturas'] = { itens: ['AV-78-ER', 'BB-86-IN'] };
   db['listas/equipa'] = { uids: ['u-bo', 'u-master', 'u-tec1', 'u-tec2'], emailsAviso: ['rbastos@redemovel.pt'] };
+  // indicadores (calculados pela PontePHC às 3h)
+  {
+    const mes = (k) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+    const p = (nome, uid, horas, dias, concl, extra = {}) => ({ nome, uid, horas, dias, concluidas: concl, comPrevista: concl, horasReais: concl * 3.4, horasPrevistas: concl * 3,
+      comRelatorio: concl - 1, comAssinatura: concl, guias: 6, guiasNoDia: 5, guiasPorGastar: 1, fechos: dias, fechosJustificados: 2, fechosHoras: horas, ...extra });
+    for (let k = 0; k < 6; k++) {
+      const joao = p('João Silva', 'u-tec1', 150 - k * 6, 20, 18 - k), pedro = p('Pedro Costa', 'u-tec2', 120 + k * 3, 18, 12 + k, { guiasPorGastar: 0 });
+      db['estatisticas/' + mes(k)] = { mes: mes(k), geradoEm: ts(new Date()), pessoas: { c_joao: joao, c_pedro: pedro },
+        totais: p('Total', '', joao.horas + pedro.horas, 22, joao.concluidas + pedro.concluidas, { dias: 38, guias: 12, guiasNoDia: 10, guiasPorGastar: 1, fechos: 38, fechosJustificados: 4 }) };
+      db[`estatisticas/${mes(k)}/tecnicos/u-tec1`] = { ...joao, mes: mes(k), geradoEm: ts(new Date()) };
+      db[`estatisticas/${mes(k)}/tecnicos/u-tec2`] = { ...pedro, mes: mes(k), geradoEm: ts(new Date()) };
+    }
+    db['estatisticas/atual'] = { geradoEm: ts(new Date()), porFaturar: 23, porFaturarEstados: { Concluida: 15, Revista: 5, AguardaNE: 3 }, porFaturarDiasMedio: 41, porFaturarMais30: 9,
+      porFaturarLista: [{ id: 'fo001', numero: 'FO-' + ano + '-0001', cliente: 'Restaurante O Moliceiro, Lda', estado: 'Concluída', tecnico: 'João Silva', dias: 412 },
+        { id: 'fo002', numero: 'FO-' + ano + '-0002', cliente: 'Clínica Dentária Sorriso', estado: 'Aguarda NE', tecnico: 'Pedro Costa', dias: 18 }],
+      pendentes: 4, pendentesMotivos: [{ motivo: 'Peças', n: 2 }, { motivo: 'Cliente', n: 1 }, { motivo: 'Orçamento', n: 1 }], pendentesLista: [{ id: 'fo003', numero: 'FO-' + ano + '-0003', cliente: 'Escola', motivo: 'Peças', tecnico: 'João Silva', dias: 12 }],
+      porAgendar: 7, emAtraso: 2 };
+    db['estatisticas/atual/privado/valores'] = { porFaturarValor: 18450.5, porEstado: { Concluida: 11000, Revista: 5200, AguardaNE: 2250.5 }, folhas: { fo001: 1260.4 }, geradoEm: ts(new Date()) };
+  }
   // guia comunicada (com código AT) do João para o cliente da fo003, com 50 m de tubo
   const c3 = clientes[2];
   db['guias/g1'] = { numero: '353/' + ano, codigoAT: '19948614006', estado: 'Comunicada', armazem: 99,

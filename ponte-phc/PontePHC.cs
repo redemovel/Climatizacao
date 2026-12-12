@@ -628,7 +628,8 @@ class Firestore
     }
 
     // Le varios documentos de uma vez; devolve so os que existem (id -> campos).
-    public Dictionary<string, Dictionary<string, object>> LerVarios(string colecao, List<string> ids)
+    // caminho: a chave do resultado é o caminho a seguir à coleção (para ids com subcoleções, ex.: «X/privado/phc»)
+    public Dictionary<string, Dictionary<string, object>> LerVarios(string colecao, List<string> ids, bool caminho = false)
     {
         Dictionary<string, Dictionary<string, object>> r = new Dictionary<string, Dictionary<string, object>>();
         if (ids.Count == 0) return r;
@@ -652,7 +653,9 @@ class Firestore
             string nome = Json.Campo(doc, "name");
             object campos;
             doc.TryGetValue("fields", out campos);
-            r[nome.Substring(nome.LastIndexOf('/') + 1)] = (campos as Dictionary<string, object>) ?? new Dictionary<string, object>();
+            string marca = "/documents/" + colecao + "/";
+            string chave = caminho && nome.IndexOf(marca) >= 0 ? nome.Substring(nome.IndexOf(marca) + marca.Length) : nome.Substring(nome.LastIndexOf('/') + 1);
+            r[chave] = (campos as Dictionary<string, object>) ?? new Dictionary<string, object>();
         }
         return r;
     }
@@ -713,6 +716,25 @@ class Firestore
                    Json.Texto(campo) + "},\"op\":\"NOT_EQUAL\",\"value\":{\"stringValue\":" + Json.Texto(valor) + "}}},\"limit\":" + max + "}}";
         return CorrerConsulta(colecao, q);
     }
+    // Consulta com seleção de campos (menos dados): filtro em JSON do Firestore (ou null para todos)
+    public List<KeyValuePair<string, Dictionary<string, object>>> ConsultarSel(string colecao, string filtro, string[] campos, int max)
+    {
+        StringBuilder sel = new StringBuilder();
+        foreach (string c in campos) { if (sel.Length > 0) sel.Append(','); sel.Append("{\"fieldPath\":").Append(Json.Texto(c)).Append('}'); }
+        string q = "{\"structuredQuery\":{\"select\":{\"fields\":[" + sel + "]},\"from\":[{\"collectionId\":" + Json.Texto(colecao) + "}]" +
+                   (filtro != null ? ",\"where\":" + filtro : "") + ",\"limit\":" + max + "}}";
+        return CorrerConsulta(colecao, q);
+    }
+    public static string FiltroDataDesde(string campo, DateTime desde)
+    {
+        return "{\"fieldFilter\":{\"field\":{\"fieldPath\":" + Json.Texto(campo) + "},\"op\":\"GREATER_THAN_OR_EQUAL\",\"value\":{\"timestampValue\":" +
+               Json.Texto(desde.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture)) + "}}}";
+    }
+    public static string FiltroIgual(string campo, string valor)
+    {
+        return "{\"fieldFilter\":{\"field\":{\"fieldPath\":" + Json.Texto(campo) + "},\"op\":\"EQUAL\",\"value\":{\"stringValue\":" + Json.Texto(valor) + "}}}";
+    }
+
     // campo numérico diferente de zero (inteiro ou decimal)
     public List<KeyValuePair<string, Dictionary<string, object>>> ConsultarNaoZero(string colecao, string campo, int max)
     {
@@ -5223,6 +5245,290 @@ class Motor
         catch (Exception e) { Log.Erro("Escrita " + (prod ? "PRODUCAO" : "TESTE") + ": " + e.Message); return 0; }
     }
 
+    // ================= Indicadores (dashboard): calculados uma vez por dia (HoraIndicadores, 3h por omissão) =================
+    // estatisticas/{AAAA-MM}: equipa no mês (staff) · estatisticas/{AAAA-MM}/tecnicos/{uid}: cada técnico (o próprio)
+    // estatisticas/atual: trabalho por faturar, folhas paradas, agenda (staff) · estatisticas/atual/privado/valores (Master)
+    public bool HoraDosIndicadores()
+    {
+        DateTime agora = DateTime.Now;
+        if (agora.Hour < cfg.GetInt("HoraIndicadores", 3)) return false;
+        string f = Path.Combine(cfg.Pasta, "estado_indicadores.txt");
+        string ultimo = File.Exists(f) ? File.ReadAllText(f).Trim() : "";
+        return ultimo != agora.ToString("yyyy-MM-dd");
+    }
+    class Pessoa
+    {
+        public string Nome = "", Uid = "";
+        public decimal Horas, HorasReais, HorasPrevistas, FechosHoras;
+        public HashSet<string> Dias = new HashSet<string>();
+        public int DiasPessoa = -1;   // totais: soma dos dias de cada pessoa (para a média por pessoa e dia)
+        public int Concluidas, ComPrevista, ComRelatorio, ComAssinatura, Guias, GuiasNoDia, GuiasPorGastar, Fechos, FechosJustificados;
+        public void Escrever(Documento d)
+        {
+            d.Texto("nome", Nome); d.Texto("uid", Uid);
+            d.Decimal("horas", Math.Round(Horas, 2)); d.Inteiro("dias", DiasPessoa >= 0 ? DiasPessoa : Dias.Count);
+            d.Inteiro("concluidas", Concluidas); d.Inteiro("comPrevista", ComPrevista);
+            d.Decimal("horasReais", Math.Round(HorasReais, 2)); d.Decimal("horasPrevistas", Math.Round(HorasPrevistas, 2));
+            d.Inteiro("comRelatorio", ComRelatorio); d.Inteiro("comAssinatura", ComAssinatura);
+            d.Inteiro("guias", Guias); d.Inteiro("guiasNoDia", GuiasNoDia); d.Inteiro("guiasPorGastar", GuiasPorGastar);
+            d.Inteiro("fechos", Fechos); d.Inteiro("fechosJustificados", FechosJustificados); d.Decimal("fechosHoras", Math.Round(FechosHoras, 2));
+        }
+    }
+    static decimal NumE(Dictionary<string, object> m, string k) { object v; return m != null && m.TryGetValue(k, out v) && v is decimal ? (decimal)v : 0m; }
+    static string TxtE(Dictionary<string, object> m, string k) { object v; return m != null && m.TryGetValue(k, out v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : ""; }
+    static DateTime? DataE(Dictionary<string, object> m, string k) { object v; return m != null && m.TryGetValue(k, out v) && v is DateTime ? (DateTime?)(DateTime)v : null; }
+    static List<object> ListaE(Dictionary<string, object> m, string k) { object v; return m != null && m.TryGetValue(k, out v) ? v as List<object> ?? new List<object>() : new List<object>(); }
+    static Dictionary<string, object> Plano(Dictionary<string, object> raw)
+    {
+        Dictionary<string, object> r = new Dictionary<string, object>();
+        foreach (KeyValuePair<string, object> kv in raw) r[kv.Key] = EscritaTeste.FS(kv.Value);
+        return r;
+    }
+    // Ultima mudança para um estado (historico[].estado/em)
+    static DateTime? QuandoEstado(Dictionary<string, object> f, string estado)
+    {
+        DateTime? q = null;
+        foreach (object o in ListaE(f, "historico"))
+        {
+            Dictionary<string, object> h = o as Dictionary<string, object>;
+            if (TxtE(h, "estado") == estado) { DateTime? e = DataE(h, "em"); if (e.HasValue) q = e; }
+        }
+        return q;
+    }
+
+    public List<string> CicloIndicadores(int meses)
+    {
+        List<string> o = new List<string>();
+        if (fs == null) fs = new Firestore(cfg);
+        DateTime hoje = DateTime.Today;
+        DateTime inicio = new DateTime(hoje.Year, hoje.Month, 1).AddMonths(-(Math.Max(1, meses) - 1));
+        // colaboradores (equipa dos tempos) -> uid
+        Dictionary<string, Pessoa> modelo = new Dictionary<string, Pessoa>();
+        Dictionary<string, string> chavePorUid = new Dictionary<string, string>();
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarSel("colaboradores", null, new[] { "nome", "uid", "ativo" }, 500))
+        {
+            Dictionary<string, object> c = Plano(kv.Value);
+            Pessoa p = new Pessoa { Nome = TxtE(c, "nome"), Uid = TxtE(c, "uid") };
+            modelo[kv.Key] = p;
+            if (p.Uid != "") chavePorUid[p.Uid] = kv.Key;
+        }
+        Dictionary<string, Dictionary<string, Pessoa>> porMes = new Dictionary<string, Dictionary<string, Pessoa>>();
+        Func<DateTime, string, string, Pessoa> pessoa = (quando, chave, nome) =>
+        {
+            string mes = quando.ToString("yyyy-MM");
+            Dictionary<string, Pessoa> m;
+            if (!porMes.TryGetValue(mes, out m)) { m = new Dictionary<string, Pessoa>(); porMes[mes] = m; }
+            Pessoa p;
+            if (!m.TryGetValue(chave, out p))
+            {
+                Pessoa b; modelo.TryGetValue(chave, out b);
+                p = new Pessoa { Nome = b != null ? b.Nome : nome, Uid = b != null ? b.Uid : (chave.StartsWith("uid:") ? chave.Substring(4) : "") };
+                m[chave] = p;
+            }
+            if (p.Nome == "" && nome != "") p.Nome = nome;
+            return p;
+        };
+        Func<string, string> chaveUid = uid => chavePorUid.ContainsKey(uid) ? chavePorUid[uid] : "uid:" + uid;
+        for (DateTime m = inicio; m <= hoje; m = m.AddMonths(1)) if (!porMes.ContainsKey(m.ToString("yyyy-MM"))) porMes[m.ToString("yyyy-MM")] = new Dictionary<string, Pessoa>();
+
+        // ---- folhas alteradas desde o início do período (tempos e conclusões desses meses)
+        List<KeyValuePair<string, Dictionary<string, object>>> folhas = fs.ConsultarSel("folhas", Firestore.FiltroDataDesde("atualizadoEm", inicio),
+            new[] { "numero", "estado", "tecnicoUid", "tecnicoNome", "duracaoPrevista", "tempos", "historico", "relatorio", "assinatura.em", "assinatura.ausente" }, 10000);
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in folhas)
+        {
+            Dictionary<string, object> f = Plano(kv.Value);
+            decimal real = 0;
+            foreach (object ot in ListaE(f, "tempos"))
+            {
+                Dictionary<string, object> t = ot as Dictionary<string, object>;
+                DateTime? dt = DataE(t, "data");
+                decimal h = NumE(t, "horas");
+                real += h;
+                if (!dt.HasValue || dt.Value < inicio || h <= 0) continue;
+                List<object> eq = ListaE(t, "equipa");
+                if (eq.Count == 0) { string u = TxtE(t, "uid"); if (u != "") { Pessoa p = pessoa(dt.Value, chaveUid(u), ""); p.Horas += h; p.Dias.Add(dt.Value.ToString("yyyy-MM-dd")); } continue; }
+                foreach (object oe in eq)
+                {
+                    Dictionary<string, object> e = oe as Dictionary<string, object>;
+                    string id = TxtE(e, "id");
+                    if (id == "") continue;
+                    Pessoa p = pessoa(dt.Value, id, TxtE(e, "nome"));
+                    p.Horas += h; p.Dias.Add(dt.Value.ToString("yyyy-MM-dd"));
+                }
+            }
+            DateTime? conc = QuandoEstado(f, "Concluída");
+            string tec = TxtE(f, "tecnicoUid");
+            if (conc.HasValue && conc.Value >= inicio && tec != "")
+            {
+                Pessoa p = pessoa(conc.Value, chaveUid(tec), TxtE(f, "tecnicoNome"));
+                p.Concluidas++;
+                decimal prev = NumE(f, "duracaoPrevista");
+                if (prev > 0 && real > 0) { p.ComPrevista++; p.HorasReais += real; p.HorasPrevistas += prev; }
+                if (TxtE(f, "relatorio").Trim() != "") p.ComRelatorio++;
+                object ass; if (f.TryGetValue("assinatura", out ass) && ass is Dictionary<string, object> && ((Dictionary<string, object>)ass).ContainsKey("em") && TxtE((Dictionary<string, object>)ass, "ausente") != "True") p.ComAssinatura++;
+            }
+        }
+        o.Add(folhas.Count + " folhas lidas.");
+
+        // ---- guias que saíram no período
+        List<KeyValuePair<string, Dictionary<string, object>>> guias = fs.ConsultarSel("guias", Firestore.FiltroDataDesde("dataSaida", inicio),
+            new[] { "tecnicoUid", "tecnicoNome", "estado", "dataSaida", "linhas", "historico" }, 5000);
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in guias)
+        {
+            Dictionary<string, object> g = Plano(kv.Value);
+            DateTime? saida = DataE(g, "dataSaida");
+            string est = TxtE(g, "estado"), tec = TxtE(g, "tecnicoUid");
+            if (!saida.HasValue || tec == "" || est == "Anulada" || est == "Por comunicar") continue;
+            Pessoa p = pessoa(saida.Value, chaveUid(tec), TxtE(g, "tecnicoNome"));
+            p.Guias++;
+            DateTime? fech = QuandoEstado(g, "Fechada");
+            if (fech.HasValue && fech.Value.Date <= saida.Value.Date.AddDays(1)) p.GuiasNoDia++;
+            if (est == "Comunicada" && saida.Value.Date < hoje)
+                foreach (object ol in ListaE(g, "linhas"))
+                {
+                    Dictionary<string, object> l = ol as Dictionary<string, object>;
+                    if (NumE(l, "qtd") - NumE(l, "consumido") - NumE(l, "devolvido") > 0.0005m) { p.GuiasPorGastar++; break; }
+                }
+        }
+        o.Add(guias.Count + " guias lidas.");
+
+        // ---- fechos do dia
+        List<KeyValuePair<string, Dictionary<string, object>>> fechos = fs.ConsultarSel("fechos", Firestore.FiltroDataDesde("criadoEm", inicio),
+            new[] { "uid", "nome", "dia", "horas", "justificacao" }, 5000);
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in fechos)
+        {
+            Dictionary<string, object> fc = Plano(kv.Value);
+            DateTime dia;
+            if (!DateTime.TryParseExact(TxtE(fc, "dia"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out dia) || dia < inicio) continue;
+            string u = TxtE(fc, "uid"); if (u == "") continue;
+            Pessoa p = pessoa(dia, chaveUid(u), TxtE(fc, "nome"));
+            p.Fechos++; p.FechosHoras += NumE(fc, "horas");
+            if (TxtE(fc, "justificacao").Trim() != "") p.FechosJustificados++;
+        }
+        o.Add(fechos.Count + " fechos lidos.");
+
+        // ---- gravar por mês
+        foreach (KeyValuePair<string, Dictionary<string, Pessoa>> mes in porMes)
+        {
+            Documento d = new Documento { Id = mes.Key };
+            d.Texto("mes", mes.Key); d.Data("geradoEm", DateTime.Now);
+            Documento pes = new Documento();
+            Pessoa tot = new Pessoa { Nome = "Total", DiasPessoa = 0 };
+            List<Documento> tecs = new List<Documento>();
+            foreach (KeyValuePair<string, Pessoa> kv in mes.Value)
+            {
+                Pessoa p = kv.Value;
+                if (p.Horas == 0 && p.Concluidas == 0 && p.Guias == 0 && p.Fechos == 0) continue;
+                Documento x = new Documento(); p.Escrever(x);
+                pes.Mapa(Regex.Replace(kv.Key, @"[^A-Za-z0-9_]", "_"), x);
+                tot.Horas += p.Horas; tot.Concluidas += p.Concluidas; tot.ComPrevista += p.ComPrevista; tot.HorasReais += p.HorasReais; tot.HorasPrevistas += p.HorasPrevistas;
+                tot.ComRelatorio += p.ComRelatorio; tot.ComAssinatura += p.ComAssinatura; tot.Guias += p.Guias; tot.GuiasNoDia += p.GuiasNoDia; tot.GuiasPorGastar += p.GuiasPorGastar;
+                tot.Fechos += p.Fechos; tot.FechosJustificados += p.FechosJustificados; tot.FechosHoras += p.FechosHoras;
+                tot.DiasPessoa += p.Dias.Count;
+                if (p.Uid != "") { Documento t = new Documento { Id = p.Uid }; p.Escrever(t); t.Texto("mes", mes.Key); t.Data("geradoEm", DateTime.Now); tecs.Add(t); }
+            }
+            d.Mapa("pessoas", pes);
+            Documento td = new Documento(); tot.Escrever(td); d.Mapa("totais", td);
+            fs.Gravar("estatisticas", new List<Documento> { d });
+            if (tecs.Count > 0) fs.Gravar("estatisticas/" + mes.Key + "/tecnicos", tecs);
+        }
+        o.Add(porMes.Count + " mes(es) gravados.");
+
+        // ---- situação atual: por faturar, paradas, agenda
+        DateTime agora = DateTime.Now;
+        string[] camposA = new[] { "numero", "clienteNome", "estado", "tecnicoNome", "estadoAlteradoEm", "historico", "pendencia", "dataPrevista", "origem" };
+        Documento at = new Documento { Id = "atual" };
+        at.Data("geradoEm", agora);
+        List<Dictionary<string, object>> porFat = new List<Dictionary<string, object>>();
+        Documento porEst = new Documento();
+        foreach (string est in new[] { "Concluída", "Revista", "Aguarda NE" })
+        {
+            List<KeyValuePair<string, Dictionary<string, object>>> l = fs.ConsultarSel("folhas", Firestore.FiltroIgual("estado", est), camposA, 5000);
+            porEst.Inteiro(est.Replace("í", "i").Replace(" ", ""), l.Count);
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in l) { Dictionary<string, object> f = Plano(kv.Value); f["_id"] = kv.Key; porFat.Add(f); }
+        }
+        Func<Dictionary<string, object>, int> dias = f =>
+        {
+            DateTime? e = DataE(f, "estadoAlteradoEm") ?? QuandoEstado(f, TxtE(f, "estado"));
+            return e.HasValue ? Math.Max(0, (int)(agora - e.Value).TotalDays) : 0;
+        };
+        porFat.Sort((a, b) => dias(b).CompareTo(dias(a)));
+        at.Inteiro("porFaturar", porFat.Count);
+        at.Mapa("porFaturarEstados", porEst);
+        int soma = 0, mais30 = 0; foreach (Dictionary<string, object> f in porFat) { int dd = dias(f); soma += dd; if (dd > 30) mais30++; }
+        at.Inteiro("porFaturarDiasMedio", porFat.Count > 0 ? soma / porFat.Count : 0);
+        at.Inteiro("porFaturarMais30", mais30);
+        List<Documento> lf = new List<Documento>();
+        foreach (Dictionary<string, object> f in porFat.GetRange(0, Math.Min(40, porFat.Count)))
+        {
+            Documento x = new Documento();
+            x.Texto("id", TxtE(f, "_id")); x.Texto("numero", TxtE(f, "numero")); x.Texto("cliente", TxtE(f, "clienteNome"));
+            x.Texto("estado", TxtE(f, "estado")); x.Texto("tecnico", TxtE(f, "tecnicoNome")); x.Inteiro("dias", dias(f));
+            lf.Add(x);
+        }
+        at.ListaMapas("porFaturarLista", lf);
+        // paradas: Pendente por motivo
+        List<KeyValuePair<string, Dictionary<string, object>>> pend = fs.ConsultarSel("folhas", Firestore.FiltroIgual("estado", "Pendente"), camposA, 3000);
+        Dictionary<string, int> motivos = new Dictionary<string, int>();
+        List<Dictionary<string, object>> pl = new List<Dictionary<string, object>>();
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in pend)
+        {
+            Dictionary<string, object> f = Plano(kv.Value); f["_id"] = kv.Key; pl.Add(f);
+            object pe; string mot = f.TryGetValue("pendencia", out pe) ? TxtE(pe as Dictionary<string, object>, "motivo") : "";
+            if (mot == "") mot = "Outro";
+            motivos[mot] = (motivos.ContainsKey(mot) ? motivos[mot] : 0) + 1;
+        }
+        pl.Sort((a, b) => dias(b).CompareTo(dias(a)));
+        at.Inteiro("pendentes", pend.Count);
+        List<Documento> pm = new List<Documento>();
+        foreach (KeyValuePair<string, int> kv in motivos) { Documento x = new Documento(); x.Texto("motivo", kv.Key); x.Inteiro("n", kv.Value); pm.Add(x); }
+        at.ListaMapas("pendentesMotivos", pm);
+        List<Documento> lp = new List<Documento>();
+        foreach (Dictionary<string, object> f in pl.GetRange(0, Math.Min(20, pl.Count)))
+        {
+            Documento x = new Documento();
+            object pe; string mot = f.TryGetValue("pendencia", out pe) ? TxtE(pe as Dictionary<string, object>, "motivo") : "";
+            x.Texto("id", TxtE(f, "_id")); x.Texto("numero", TxtE(f, "numero")); x.Texto("cliente", TxtE(f, "clienteNome"));
+            x.Texto("motivo", mot); x.Texto("tecnico", TxtE(f, "tecnicoNome")); x.Inteiro("dias", dias(f));
+            lp.Add(x);
+        }
+        at.ListaMapas("pendentesLista", lp);
+        // agenda: por agendar e agendadas em atraso
+        at.Inteiro("porAgendar", fs.ConsultarSel("folhas", Firestore.FiltroIgual("estado", "Por agendar"), new[] { "estado" }, 3000).Count);
+        int atraso = 0;
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarSel("folhas", Firestore.FiltroIgual("estado", "Agendada"), new[] { "dataPrevista" }, 3000))
+        { DateTime? dp = DataE(Plano(kv.Value), "dataPrevista"); if (dp.HasValue && dp.Value.Date < hoje) atraso++; }
+        at.Inteiro("emAtraso", atraso);
+        fs.Gravar("estatisticas", new List<Documento> { at });
+        // valores (Master): total de venda do PHC das folhas por faturar
+        decimal total = 0; Documento vEst = new Documento(); Documento vFol = new Documento();
+        Dictionary<string, decimal> porE = new Dictionary<string, decimal>();
+        List<string> ids = new List<string>();
+        foreach (Dictionary<string, object> f in porFat) ids.Add(TxtE(f, "_id") + "/privado/phc");
+        for (int i = 0; i < ids.Count; i += 100)
+        {
+            Dictionary<string, Dictionary<string, object>> pv = fs.LerVarios("folhas", ids.GetRange(i, Math.Min(100, ids.Count - i)), true);
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in pv)
+            {
+                decimal v; decimal.TryParse(Firestore.Valor(kv.Value, "totalVenda"), NumberStyles.Any, CultureInfo.InvariantCulture, out v);
+                string fid = kv.Key.Split('/')[0];
+                total += v;
+                Dictionary<string, object> f = porFat.Find(x => TxtE(x, "_id") == fid);
+                string est = f != null ? TxtE(f, "estado").Replace("í", "i").Replace(" ", "") : "";
+                porE[est] = (porE.ContainsKey(est) ? porE[est] : 0) + v;
+                if (f != null && porFat.IndexOf(f) < 40) vFol.Decimal(Regex.Replace(fid, @"[^A-Za-z0-9_]", "_"), v);
+            }
+        }
+        foreach (KeyValuePair<string, decimal> kv in porE) vEst.Decimal(kv.Key, kv.Value);
+        Documento pvd = new Documento { Id = "atual/privado/valores" };
+        pvd.Decimal("porFaturarValor", total); pvd.Mapa("porEstado", vEst); pvd.Mapa("folhas", vFol); pvd.Data("geradoEm", agora);
+        fs.Gravar("estatisticas", new List<Documento> { pvd });
+        o.Add("Situacao atual: " + porFat.Count + " por faturar, " + pend.Count + " pendentes.");
+        File.WriteAllText(Path.Combine(cfg.Pasta, "estado_indicadores.txt"), hoje.ToString("yyyy-MM-dd"));
+        Log.Info("Indicadores: " + string.Join(" ", o.ToArray()));
+        return o;
+    }
+
     // Horário de trabalho (2.a a 6.a, HorarioInicio–HorarioFim): campainha mais frequente
     public int CampainhaSegundos { get { return Math.Max(5, cfg.GetInt("CampainhaSegundos", 15)); } }
     public int CampainhaForaSegundos { get { return Math.Max(15, cfg.GetInt("CampainhaForaSegundos", 300)); } }
@@ -5852,6 +6158,8 @@ class Servico : ServiceBase
                             }
                         }
                         if (agora >= proxPropostas) { proxPropostas = agora.AddMinutes(horario ? 2 : 5); m.CicloPropostas(); }
+                        // indicadores (dashboard): uma vez por dia, a partir das 3h (HoraIndicadores)
+                        if (m.HoraDosIndicadores()) { try { m.CicloIndicadores(2); } catch (Exception e) { Log.Erro("Indicadores: " + e.Message); File.WriteAllText(Path.Combine(cfg.Pasta, "estado_indicadores.txt"), DateTime.Today.ToString("yyyy-MM-dd")); } }
                     }
                 }
             }
@@ -6223,6 +6531,13 @@ static class Programa
                 string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "modelo_" + serie + ".txt");
                 File.WriteAllLines(f, r.ToArray(), Encoding.UTF8);
                 Console.WriteLine("Gravado em " + f + " (" + r.Count + " linhas). Nada foi alterado no PHC.");
+                return 0;
+            }
+            if (cmd == "/indicadores")
+            {
+                // calcula já os indicadores; /indicadores 12 recalcula os últimos 12 meses (por omissão 2: este e o anterior)
+                int nm = args.Length >= 2 ? (int)Numero(args[1]) : 2;
+                foreach (string v in m.CicloIndicadores(nm)) Console.WriteLine(v);
                 return 0;
             }
             if (cmd == "/reservas" && args.Length >= 2)

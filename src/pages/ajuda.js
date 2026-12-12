@@ -39,6 +39,13 @@ const SECCOES = [
       <li>Ao carregar em «Confirmar e enviar», o Master recebe um email com o resumo. Só aparece uma vez por dia.</li>
     </ul>` },
 
+  { id: 'indicadores', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Indicadores', html: `
+    <ul>
+      <li>Menu <b>Indicadores</b>: os números do mês, calculados todos os dias às <b>3h</b> (o que fizer hoje aparece amanhã). Escolha o mês em cima.</li>
+      <li><b>Técnico:</b> vê só os seus números — horas registadas e média por dia, folhas concluídas, duração real vs prevista, folhas com relatório e com assinatura, guias fechadas no dia e com material por gastar, fechos do dia.</li>
+      <li><b>Escritório:</b> vê a equipa (total e cada pessoa) e a situação de hoje: <b>trabalho por faturar</b> (as mais antigas primeiro), <b>pendentes</b> por motivo, folhas por agendar e em atraso. Os valores em euros só o Master vê.</li>
+      <li>Cores: verde = bem; laranja = a vigiar; rosa = a corrigir. Carregue no n.º de uma folha para a abrir.</li>
+    </ul>` },
   { id: 'documentos', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Documentos na folha de obra', html: `
     <ul>
       <li>No quadro <b>Documentos</b> da folha, carregue em <b>+ Documento</b> e escolha um ou vários ficheiros: fotografia de uma peça, manual de instruções, projeto, PDF, Word, Excel… (até 25 MB cada). No telemóvel pode tirar a fotografia na hora.</li>

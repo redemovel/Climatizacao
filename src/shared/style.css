@@ -392,3 +392,17 @@ body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
 .fecho-lista li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
 .fecho-lista li:first-child { border-top: 0; }
 .fecho-mat .tarefa { align-items: flex-start; }
+
+/* ---------- Indicadores ---------- */
+.ind-grelha { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ind-num { background: #f8fafc; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ind-num b { font-size: 1.35rem; line-height: 1.2; }
+.ind-num span { font-size: .78rem; color: var(--texto-2); }
+.ind-bom { color: var(--verde, #15803d); }
+.ind-medio { color: #b45309; }
+.ind-mau { color: #be185d; }
+.ind-sec { font-size: 1.05rem; margin: 18px 0 8px; }
+.ind-tends { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.ind-tend-t { font-size: .85rem; color: var(--texto-2); margin-bottom: 2px; }
+.ind-lista li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; }
+.ind-lista li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

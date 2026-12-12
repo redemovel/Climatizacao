@@ -162,7 +162,7 @@ teste('sessão: sem login, páginas internas redirecionam para o login', async (
 // =====================================================================
 // MENU POR PERFIL
 // =====================================================================
-for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'ajuda']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'contratos', 'clientes', 'ajuda']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'ajuda']]]) {
+for (const [quem, menus] of [['master', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'ajuda']], ['backoffice', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'contratos', 'clientes', 'ajuda']], ['tecnico1', ['agenda', 'folhas', 'guias', 'registos', 'maquinas', 'mensagens', 'indicadores', 'ajuda']]]) {
   teste(`menu: ${quem} vê ${menus.join(', ')}`, async () => {
     const { ctx, page } = await contexto();
     await entrar(page, quem);
@@ -1196,6 +1196,49 @@ teste('guias técnico: sem o índice composto na base de dados, a lista abre na 
   await page.waitForSelector('#lista [data-id="g1"]');
   igual(await contar(page, '#lista .vazio'), 0, 'sem «Falta um índice»');
   semErros(page); await ctx.close();
+});
+
+teste('indicadores: Master vê equipa, por faturar e valores; backoffice sem valores; técnico só os seus', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'master');
+    await page.goto(BASE + '/indicadores.html');
+    await page.waitForSelector('#cartaoFaturar');
+    const t = await page.textContent('#conteudo');
+    assert(t.includes('Trabalho por faturar') && t.includes('18450') === false && /18\s?451\s?€|18\s?450/.test(t), 'valor por faturar (Master): ' + t.slice(0, 300));
+    assert(t.includes('João Silva') && t.includes('Pedro Costa') && t.includes('Total da equipa'), 'equipa');
+    assert(t.includes('Peças 2'), 'pendentes por motivo');
+    await semOverflow(page, 'indicadores master ' + vp.width);
+    await captura(page, 'indicadores-master-' + vp.width);
+    // mês anterior: sem «por faturar» (é a situação de hoje)
+    const ant = await page.$eval('#fMes', (s) => s.options[1].value);
+    await page.selectOption('#fMes', ant);
+    await page.waitForFunction(() => !document.querySelector('#cartaoFaturar'));
+    assert((await page.textContent('#conteudo')).includes('João Silva'), 'mês anterior');
+    semErros(page); await ctx.close();
+  }
+  { const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+    await entrar(page, 'backoffice');
+    await page.goto(BASE + '/indicadores.html');
+    await page.waitForSelector('#cartaoFaturar');
+    assert(!(await page.textContent('#conteudo')).includes('€'), 'backoffice não vê euros');
+    semErros(page); await ctx.close(); }
+  { const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+    await entrar(page, 'tecnico1');
+    await page.goto(BASE + '/indicadores.html');
+    await page.waitForSelector('.ind-pessoa');
+    const t = await page.textContent('#conteudo');
+    assert(t.includes('O meu mês') && !t.includes('Pedro Costa') && !t.includes('por faturar'), 'técnico só os seus');
+    await captura(page, 'indicadores-tecnico-375');
+    const r = await page.evaluate(async () => {
+      const fs = await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js');
+      const d = new Date(); const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const a = await fs.getDoc(fs.doc(fs.getFirestore(), 'estatisticas', m, 'tecnicos', 'u-tec2')).then(() => 'ok', (e) => e.code);
+      const b = await fs.getDoc(fs.doc(fs.getFirestore(), 'estatisticas', m)).then(() => 'ok', (e) => e.code);
+      return a + ' ' + b;
+    });
+    igual(r, 'permission-denied permission-denied', 'técnico não lê os dos colegas nem os da equipa');
+    semErros(page); await ctx.close(); }
 });
 
 teste('n.º de série: importar equipamento da guia pelo n.º de série; não se repete', async () => {

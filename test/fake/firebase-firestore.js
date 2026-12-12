@@ -188,6 +188,10 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (mm) { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('mensagens'); }
   if (colecao === 'conversas') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('conversas'); }
   if (colecao === 'avisos') { if (STAFF.includes(s.perfil)) return; negar('avisos'); }
+  // indicadores: estatisticas (staff); /tecnicos/{uid} o próprio; /privado só master
+  if (/^estatisticas\/[^/]+\/privado$/.test(colecao)) { if (s.perfil === 'master') return; negar('estatisticas privado'); }
+  if (/^estatisticas\/[^/]+\/tecnicos$/.test(colecao)) { if (STAFF.includes(s.perfil)) return; if (!consulta && s.perfil === 'tecnico' && id === s.uid) return; negar('estatisticas técnico'); }
+  if (colecao === 'estatisticas') { if (STAFF.includes(s.perfil)) return; negar('estatisticas'); }
   if (colecao === 'fechos') { if (STAFF.includes(s.perfil)) return; if (!consulta && ['master', 'backoffice', 'tecnico'].includes(s.perfil) && new RegExp('^' + s.uid + '_').test(id || '')) return; negar('fechos'); }
   if (colecao === 'dispositivos') { if (!consulta && docRaw && docRaw.uid === s.uid) return; if (!docRaw && !consulta) return; negar('dispositivos'); }
   if (colecao === 'orcamentos') { if (s.perfil === 'master') return; negar('orçamentos só master'); }
@@ -540,7 +544,7 @@ export async function getDoc(ref) {
   const db = lerDB();
   const [col, id] = [ref.parent.path, ref.id];
   if (ref.path.includes('/privado/')) { if (sessaoAtual(db).perfil !== 'master') negar('privado só master'); }
-  else regraLer(db, col.split('/')[0], id, db[ref.path], null);
+  else regraLer(db, col.startsWith('estatisticas/') ? col : col.split('/')[0], id, db[ref.path], null);
   contarLeituras(1);
   return snapDoc(ref.path, db[ref.path]);
 }

@@ -96,3 +96,8 @@ CAMPAINHA (guias, compras, emails e avisos tratados logo)
     HorarioInicio=8
     HorarioFim=20
   O codigo AT e procurado de 10 em 10 s so enquanto ha guia gravada no PHC a espera.
+
+INDICADORES (pagina Indicadores da plataforma)
+  A ponte calcula os indicadores uma vez por dia, a partir das 3h (opcional no PontePHC.ini: HoraIndicadores=3).
+  PontePHC.exe /indicadores       calcula ja (este mes e o anterior)
+  PontePHC.exe /indicadores 12    recalcula os ultimos 12 meses

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-11 — «campainha» da PontePHC (controlo/campainha): toda a equipa toca-a ao criar guias, compras, emails ou avisos
+// Atualizado: 2026-12-12 — Indicadores (estatisticas: staff; /tecnicos/{uid}: o próprio técnico; /privado: só Master)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -548,6 +548,22 @@ service cloud.firestore {
             && request.resource.data.respostaNota is string && request.resource.data.respostaNota.size() <= 1000
             && request.resource.data.respostaNE is string && request.resource.data.respostaNE.size() <= 60
             && request.resource.data.respondidoEm == request.time && request.resource.data.notificar == 'sim');
+    }
+
+    // ---------- Indicadores (dashboard): calculados pela PontePHC às 3h; ninguém escreve pela plataforma ----------
+    match /estatisticas/{id} {
+      allow read: if eStaff();
+      allow write: if false;
+      // cada técnico vê só os seus números
+      match /tecnicos/{uid} {
+        allow read: if eStaff() || (ativo() && request.auth.uid == uid);
+        allow write: if false;
+      }
+      // valores em euros: só o Master
+      match /privado/{doc} {
+        allow read: if eMaster();
+        allow write: if false;
+      }
     }
 
     // ---------- Pedido de sincronização imediata com o PHC (a PontePHC responde) ----------
