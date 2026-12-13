@@ -208,7 +208,7 @@ function gerar() {
   {
     const mes = (k) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
     const p = (nome, uid, horas, dias, concl, extra = {}) => ({ nome, uid, horas, dias, concluidas: concl, comPrevista: concl, horasReais: concl * 3.4, horasPrevistas: concl * 3,
-      comRelatorio: concl - 1, comAssinatura: concl, guias: 6, guiasNoDia: 5, guiasPorGastar: 1, fechos: dias, fechosJustificados: 2, fechosHoras: horas, ...extra });
+      previstas: concl + 4, comRelatorio: concl - 1, comAssinatura: concl, guias: 6, guiasNoDia: 5, guiasPorGastar: 1, fechos: dias, fechosJustificados: 2, fechosHoras: horas, ...extra });
     for (let k = 0; k < 6; k++) {
       const joao = p('João Silva', 'u-tec1', 150 - k * 6, 20, 18 - k), pedro = p('Pedro Costa', 'u-tec2', 120 + k * 3, 18, 12 + k, { guiasPorGastar: 0 });
       db['estatisticas/' + mes(k)] = { mes: mes(k), geradoEm: ts(new Date()), pessoas: { c_joao: joao, c_pedro: pedro },

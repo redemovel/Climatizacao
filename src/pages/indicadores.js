@@ -43,7 +43,7 @@ function blocoPessoa(p, titulo, total = false) {
     <div class="ind-grelha">
       <div class="ind-num"><b>${num(p.horas, 1)} h</b><span>horas registadas</span></div>
       <div class="ind-num"><b class="${media ? (media >= 7.5 ? 'ind-bom' : media >= 6 ? 'ind-medio' : 'ind-mau') : ''}">${media ? num(media, 1) + ' h' : '—'}</b><span>${total ? `média por pessoa e dia (${num(p.dias)} dias de trabalho)` : `média por dia (${num(p.dias)} dias)`}</span></div>
-      <div class="ind-num"><b>${num(p.concluidas)}</b><span>folhas concluídas</span></div>
+      <div class="ind-num"><b>${num(p.concluidas)}</b><span>folhas concluídas${p.previstas ? ` (${num(p.previstas)} previstas no mês)` : ''}</span></div>
       <div class="ind-num"><b class="${desvio === null ? '' : Math.abs(desvio) <= 15 ? 'ind-bom' : Math.abs(desvio) <= 35 ? 'ind-medio' : 'ind-mau'}">${desvio === null ? '—' : (desvio > 0 ? '+' : '') + desvio + '%'}</b><span>duração real vs prevista${p.comPrevista ? ` (${num(p.comPrevista)} folhas)` : ''}</span></div>
       <div class="ind-num"><b class="${cor(p.comRelatorio, p.concluidas)}">${pct(p.comRelatorio, p.concluidas)}</b><span>com relatório</span></div>
       <div class="ind-num"><b class="${cor(p.comAssinatura, p.concluidas)}">${pct(p.comAssinatura, p.concluidas)}</b><span>com assinatura do cliente</span></div>
@@ -54,35 +54,76 @@ function blocoPessoa(p, titulo, total = false) {
   </div>`;
 }
 
-// Um só gráfico, um só eixo de meses (contínuo, desde o primeiro mês com dados; mínimo 3, máximo 12):
-// em cada mês duas barras lado a lado — horas registadas e folhas concluídas — cada uma com o valor por cima.
+// Um só gráfico, um só eixo de meses (contínuo, desde o primeiro mês com dados; mínimo 3; até 6 no telemóvel e 12 no computador).
+// Em cada mês, dois grupos: horas (possíveis vs registadas) e folhas (previstas vs concluídas). A coluna clara é o possível/previsto,
+// a escura por dentro é o realizado. Linhas tracejadas: média mensal do realizado de cada série.
+function diasUteis(mes, ateHoje) {
+  const [a, m] = mes.split('-').map(Number);
+  const fer = feriadosPT(a);
+  const fim = new Date(a, m, 0);
+  const hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0);
+  let n = 0;
+  for (let d = new Date(a, m - 1, 1); d <= fim; d.setDate(d.getDate() + 1)) {
+    if (ateHoje && d > hoje0) break;
+    const ds = d.getDay();
+    if (ds !== 0 && ds !== 6 && !fer.has(isoLocal(d))) n++;
+  }
+  return n;
+}
+function pessoasDoMes(m) {
+  if (!staff) return 1;
+  const d = porMes[m];
+  return d ? Object.values(d.pessoas || {}).filter((p) => p.uid || (p.horas || 0) > 0).length : 0;
+}
 const SERIES_TEND = [
-  { campo: 'horas', nome: 'Horas registadas', cor: '#008689', corClara: '#8fcfd0', fmt: (v) => num(v) + ' h' },
-  { campo: 'concluidas', nome: 'Folhas concluídas', cor: '#d97706', corClara: '#f6c98b', fmt: (v) => num(v) },
+  { nome: 'Horas', cor: '#008689', clara: '#d3ecec', fmt: (v) => num(v) + ' h',
+    feito: (p) => Number(p && p.horas) || 0,
+    possivel: (p, m) => diasUteis(m, m === meses[0]) * 8 * pessoasDoMes(m), rotPossivel: 'possíveis' },
+  { nome: 'Folhas', cor: '#d97706', clara: '#fbe7cc', fmt: (v) => num(v),
+    feito: (p) => Number(p && p.concluidas) || 0,
+    possivel: (p) => Number(p && p.previstas) || 0, rotPossivel: 'previstas' },
 ];
 function tendencia() {
   const todos = [...meses].reverse();
-  const val = (m, campo) => { const d = porMes[m]; const p = staff ? d && d.totais : d; return p ? Number(p[campo]) || 0 : 0; };
-  let ini = todos.findIndex((m) => SERIES_TEND.some((x) => val(m, x.campo) > 0));
+  const dados = (m) => { const d = porMes[m]; return staff ? d && d.totais : d; };
+  let ini = todos.findIndex((m) => SERIES_TEND.some((x) => x.feito(dados(m)) > 0));
   if (ini < 0) return '<p class="muted" style="margin:4px 0">Ainda sem dados.</p>';
-  ini = Math.min(ini, todos.length - 3);
+  const maxMeses = window.innerWidth < 600 ? 4 : 12;
+  ini = Math.max(Math.min(ini, todos.length - 3), todos.length - maxMeses);
   const ms = todos.slice(ini);
   const sel = $('#fMes').value;
-  const w = 320, topo = 16, h = 96, bw = w / ms.length, larg = Math.min((bw - 10) / 2, 34);
-  const maxes = SERIES_TEND.map((x) => Math.max(1, ...ms.map((m) => val(m, x.campo))));
+  const w = 340, topo = 28, h = 150, esq = 4, dir = 52, bw = (w - esq - dir) / ms.length, larg = Math.min((bw - 8) / 2, 40);
+  const vals = SERIES_TEND.map((x) => ms.map((m) => ({ feito: x.feito(dados(m)), poss: x.possivel(dados(m), m) })));
+  const maxes = vals.map((vs) => Math.max(1, ...vs.map((v) => Math.max(v.feito, v.poss))));
+  const yv = (v, k) => h - (v / maxes[k]) * (h - topo);
   let svg = `<line x1="0" y1="${h}" x2="${w}" y2="${h}" stroke="#cbd5e1"/>`;
   ms.forEach((m, i) => {
-    const centro = i * bw + bw / 2;
+    const centro = esq + i * bw + bw / 2;
     SERIES_TEND.forEach((x, k) => {
-      const v = val(m, x.campo), alt = (v / maxes[k]) * (h - topo), bx = centro - larg - 1 + k * (larg + 2), by = h - alt;
-      svg += `<rect x="${bx}" y="${by}" width="${larg}" height="${Math.max(alt, v > 0 ? 1 : 0)}" rx="3" fill="${m === sel ? x.cor : x.corClara}"><title>${esc(nomeMes(m))} · ${esc(x.nome)}: ${esc(x.fmt(v))}</title></rect>`;
-      svg += `<text x="${bx + larg / 2}" y="${by - 3}" text-anchor="middle" font-size="8.5" font-weight="600" fill="#334155">${esc(x.fmt(v))}</text>`;
+      const { feito, poss } = vals[k][i];
+      const bx = centro - larg - 1 + k * (larg + 2);
+      const forte = m === sel;
+      if (poss > 0) svg += `<rect x="${bx}" y="${yv(poss, k)}" width="${larg}" height="${h - yv(poss, k)}" rx="3" fill="${x.clara}" stroke="${x.cor}" stroke-opacity=".35"><title>${esc(nomeMes(m))} · ${esc(x.nome)} ${esc(x.rotPossivel)}: ${esc(x.fmt(poss))}</title></rect>`;
+      svg += `<rect x="${bx + 3}" y="${yv(feito, k)}" width="${larg - 6}" height="${Math.max(h - yv(feito, k), feito > 0 ? 1 : 0)}" rx="2" fill="${x.cor}" opacity="${forte ? 1 : .75}"><title>${esc(nomeMes(m))} · ${esc(x.nome)}: ${esc(x.fmt(feito))}${poss ? ' de ' + esc(x.fmt(poss)) : ''}</title></rect>`;
+      const ytxt = Math.min(yv(feito, k), poss > 0 ? yv(poss, k) : h) - 3;
+      svg += `<text x="${bx + larg / 2}" y="${ytxt - (poss > 0 && (bw >= 60 || forte) ? 9 : 0)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#1e293b">${esc(x.fmt(feito))}</text>`;
+      // «de N» (o possível) só quando há espaço ou no mês escolhido
+      if (poss > 0 && (bw >= 60 || forte)) svg += `<text x="${bx + larg / 2}" y="${ytxt}" text-anchor="middle" font-size="7.5" fill="#64748b">de ${esc(num(poss))}</text>`;
     });
-    if (ms.length <= 8 || i % 2 === 0 || m === sel)
-      svg += `<text x="${centro}" y="${h + 13}" text-anchor="middle" font-size="9.5" fill="${m === sel ? '#0f172a' : '#64748b'}"${m === sel ? ' font-weight="700"' : ''}>${esc(nomeMes(m).slice(0, 3).toLowerCase())}/${m.slice(2, 4)}</text>`;
+    svg += `<text x="${centro}" y="${h + 13}" text-anchor="middle" font-size="9.5" fill="${m === sel ? '#0f172a' : '#64748b'}"${m === sel ? ' font-weight="700"' : ''}>${esc(nomeMes(m).slice(0, 3).toLowerCase())}/${m.slice(2, 4)}</text>`;
   });
-  const legenda = SERIES_TEND.map((x) => `<span class="ind-leg"><i style="background:${x.cor}"></i>${esc(x.nome)}</span>`).join('');
-  return `<div class="ind-legs">${legenda}</div><svg viewBox="0 0 ${w} ${h + 18}" width="100%" style="max-width:640px" role="img" aria-label="Horas registadas e folhas concluídas por mês">${svg}</svg>`;
+  // médias mensais do realizado (meses com dados)
+  SERIES_TEND.forEach((x, k) => {
+    const com = vals[k].filter((v) => v.feito > 0);
+    if (!com.length) return;
+    const media = com.reduce((a, v) => a + v.feito, 0) / com.length, y = yv(media, k);
+    svg += `<line x1="${esq}" y1="${y}" x2="${w - dir + 2}" y2="${y}" stroke="${x.cor}" stroke-width="1.2" stroke-dasharray="4 3"><title>Média mensal · ${esc(x.nome)}: ${esc(x.fmt(Math.round(media)))}</title></line>`;
+    svg += `<text x="${w - dir + 5}" y="${y + 3}" font-size="8" fill="${x.cor}" font-weight="600">média ${esc(x.fmt(Math.round(media)))}</text>`;
+  });
+  const legenda = `<span class="ind-leg"><i style="background:#d3ecec;border:1px solid #8fcfd0"></i>horas possíveis</span><span class="ind-leg"><i style="background:#008689"></i>horas registadas</span>
+    <span class="ind-leg"><i style="background:#fbe7cc;border:1px solid #f0c48a"></i>folhas previstas</span><span class="ind-leg"><i style="background:#d97706"></i>folhas concluídas</span>
+    <span class="ind-leg"><i style="height:0;border-top:2px dashed #64748b;border-radius:0"></i>média mensal</span>`;
+  return `<div class="ind-legs">${legenda}</div><svg viewBox="0 0 ${w} ${h + 18}" width="100%" style="max-width:720px" role="img" aria-label="Horas possíveis e registadas; folhas previstas e concluídas, por mês">${svg}</svg>`;
 }
 
 function htmlAtual() {
@@ -121,7 +162,7 @@ function htmlAtual() {
 function desenhar() {
   const m = $('#fMes').value;
   const d = porMes[m];
-  const tend = `<div class="cartao"><h2 style="margin:0 0 2px">Evolução por mês${staff ? ' · equipa' : ''}</h2><p class="muted" style="margin:0 0 6px;font-size:.8rem">Em cada mês: horas registadas e folhas concluídas (o mês escolhido em cima fica mais escuro). Os registos na app começaram a 08/12/2026.</p>${tendencia()}</div>`;
+  const tend = `<div class="cartao"><h2 style="margin:0 0 2px">Evolução por mês${staff ? ' · equipa' : ''}</h2><p class="muted" style="margin:0 0 6px;font-size:.8rem">Coluna clara = o possível (dias úteis × 8 h${staff ? ' × pessoas com atividade' : ''}; folhas com data prevista no mês); escura = o realizado. Tracejado = média mensal. O mês em curso conta os dias úteis até hoje. Registos na app desde 08/12/2026.</p>${tendencia()}</div>`;
   if (!staff) {
     $('#conteudo').innerHTML = (d ? blocoPessoa(d, 'O meu mês · ' + nomeMes(m)) : `<div class="cartao"><p class="muted" style="margin:0">Sem dados em ${esc(nomeMes(m))}.</p></div>`) + tend;
     return;

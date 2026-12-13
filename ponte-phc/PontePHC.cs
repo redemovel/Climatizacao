@@ -5267,12 +5267,12 @@ class Motor
         public decimal Horas, HorasReais, HorasPrevistas, FechosHoras;
         public HashSet<string> Dias = new HashSet<string>();
         public int DiasPessoa = -1;   // totais: soma dos dias de cada pessoa (para a média por pessoa e dia)
-        public int Concluidas, ComPrevista, ComRelatorio, ComAssinatura, Guias, GuiasNoDia, GuiasPorGastar, Fechos, FechosJustificados;
+        public int Previstas, Concluidas, ComPrevista, ComRelatorio, ComAssinatura, Guias, GuiasNoDia, GuiasPorGastar, Fechos, FechosJustificados;
         public void Escrever(Documento d)
         {
             d.Texto("nome", Nome); d.Texto("uid", Uid);
             d.Decimal("horas", Math.Round(Horas, 2)); d.Inteiro("dias", DiasPessoa >= 0 ? DiasPessoa : Dias.Count);
-            d.Inteiro("concluidas", Concluidas); d.Inteiro("comPrevista", ComPrevista);
+            d.Inteiro("previstas", Previstas); d.Inteiro("concluidas", Concluidas); d.Inteiro("comPrevista", ComPrevista);
             d.Decimal("horasReais", Math.Round(HorasReais, 2)); d.Decimal("horasPrevistas", Math.Round(HorasPrevistas, 2));
             d.Inteiro("comRelatorio", ComRelatorio); d.Inteiro("comAssinatura", ComAssinatura);
             d.Inteiro("guias", Guias); d.Inteiro("guiasNoDia", GuiasNoDia); d.Inteiro("guiasPorGastar", GuiasPorGastar);
@@ -5375,6 +5375,19 @@ class Motor
         }
         o.Add(folhas.Count + " folhas lidas.");
 
+        // ---- folhas previstas para cada mês (data prevista), para comparar com as concluídas
+        List<KeyValuePair<string, Dictionary<string, object>>> agendadas = fs.ConsultarSel("folhas", Firestore.FiltroDataDesde("dataPrevista", inicio),
+            new[] { "dataPrevista", "estado", "tecnicoUid", "tecnicoNome" }, 10000);
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in agendadas)
+        {
+            Dictionary<string, object> f = Plano(kv.Value);
+            DateTime? dp = DataE(f, "dataPrevista");
+            string tec = TxtE(f, "tecnicoUid");
+            if (!dp.HasValue || dp.Value.Date >= new DateTime(hoje.Year, hoje.Month, 1).AddMonths(1) || TxtE(f, "estado") == "Anulada" || tec == "") continue;
+            pessoa(dp.Value, chaveUid(tec), TxtE(f, "tecnicoNome")).Previstas++;
+        }
+        o.Add(agendadas.Count + " folhas com data prevista lidas.");
+
         // ---- guias que saíram no período
         List<KeyValuePair<string, Dictionary<string, object>>> guias = fs.ConsultarSel("guias", Firestore.FiltroDataDesde("dataSaida", inicio),
             new[] { "tecnicoUid", "tecnicoNome", "estado", "dataSaida", "linhas", "historico" }, 5000);
@@ -5423,10 +5436,10 @@ class Motor
             foreach (KeyValuePair<string, Pessoa> kv in mes.Value)
             {
                 Pessoa p = kv.Value;
-                if (p.Horas == 0 && p.Concluidas == 0 && p.Guias == 0 && p.Fechos == 0) continue;
+                if (p.Horas == 0 && p.Previstas == 0 && p.Concluidas == 0 && p.Guias == 0 && p.Fechos == 0) continue;
                 Documento x = new Documento(); p.Escrever(x);
                 pes.Mapa(Regex.Replace(kv.Key, @"[^A-Za-z0-9_]", "_"), x);
-                tot.Horas += p.Horas; tot.Concluidas += p.Concluidas; tot.ComPrevista += p.ComPrevista; tot.HorasReais += p.HorasReais; tot.HorasPrevistas += p.HorasPrevistas;
+                tot.Horas += p.Horas; tot.Previstas += p.Previstas; tot.Concluidas += p.Concluidas; tot.ComPrevista += p.ComPrevista; tot.HorasReais += p.HorasReais; tot.HorasPrevistas += p.HorasPrevistas;
                 tot.ComRelatorio += p.ComRelatorio; tot.ComAssinatura += p.ComAssinatura; tot.Guias += p.Guias; tot.GuiasNoDia += p.GuiasNoDia; tot.GuiasPorGastar += p.GuiasPorGastar;
                 tot.Fechos += p.Fechos; tot.FechosJustificados += p.FechosJustificados; tot.FechosHoras += p.FechosHoras;
                 tot.DiasPessoa += p.Dias.Count;
