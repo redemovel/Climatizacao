@@ -54,15 +54,27 @@ function blocoPessoa(p, titulo, total = false) {
   </div>`;
 }
 
-// barras dos últimos 12 meses (mais antigo à esquerda)
+// barras por mês: só desde o primeiro mês com dados (até 12), com o valor em cima de cada barra e o mês por baixo
 function tendencia(titulo, campo, fmt) {
-  const ms = [...meses].reverse();
-  const vs = ms.map((m) => { const d = porMes[m]; const p = staff ? d && d.totais : d; return p ? Number(p[campo]) || 0 : 0; });
+  const todos = [...meses].reverse();
+  const val = (m) => { const d = porMes[m]; const p = staff ? d && d.totais : d; return p ? Number(p[campo]) || 0 : 0; };
+  let ini = todos.findIndex((m) => val(m) > 0);
+  if (ini < 0) return `<div class="ind-tend"><div class="ind-tend-t">${esc(titulo)}</div><p class="muted" style="margin:4px 0">Ainda sem dados.</p></div>`;
+  ini = Math.min(ini, todos.length - 3);   // pelo menos 3 meses no gráfico
+  const ms = todos.slice(ini);
+  const vs = ms.map(val);
   const max = Math.max(1, ...vs);
-  const w = 300, h = 70, bw = w / ms.length;
-  const barras = vs.map((v, i) => `<rect x="${i * bw + 2}" y="${h - (v / max) * (h - 12)}" width="${bw - 4}" height="${(v / max) * (h - 12)}" rx="2" fill="${i === ms.length - 1 - meses.indexOf($('#fMes').value) ? 'var(--azul)' : '#9fd3d4'}"><title>${esc(nomeMes(ms[i]))}: ${esc(fmt(v))}</title></rect>`).join('');
-  const rot = ms.map((m, i) => (i % 2 === 0 ? `<text x="${i * bw + bw / 2}" y="${h + 11}" text-anchor="middle" font-size="8" fill="#64748b">${m.slice(5)}/${m.slice(2, 4)}</text>` : '')).join('');
-  return `<div class="ind-tend"><div class="ind-tend-t">${esc(titulo)}</div><svg viewBox="0 0 ${w} ${h + 14}" width="100%" role="img" aria-label="${esc(titulo)}">${barras}${rot}</svg></div>`;
+  const w = 300, topo = 14, h = 80, bw = w / ms.length, larg = Math.min(bw - 8, 46);
+  const sel = $('#fMes').value;
+  const barras = vs.map((v, i) => {
+    const alt = (v / max) * (h - topo), x = i * bw + (bw - larg) / 2, y = h - alt;
+    return `<rect x="${x}" y="${y}" width="${larg}" height="${Math.max(alt, v > 0 ? 1 : 0)}" rx="3" fill="${ms[i] === sel ? 'var(--azul)' : '#9fd3d4'}"><title>${esc(nomeMes(ms[i]))}: ${esc(fmt(v))}</title></rect>
+      <text x="${i * bw + bw / 2}" y="${y - 3}" text-anchor="middle" font-size="9" font-weight="600" fill="#334155">${esc(fmt(v))}</text>`;
+  }).join('');
+  const passo = ms.length > 8 ? 2 : 1;
+  const rot = ms.map((m, i) => (i % passo === 0 || m === sel ? `<text x="${i * bw + bw / 2}" y="${h + 12}" text-anchor="middle" font-size="9" fill="${m === sel ? '#0f172a' : '#64748b'}"${m === sel ? ' font-weight="700"' : ''}>${esc(nomeMes(m).slice(0, 3).toLowerCase())}/${m.slice(2, 4)}</text>` : '')).join('');
+  return `<div class="ind-tend"><div class="ind-tend-t">${esc(titulo)} por mês</div><svg viewBox="0 0 ${w} ${h + 16}" width="100%" role="img" aria-label="${esc(titulo)} por mês">
+    <line x1="0" y1="${h}" x2="${w}" y2="${h}" stroke="#cbd5e1"/>${barras}${rot}</svg></div>`;
 }
 
 function htmlAtual() {
@@ -101,8 +113,8 @@ function htmlAtual() {
 function desenhar() {
   const m = $('#fMes').value;
   const d = porMes[m];
-  const tend = `<div class="cartao"><h2 style="margin:0 0 6px">Últimos 12 meses${staff ? ' · equipa' : ''}</h2><div class="ind-tends">
-    ${tendencia('Horas registadas', 'horas', (v) => num(v, 1) + ' h')}${tendencia('Folhas concluídas', 'concluidas', (v) => num(v))}</div></div>`;
+  const tend = `<div class="cartao"><h2 style="margin:0 0 2px">Evolução por mês${staff ? ' · equipa' : ''}</h2><p class="muted" style="margin:0 0 6px;font-size:.8rem">Cada barra é um mês (a escura é o mês escolhido em cima). Os registos na app começaram a 08/12/2026: os meses anteriores ficam vazios.</p><div class="ind-tends">
+    ${tendencia('Horas registadas', 'horas', (v) => num(v) + ' h')}${tendencia('Folhas concluídas', 'concluidas', (v) => num(v))}</div></div>`;
   if (!staff) {
     $('#conteudo').innerHTML = (d ? blocoPessoa(d, 'O meu mês · ' + nomeMes(m)) : `<div class="cartao"><p class="muted" style="margin:0">Sem dados em ${esc(nomeMes(m))}.</p></div>`) + tend;
     return;
