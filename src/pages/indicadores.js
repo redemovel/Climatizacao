@@ -54,27 +54,35 @@ function blocoPessoa(p, titulo, total = false) {
   </div>`;
 }
 
-// barras por mês: só desde o primeiro mês com dados (até 12), com o valor em cima de cada barra e o mês por baixo
-function tendencia(titulo, campo, fmt) {
+// Um só gráfico, um só eixo de meses (contínuo, desde o primeiro mês com dados; mínimo 3, máximo 12):
+// em cada mês duas barras lado a lado — horas registadas e folhas concluídas — cada uma com o valor por cima.
+const SERIES_TEND = [
+  { campo: 'horas', nome: 'Horas registadas', cor: '#008689', corClara: '#8fcfd0', fmt: (v) => num(v) + ' h' },
+  { campo: 'concluidas', nome: 'Folhas concluídas', cor: '#d97706', corClara: '#f6c98b', fmt: (v) => num(v) },
+];
+function tendencia() {
   const todos = [...meses].reverse();
-  const val = (m) => { const d = porMes[m]; const p = staff ? d && d.totais : d; return p ? Number(p[campo]) || 0 : 0; };
-  let ini = todos.findIndex((m) => val(m) > 0);
-  if (ini < 0) return `<div class="ind-tend"><div class="ind-tend-t">${esc(titulo)}</div><p class="muted" style="margin:4px 0">Ainda sem dados.</p></div>`;
-  ini = Math.min(ini, todos.length - 3);   // pelo menos 3 meses no gráfico
+  const val = (m, campo) => { const d = porMes[m]; const p = staff ? d && d.totais : d; return p ? Number(p[campo]) || 0 : 0; };
+  let ini = todos.findIndex((m) => SERIES_TEND.some((x) => val(m, x.campo) > 0));
+  if (ini < 0) return '<p class="muted" style="margin:4px 0">Ainda sem dados.</p>';
+  ini = Math.min(ini, todos.length - 3);
   const ms = todos.slice(ini);
-  const vs = ms.map(val);
-  const max = Math.max(1, ...vs);
-  const w = 300, topo = 14, h = 80, bw = w / ms.length, larg = Math.min(bw - 8, 46);
   const sel = $('#fMes').value;
-  const barras = vs.map((v, i) => {
-    const alt = (v / max) * (h - topo), x = i * bw + (bw - larg) / 2, y = h - alt;
-    return `<rect x="${x}" y="${y}" width="${larg}" height="${Math.max(alt, v > 0 ? 1 : 0)}" rx="3" fill="${ms[i] === sel ? 'var(--azul)' : '#9fd3d4'}"><title>${esc(nomeMes(ms[i]))}: ${esc(fmt(v))}</title></rect>
-      <text x="${i * bw + bw / 2}" y="${y - 3}" text-anchor="middle" font-size="9" font-weight="600" fill="#334155">${esc(fmt(v))}</text>`;
-  }).join('');
-  const passo = ms.length > 8 ? 2 : 1;
-  const rot = ms.map((m, i) => (i % passo === 0 || m === sel ? `<text x="${i * bw + bw / 2}" y="${h + 12}" text-anchor="middle" font-size="9" fill="${m === sel ? '#0f172a' : '#64748b'}"${m === sel ? ' font-weight="700"' : ''}>${esc(nomeMes(m).slice(0, 3).toLowerCase())}/${m.slice(2, 4)}</text>` : '')).join('');
-  return `<div class="ind-tend"><div class="ind-tend-t">${esc(titulo)} por mês</div><svg viewBox="0 0 ${w} ${h + 16}" width="100%" role="img" aria-label="${esc(titulo)} por mês">
-    <line x1="0" y1="${h}" x2="${w}" y2="${h}" stroke="#cbd5e1"/>${barras}${rot}</svg></div>`;
+  const w = 320, topo = 16, h = 96, bw = w / ms.length, larg = Math.min((bw - 10) / 2, 34);
+  const maxes = SERIES_TEND.map((x) => Math.max(1, ...ms.map((m) => val(m, x.campo))));
+  let svg = `<line x1="0" y1="${h}" x2="${w}" y2="${h}" stroke="#cbd5e1"/>`;
+  ms.forEach((m, i) => {
+    const centro = i * bw + bw / 2;
+    SERIES_TEND.forEach((x, k) => {
+      const v = val(m, x.campo), alt = (v / maxes[k]) * (h - topo), bx = centro - larg - 1 + k * (larg + 2), by = h - alt;
+      svg += `<rect x="${bx}" y="${by}" width="${larg}" height="${Math.max(alt, v > 0 ? 1 : 0)}" rx="3" fill="${m === sel ? x.cor : x.corClara}"><title>${esc(nomeMes(m))} · ${esc(x.nome)}: ${esc(x.fmt(v))}</title></rect>`;
+      svg += `<text x="${bx + larg / 2}" y="${by - 3}" text-anchor="middle" font-size="8.5" font-weight="600" fill="#334155">${esc(x.fmt(v))}</text>`;
+    });
+    if (ms.length <= 8 || i % 2 === 0 || m === sel)
+      svg += `<text x="${centro}" y="${h + 13}" text-anchor="middle" font-size="9.5" fill="${m === sel ? '#0f172a' : '#64748b'}"${m === sel ? ' font-weight="700"' : ''}>${esc(nomeMes(m).slice(0, 3).toLowerCase())}/${m.slice(2, 4)}</text>`;
+  });
+  const legenda = SERIES_TEND.map((x) => `<span class="ind-leg"><i style="background:${x.cor}"></i>${esc(x.nome)}</span>`).join('');
+  return `<div class="ind-legs">${legenda}</div><svg viewBox="0 0 ${w} ${h + 18}" width="100%" style="max-width:640px" role="img" aria-label="Horas registadas e folhas concluídas por mês">${svg}</svg>`;
 }
 
 function htmlAtual() {
@@ -113,8 +121,7 @@ function htmlAtual() {
 function desenhar() {
   const m = $('#fMes').value;
   const d = porMes[m];
-  const tend = `<div class="cartao"><h2 style="margin:0 0 2px">Evolução por mês${staff ? ' · equipa' : ''}</h2><p class="muted" style="margin:0 0 6px;font-size:.8rem">Cada barra é um mês (a escura é o mês escolhido em cima). Os registos na app começaram a 08/12/2026: os meses anteriores ficam vazios.</p><div class="ind-tends">
-    ${tendencia('Horas registadas', 'horas', (v) => num(v) + ' h')}${tendencia('Folhas concluídas', 'concluidas', (v) => num(v))}</div></div>`;
+  const tend = `<div class="cartao"><h2 style="margin:0 0 2px">Evolução por mês${staff ? ' · equipa' : ''}</h2><p class="muted" style="margin:0 0 6px;font-size:.8rem">Em cada mês: horas registadas e folhas concluídas (o mês escolhido em cima fica mais escuro). Os registos na app começaram a 08/12/2026.</p>${tendencia()}</div>`;
   if (!staff) {
     $('#conteudo').innerHTML = (d ? blocoPessoa(d, 'O meu mês · ' + nomeMes(m)) : `<div class="cartao"><p class="muted" style="margin:0">Sem dados em ${esc(nomeMes(m))}.</p></div>`) + tend;
     return;
