@@ -57,14 +57,19 @@ function blocoPessoa(p, titulo, total = false) {
 // Um só gráfico, um só eixo de meses (contínuo, desde o primeiro mês com dados; mínimo 3; até 6 no telemóvel e 12 no computador).
 // Em cada mês, dois grupos: horas (possíveis vs registadas) e folhas (previstas vs concluídas). A coluna clara é o possível/previsto,
 // a escura por dentro é o realizado. Linhas tracejadas: média mensal do realizado de cada série.
+// a app entrou em produção a 08/12/2026: antes disso as horas e as conclusões estavam na NetWorker (dados incompletos)
+const INICIO_APP = '2026-12-08';
 function diasUteis(mes, ateHoje) {
   const [a, m] = mes.split('-').map(Number);
   const fer = feriadosPT(a);
   const fim = new Date(a, m, 0);
   const hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0);
   let n = 0;
+  const [ia, im, id] = INICIO_APP.split('-').map(Number);
+  const inicio = new Date(ia, im - 1, id);
   for (let d = new Date(a, m - 1, 1); d <= fim; d.setDate(d.getDate() + 1)) {
     if (ateHoje && d > hoje0) break;
+    if (d < inicio) continue;
     const ds = d.getDay();
     if (ds !== 0 && ds !== 6 && !fer.has(isoLocal(d))) n++;
   }
@@ -90,7 +95,8 @@ function tendencia() {
   if (ini < 0) return '<p class="muted" style="margin:4px 0">Ainda sem dados.</p>';
   const maxMeses = window.innerWidth < 600 ? 4 : 12;
   ini = Math.max(Math.min(ini, todos.length - 3), todos.length - maxMeses);
-  const ms = todos.slice(ini);
+  // nunca antes do mês em que a app começou (os meses anteriores não têm dados completos)
+  const ms = todos.slice(ini).filter((m) => m >= INICIO_APP.slice(0, 7));
   const sel = $('#fMes').value;
   const w = 340, topo = 28, h = 150, esq = 4, dir = 52, bw = (w - esq - dir) / ms.length, larg = Math.min((bw - 8) / 2, 40);
   const vals = SERIES_TEND.map((x) => ms.map((m) => ({ feito: x.feito(dados(m)), poss: x.possivel(dados(m), m) })));
@@ -115,7 +121,7 @@ function tendencia() {
   // médias mensais do realizado (meses com dados)
   SERIES_TEND.forEach((x, k) => {
     const com = vals[k].filter((v) => v.feito > 0);
-    if (!com.length) return;
+    if (com.length < 2) return;   // média só com 2 ou mais meses
     const media = com.reduce((a, v) => a + v.feito, 0) / com.length, y = yv(media, k);
     svg += `<line x1="${esq}" y1="${y}" x2="${w - dir + 2}" y2="${y}" stroke="${x.cor}" stroke-width="1.2" stroke-dasharray="4 3"><title>Média mensal · ${esc(x.nome)}: ${esc(x.fmt(Math.round(media)))}</title></line>`;
     svg += `<text x="${w - dir + 5}" y="${y + 3}" font-size="8" fill="${x.cor}" font-weight="600">média ${esc(x.fmt(Math.round(media)))}</text>`;
@@ -162,7 +168,7 @@ function htmlAtual() {
 function desenhar() {
   const m = $('#fMes').value;
   const d = porMes[m];
-  const tend = `<div class="cartao"><h2 style="margin:0 0 2px">Evolução por mês${staff ? ' · equipa' : ''}</h2><p class="muted" style="margin:0 0 6px;font-size:.8rem">Coluna clara = o possível (dias úteis × 8 h${staff ? ' × pessoas com atividade' : ''}; folhas com data prevista no mês); escura = o realizado. Tracejado = média mensal. O mês em curso conta os dias úteis até hoje. Registos na app desde 08/12/2026.</p>${tendencia()}</div>`;
+  const tend = `<div class="cartao"><h2 style="margin:0 0 2px">Evolução por mês${staff ? ' · equipa' : ''}</h2><p class="muted" style="margin:0 0 6px;font-size:.8rem">Claro = possível (dias úteis × 8 h${staff ? ' × pessoas' : ''}; folhas previstas no mês); escuro = realizado; tracejado = média (a partir de 2 meses). Conta desde 08/12/2026 e, no mês em curso, até hoje.</p>${tendencia()}</div>`;
   if (!staff) {
     $('#conteudo').innerHTML = (d ? blocoPessoa(d, 'O meu mês · ' + nomeMes(m)) : `<div class="cartao"><p class="muted" style="margin:0">Sem dados em ${esc(nomeMes(m))}.</p></div>`) + tend;
     return;
