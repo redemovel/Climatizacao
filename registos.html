@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-13 12:41 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-14 13:17 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -493,7 +493,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-13 12:41 UTC';
+const BUILD = '2026-12-14 13:17 UTC';
 const PAGINA = 'registos';
 
 const FIREBASE_CONFIG = {
@@ -1030,13 +1030,15 @@ async function criarFolhaNova(cliente, dados, extraTx = null) {
     const n = (c.exists() ? c.data().valor : 0) + 1;
     numero = `FO-${ano}-${String(n).padStart(4, '0')}`;
     tx.set(cRef, { valor: n });
+    // técnico que cria uma folha para si, com data: já nasce «Agendada» (pode começar logo)
+    const estadoIni = SESSAO.perfil === 'tecnico' && dados.tecnicoUid === SESSAO.uid && dados.dataPrevista ? 'Agendada' : 'Por agendar';
     tx.set(fRef, {
       ...dados,
       numero,
       clienteId: cliente.id, clienteNome: cliente.nome, clienteNif: cliente.nif || '', clienteEmail: dados.clienteEmail || cliente.email || '',
       pesquisa: tokensFolha(numero, cliente.nome, cliente.nif, dados.descricao),
-      estado: 'Por agendar',
-      historico: [{ estado: 'Por agendar', de: null, uid: SESSAO.uid, nome: SESSAO.nome || SESSAO.email, em: Timestamp.now(), ...(dados.contratoId ? { nota: 'Gerada pelo contrato ' + dados.contratoNumero } : {}) }],
+      estado: estadoIni,
+      historico: [{ estado: estadoIni, de: null, uid: SESSAO.uid, nome: SESSAO.nome || SESSAO.email, em: Timestamp.now(), ...(dados.contratoId ? { nota: 'Gerada pelo contrato ' + dados.contratoNumero } : {}) }],
       observacoesTecnico: '',
       criadoEm: serverTimestamp(), criadoPor: SESSAO.uid, criadoPorNome: SESSAO.nome || SESSAO.email,
       estadoAlteradoEm: serverTimestamp(),
@@ -1440,10 +1442,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-13 12:41 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-14 13:17 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-13 12:41 UTC';
+const VERSAO_APP = '2026-12-14 13:17 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-12 (2) — Contagens de stock (contagens + linhas: escritório cria/aprova; quem conta regista e entrega)
+// Atualizado: 2026-12-14 — técnicos criam folhas (para si já «Agendada», ou por atribuir), leem clientes, e lançam na AIPOR intervenções de qualquer técnico
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -50,7 +50,8 @@ service cloud.firestore {
         && (!('pesquisa' in d) || (d.pesquisa is list && d.pesquisa.size() <= 400));
     }
     match /clientes/{id} {
-      allow read: if eStaff();
+      // técnicos também leem (para criarem folhas); criar/alterar clientes continua só o escritório
+      allow read: if eStaff() || eTecnico();
       // Clientes com origem 'phc' são escritos só pela PontePHC (conta de serviço, fora destas regras).
       allow create: if eStaff() && clienteValido(request.resource.data)
         && request.resource.data.get('origem', '') != 'phc'
@@ -67,9 +68,10 @@ service cloud.firestore {
 
     // ---------- Contadores (numeração sequencial FO-AAAA-NNNN) ----------
     match /contadores/{id} {
-      allow read: if eStaff();
-      allow create: if eStaff() && request.resource.data.valor == 1;
-      allow update: if eStaff() && request.resource.data.valor == resource.data.valor + 1;
+      // n.º das folhas: os técnicos também criam folhas
+      allow read: if eStaff() || (eTecnico() && id.matches('folhas-[0-9]{4}'));
+      allow create: if (eStaff() || (eTecnico() && id.matches('folhas-[0-9]{4}'))) && request.resource.data.valor == 1;
+      allow update: if (eStaff() || (eTecnico() && id.matches('folhas-[0-9]{4}'))) && request.resource.data.valor == resource.data.valor + 1;
       allow delete: if false;
     }
 
@@ -113,7 +115,8 @@ service cloud.firestore {
     }
     function camposTrabalho() { return ['tempos', 'materiais', 'tarefas', 'relatorio', 'assinatura']; }
     function folhaNovaValida(d) {
-      return d.estado == 'Por agendar'
+      // «Por agendar»; ou «Agendada» quando um técnico a cria para si próprio, com data
+      return (d.estado == 'Por agendar' || (d.estado == 'Agendada' && eTecnico() && d.tecnicoUid == request.auth.uid && d.dataPrevista is timestamp))
         && d.historico.size() == 1
         && d.historico[0].estado == d.estado
         && d.historico[0].uid == request.auth.uid
@@ -162,7 +165,9 @@ service cloud.firestore {
     match /folhas/{id} {
       // todos os técnicos consultam e trabalham em todas as folhas (atualizacaoTecnico)
       allow get, list: if eStaff() || eTecnico();
-      allow create: if eStaff() && folhaValida(request.resource.data) && folhaNovaValida(request.resource.data);
+      allow create: if (eStaff() || eTecnico()) && folhaValida(request.resource.data) && folhaNovaValida(request.resource.data)
+        // técnico: a folha é sua ou fica por atribuir
+        && (eStaff() || request.resource.data.tecnicoUid in ['', request.auth.uid]);
       allow update: if folhaValida(request.resource.data)
         && !alterados().hasAny(['numero', 'criadoEm', 'criadoPor', 'criadoPorNome'])
         // trocar o cliente: só o staff, antes de começar o trabalho, em folhas criadas na plataforma
@@ -448,7 +453,8 @@ service cloud.firestore {
       allow update: if equipaTecnica() && intervencaoValida(request.resource.data)
         && alterados().hasOnly(['aiporEstado', 'aiporEm', 'aiporPor', 'atualizadoEm', 'atualizadoPor']) && quemAlterouCerto()
         && resource.data.aiporEstado == 'Por lançar'
-        && (eStaff() || (resource.data.tecnicoUid == request.auth.uid && request.resource.data.aiporEstado == 'Lançada'));
+        // lançar na AIPOR: qualquer técnico (não só quem registou); anular: só o staff
+        && (eStaff() || (eTecnico() && request.resource.data.aiporEstado == 'Lançada'));
       allow delete: if false;
     }
 

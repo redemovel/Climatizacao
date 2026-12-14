@@ -110,7 +110,7 @@ let lista = [];
 let cursor = null;
 const MODOS = ctx.cliente ? [] : staff
   ? [['verificar', `A verificar (próximos ${DIAS_AVISO} dias)`], ['aipor', 'Intervenções por lançar na AIPOR'], ['procurar', 'Procurar máquina'], ['confirmar', 'Máquinas com dados a confirmar']]
-  : [['procurar', 'Procurar máquina'], ['minhas', 'As minhas intervenções']];
+  : [['procurar', 'Procurar máquina'], ['minhas', 'As minhas intervenções'], ['aipor', 'Intervenções por lançar na AIPOR']];
 $('#fModo').innerHTML = MODOS.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
 const modo = () => (ctx.cliente ? 'cliente' : $('#fModo').value);
 $('#fModo').onchange = () => { mostrarBarra(); carregarLista(); };
@@ -687,7 +687,8 @@ async function abrirIntervencao(id) {
     i = { id: s.id, ...s.data() };
   } catch (e) { mostrar(`<div class="vazio">${esc(erroFirebase(e))}</div>`, textoVoltarLista(), null); return; }
   const m = i.maquina || {};
-  const meu = staff || i.tecnicoUid === sessao.uid;
+  // lançar na AIPOR: escritório ou qualquer técnico (não só quem registou)
+  const meu = staff || sessao.perfil === 'tecnico';
   const carga = i.carga ? [['virgem', i.carga.virgem], ['reciclado', i.carga.reciclado], ['valorizado', i.carga.valorizado]].filter(([, x]) => x).map(([k, x]) => fmtKg(x) + ' ' + k).join(' · ') : '';
   mostrar(`
     ${foraAipor(m.fluido) ? avisoAPA('semAipor') : ''}

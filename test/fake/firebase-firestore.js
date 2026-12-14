@@ -234,6 +234,8 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (!s.perfil) negar('sem perfil ativo');
   if (STAFF.includes(s.perfil)) return;
   if (colecao === 'folhas' && s.perfil === 'tecnico') return;   // todos os técnicos consultam todas as folhas
+  if (colecao === 'clientes' && s.perfil === 'tecnico') return;  // para criarem folhas
+  if (colecao === 'contadores' && s.perfil === 'tecnico' && /^folhas-\d{4}$/.test(id || '')) return;
   negar(colecao);
 }
 
@@ -298,7 +300,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (!antes && depois.importado === true && s.perfil === 'master' && depois.aiporEstado === 'Lançada' && depois.criadoPor === s.uid) return;
     if (!antes) { if (depois.aiporEstado !== 'Por lançar' || depois.tecnicoUid !== s.uid || depois.criadoPor !== s.uid || !dbRaw['maquinas/' + depois.maquinaId]) negar('intervenção nova inválida'); return; }
     if (!mud.every((k) => ['aiporEstado', 'aiporEm', 'aiporPor', 'atualizadoEm', 'atualizadoPor'].includes(k)) || antes.aiporEstado !== 'Por lançar') negar('intervenção: só o estado na AIPOR');
-    if (staffW || (antes.tecnicoUid === s.uid && depois.aiporEstado === 'Lançada')) return;
+    if (staffW || (s.perfil === 'tecnico' && depois.aiporEstado === 'Lançada')) return;
     negar('intervenção de outro técnico');
   }
   if (colecao === 'registos') {
@@ -344,7 +346,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (typeof depois.nome !== 'string' || depois.nome.length < 2 || !/^([0-9]{9}|[A-Z]{2}[A-Z0-9]{2,13})$/.test(depois.nif || '')) negar('cliente inválido');
     return;
   }
-  if (colecao === 'contadores') { if (!staff) negar('contadores'); return; }
+  if (colecao === 'contadores') { if (!staff && !(s.perfil === 'tecnico' && /^folhas-\d{4}$/.test(id))) negar('contadores'); return; }
   if (colecao === 'contratos') {
     if (!staff) negar('contratos só staff');
     if (path.includes('/privado/')) { if (s.perfil !== 'master') negar('valor do contrato só master'); return; }
@@ -488,8 +490,10 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (depois.materiais && (!Array.isArray(depois.materiais) || depois.materiais.length > 300)) negar('materiais');
     if (depois.assinatura && (typeof depois.assinatura.imagem !== 'string' || depois.assinatura.imagem.length > 200000)) negar('assinatura');
     if (!antes) {
-      if (!staff) negar('criar folha');
-      if (depois.estado !== 'Por agendar' || depois.historico.length !== 1 || depois.historico[0].estado !== depois.estado || depois.historico[0].uid !== s.uid) negar('folha nova inválida');
+      if (!staff && s.perfil !== 'tecnico') negar('criar folha');
+      if (!staff && !['', s.uid].includes(depois.tecnicoUid)) negar('técnico só cria folhas suas ou por atribuir');
+      const agendadaPeloTec = depois.estado === 'Agendada' && s.perfil === 'tecnico' && depois.tecnicoUid === s.uid && depois.dataPrevista;
+      if ((depois.estado !== 'Por agendar' && !agendadaPeloTec) || depois.historico.length !== 1 || depois.historico[0].estado !== depois.estado || depois.historico[0].uid !== s.uid) negar('folha nova inválida');
       if (!dbRaw['clientes/' + depois.clienteId]) negar('cliente inexistente');
       if (depois.tecnicoUid && !dbRaw['utilizadores/' + depois.tecnicoUid]) negar('técnico inexistente');
       return;

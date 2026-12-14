@@ -29,6 +29,8 @@ const SECCOES = [
     <ul>
       <li>Em <b>Folhas</b> vê as folhas de toda a equipa. Para ver só as suas, escolha <b>«As minhas folhas»</b>. A pesquisa procura em todas.</li>
       <li>Em qualquer folha, seja de quem for, pode registar tempos e material, mudar o estado, juntar fotos e documentos, recolher a assinatura e escrever <b>mensagens</b>.</li>
+      <li><b>Criar uma folha:</b> Folhas › <b>+ Nova</b> › cliente, tipo e descrição. Com o técnico = <b>você</b> e a data de hoje, a folha fica logo <b>Agendada</b> e pode carregar em «Em curso». Com «Por atribuir», fica para o escritório agendar. Cliente novo: peça ao escritório.</li>
+      <li><b>AIPOR:</b> em Máquinas › «Intervenções por lançar na AIPOR» vê as de toda a equipa; pode preencher na AIPOR e «Marcar como lançada» qualquer uma.</li>
     </ul>` },
 
   { id: 'fecho', perfis: ['master', 'backoffice', 'tecnico'], titulo: 'Fecho do dia', html: `

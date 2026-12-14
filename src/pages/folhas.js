@@ -19,8 +19,9 @@ if (tecnico) {
   $('#fTec').classList.remove('oculto');
 }
 const soMinhas = () => tecnico && $('#fTec').value === '__meu';
+// os técnicos também criam folhas (para si, já agendadas; ou para o escritório agendar)
+$('#btnNova').classList.remove('oculto');
 if (staff) {
-  $('#btnNova').classList.remove('oculto');
   $('#btnSincPHC').classList.remove('oculto');
   $('#btnSincPHC').onclick = () => pedirSincronizacao($('#btnSincPHC'), () => carregarLista());
   $('#fTec').classList.remove('oculto');
@@ -497,8 +498,13 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
         <button type="submit" class="btn btn-primario" id="ffGuardar">${ed ? 'Guardar' : 'Criar folha'}</button></div>
     </form>`);
 
-  // Técnicos
-  carregarTecnicos().then((tecs) => {
+  // Técnicos (o técnico não lê a lista de utilizadores: escolhe-se a si próprio ou deixa para o escritório)
+  if (tecnico) {
+    const sel = $('#ffTec', corpo);
+    sel.innerHTML = `<option value="${esc(sessao.uid)}">${esc(sessao.nome || sessao.email)} (eu)</option><option value="">Por atribuir (o escritório agenda)</option>`;
+    if (!ed) $('#ffData', corpo).value = isoLocal(new Date());
+    if (ed) sel.value = folha.tecnicoUid === sessao.uid ? sessao.uid : '';
+  } else carregarTecnicos().then((tecs) => {
     const sel = $('#ffTec', corpo);
     sel.innerHTML = '<option value="">Escolher…</option>' + tecs.map((t) => `<option value="${esc(t.uid)}">${esc(t.nome)}</option>`).join('');
     sel.options[0].textContent = 'Por atribuir';
@@ -536,7 +542,7 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
         const res = await pesquisarClientes(q, { soAtivos: true });
         $('#cliRes', corpo).innerHTML = res.length
           ? `<div class="resultados">${res.map((c, i) => `<button type="button" data-i="${i}"><b>${esc(c.nome)}</b><br><span class="muted">${esc(c.nif)} · ${esc(c.localidade || '')}</span></button>`).join('')}</div>`
-          : `<p class="muted">Nenhum cliente encontrado. <a href="${pagina('clientes', { novo: 1 })}">Criar cliente</a></p>`;
+          : `<p class="muted">Nenhum cliente encontrado.${staff ? ` <a href="${pagina('clientes', { novo: 1 })}">Criar cliente</a>` : ' Peça ao escritório para criar o cliente.'}</p>`;
         $$('#cliRes [data-i]', corpo).forEach((b) => b.onclick = () => { cliente = res[+b.dataset.i]; preencherDoCliente(cliente, ed); renderCliente(); });
       } catch (e) { $('#cliRes', corpo).innerHTML = `<p class="msg-erro">${esc(erroFirebase(e))}</p>`; }
     });
@@ -574,7 +580,7 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
     if (ed && folha.estado !== 'Por agendar' && (!tecUid || !data)) return erro('Esta folha já está agendada: indique o técnico e a data.');
     const tecOpt = $('#ffTec', corpo).selectedOptions[0];
     const dados = {
-      tipo, tecnicoUid: tecUid || '', tecnicoNome: tecUid ? tecOpt.textContent.replace(/ \(inativo\)$/, '') : '',
+      tipo, tecnicoUid: tecUid || '', tecnicoNome: tecUid ? tecOpt.textContent.replace(/ \((inativo|eu)\)$/, '') : '',
       dataPrevista: data ? Timestamp.fromDate(deIsoLocal(data, $('#ffHora', corpo).value || '09:00')) : null,
       morada: $('#ffMorada', corpo).value.trim(), codigoPostal: $('#ffCP', corpo).value.trim(), localidade: $('#ffLoc', corpo).value.trim(),
       contacto: $('#ffContacto', corpo).value.trim(), telefone: $('#ffTel', corpo).value.trim(),

@@ -348,7 +348,7 @@ teste('folhas técnico: vê todas; «As minhas folhas» filtra; muda estados pel
   const ids = await page.$$eval('#lista [data-id]', (a) => a.map((x) => x.dataset.id));
   const tecs = await fake(page, (ids) => ids.map((i) => window.__fake.doc('folhas/' + i).tecnicoUid), ids);
   assert(tecs.length > 0 && tecs.every((t) => t === 'u-tec1'), 'todas do técnico');
-  assert(await page.locator('#btnNova').isHidden(), 'técnico não cria folhas');
+  assert(await page.locator('#btnNova').isVisible(), 'técnico também cria folhas');
   await semOverflow(page, 'folhas lista');
   await captura(page, 'folhas-tecnico-375');
 
@@ -691,6 +691,64 @@ teste('folhas backoffice: filtros, paginação e pesquisa por número', async ()
   await page.waitForFunction(() => document.querySelectorAll('#lista .lista-item').length === 1);
   assert((await page.textContent('#lista')).includes('FO 3 '), 'encontrou a FO 3 (n.º sem o ano)');
   await semOverflow(page, 'folhas backoffice');
+  semErros(page); await ctx.close();
+});
+
+teste('folhas técnico: cria folha para si (já Agendada, começa logo) ou por atribuir; lança na AIPOR intervenção de outro técnico', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    await page.goto(BASE + '/folhas.html');
+    await page.click('#btnNova');
+    await page.waitForSelector('#fFolha');
+    await page.fill('#cliQ', 'meli');
+    await page.click('#cliProcurar');
+    await page.click('#cliRes [data-i="0"]');
+    igual(await page.inputValue('#ffTec'), 'u-tec1', 'técnico = o próprio');
+    await page.check('input[name=tipo][value=AT]', { force: true });
+    await page.fill('#ffDesc', 'Avaria encontrada no local.');
+    await semOverflow(page, 'nova folha técnico ' + vp.width);
+    if (vp.width === 375) await captura(page, 'folha-nova-tecnico-375');
+    await page.click('#ffGuardar');
+    await page.waitForSelector('.toast-ok >> text=Folha criada.');
+    await page.waitForSelector('[data-estado="Em curso"]');
+    const id = new URL(page.url()).searchParams.get('id');
+    const f = await fake(page, (i) => window.__fake.doc('folhas/' + i), id);
+    igual(f.estado + ' ' + f.tecnicoUid + ' ' + f.historico[0].uid, 'Agendada u-tec1 u-tec1', 'nasce Agendada para o próprio técnico');
+    assert(/^FO-\d{4}-\d{4}$/.test(f.numero), 'número sequencial');
+    // por atribuir: fica «Por agendar» para o escritório
+    await page.goto(BASE + '/folhas.html');
+    await page.click('#btnNova');
+    await page.fill('#cliQ', 'meli');
+    await page.click('#cliProcurar');
+    await page.click('#cliRes [data-i="0"]');
+    await page.selectOption('#ffTec', '');
+    await page.click('#ffGuardar');
+    await page.waitForSelector('.toast-ok >> text=Folha criada.');
+    const id2 = new URL(page.url()).searchParams.get('id');
+    igual((await fake(page, (i) => window.__fake.doc('folhas/' + i), id2)).estado, 'Por agendar', 'por atribuir fica Por agendar');
+    // não pode criar folhas para outro técnico
+    const r = await page.evaluate(async () => {
+      const fs = await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js');
+      const db = fs.getFirestore();
+      return fs.setDoc(fs.doc(fs.collection(db, 'folhas')), { numero: 'FO-2026-9999', clienteId: 'phc-1234', clienteNome: 'X', tipo: 'AT', tecnicoUid: 'u-tec2', tecnicoNome: 'Pedro',
+        dataPrevista: fs.Timestamp.now(), estado: 'Agendada', historico: [{ estado: 'Agendada', uid: 'u-tec1', em: fs.Timestamp.now() }], criadoEm: fs.serverTimestamp(), criadoPor: 'u-tec1' }).then(() => 'ok', (e) => e.code);
+    });
+    igual(r, 'permission-denied', 'não cria folha para outro técnico');
+    semErros(page); await ctx.close();
+  }
+  // AIPOR: técnico vê as por lançar de todos e lança a de outro técnico
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'tecnico1');
+  await fake(page, () => window.__fake.set('intervencoes/int-outro', { maquinaId: 'maq1', clienteId: 'phc-1234', clienteNome: 'Restaurante O Moliceiro, Lda', data: new Date(), maquina: { marca: 'Daikin', fluido: '17', cargaKg: 2 },
+    tecnicoUid: 'u-tec2', tecnicoNome: 'Pedro Costa', tipos: ['verification_test'], aiporEstado: 'Por lançar', criadoPor: 'u-tec2' }));
+  await page.goto(BASE + '/maquinas.html');
+  await page.selectOption('#fModo', 'aipor');
+  await page.waitForSelector('#lista [data-i="int-outro"]');
+  await page.goto(BASE + '/maquinas.html?i=int-outro');
+  await page.click('#btnLancada');
+  await page.waitForFunction(() => (window.__fake.doc('intervencoes/int-outro') || {}).aiporEstado === 'Lançada');
+  igual(await contar(page, '#cartaoLote'), 0, 'lote continua só para o escritório');
   semErros(page); await ctx.close();
 });
 

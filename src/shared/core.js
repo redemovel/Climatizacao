@@ -550,13 +550,15 @@ async function criarFolhaNova(cliente, dados, extraTx = null) {
     const n = (c.exists() ? c.data().valor : 0) + 1;
     numero = `FO-${ano}-${String(n).padStart(4, '0')}`;
     tx.set(cRef, { valor: n });
+    // técnico que cria uma folha para si, com data: já nasce «Agendada» (pode começar logo)
+    const estadoIni = SESSAO.perfil === 'tecnico' && dados.tecnicoUid === SESSAO.uid && dados.dataPrevista ? 'Agendada' : 'Por agendar';
     tx.set(fRef, {
       ...dados,
       numero,
       clienteId: cliente.id, clienteNome: cliente.nome, clienteNif: cliente.nif || '', clienteEmail: dados.clienteEmail || cliente.email || '',
       pesquisa: tokensFolha(numero, cliente.nome, cliente.nif, dados.descricao),
-      estado: 'Por agendar',
-      historico: [{ estado: 'Por agendar', de: null, uid: SESSAO.uid, nome: SESSAO.nome || SESSAO.email, em: Timestamp.now(), ...(dados.contratoId ? { nota: 'Gerada pelo contrato ' + dados.contratoNumero } : {}) }],
+      estado: estadoIni,
+      historico: [{ estado: estadoIni, de: null, uid: SESSAO.uid, nome: SESSAO.nome || SESSAO.email, em: Timestamp.now(), ...(dados.contratoId ? { nota: 'Gerada pelo contrato ' + dados.contratoNumero } : {}) }],
       observacoesTecnico: '',
       criadoEm: serverTimestamp(), criadoPor: SESSAO.uid, criadoPorNome: SESSAO.nome || SESSAO.email,
       estadoAlteradoEm: serverTimestamp(),
