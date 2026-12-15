@@ -37,7 +37,7 @@ function render() {
 
 function responder(aceitar) {
   const c = abrirModal(aceitar ? 'Aceitar a proposta ' + prop.numero : 'Não aceitar a proposta', `
-    ${aceitar ? `<p style="margin-top:0">Total: <b>${esc(eurP(totaisProposta(prop.linhas, prop.ivaTaxa).total))}</b> (IVA incluído)</p>` : ''}
+    ${aceitar ? `<p style="margin-top:0">Total: <b>${esc(eurP(totaisProposta(prop.linhas, prop.ivaTaxa).total))}</b> (${esc(notaIva(prop))})</p>` : ''}
     <label class="campo"><span>O seu nome *</span><input id="rNome" autocomplete="name" maxlength="120"></label>
     ${aceitar ? '<label class="campo"><span>N.º da nota de encomenda (se a vossa empresa usar)</span><input id="rNE" maxlength="60" autocomplete="off"></label>' : ''}
     <label class="campo"><span>${aceitar ? 'Observações (ex.: melhor altura para a intervenção)' : 'Motivo (opcional)'}</span><textarea id="rNota" maxlength="1000"></textarea></label>

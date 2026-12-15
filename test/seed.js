@@ -146,7 +146,17 @@ function gerar() {
     linhas: linhasO.map((l) => ({ ref: '', descricao: l.descricao, qtd: l.qtd, unidade: l.unidade, preco: l.preco, desconto: 0 })), validade: ts(dia(25, 0)), data: ts(dia(-5, 10)), notificar: 'nao' };
   const COD2 = 'Zz3dEf6hJk9mNp2qRs5tUv8wXy4zAb7c';
   db['propostas/' + COD2] = { ...db['propostas/' + COD], orcamentoId: 'o2', numero: `ORC-${ano}-0002`, validade: ts(dia(-1, 0)) };
-  db['contadores/orcamentos-' + ano] = { valor: 2 };
+  // proposta no formato novo (tipologia, secções, autoliquidação) — dados inventados
+  const COD3 = 'Nv3dEf6hJk9mNp2qRs5tUv8wXy4zAb7c';
+  db['propostas/' + COD3] = { orcamentoId: 'o3', numero: `ORC-${ano}-0003`, estado: 'Enviado', formato: 'arp', tipologia: 'INS', referencia: 'ARP-INS-1212-0930', ivaRegime: 'autoliq', ivaTaxa: 0,
+    clienteNome: clientes[2].nome, clienteNif: clientes[2].nif, morada: clientes[2].morada, codigoPostal: clientes[2].cp, localidade: clientes[2].loc, clienteEmail: 'compras@cliente.pt', clienteTelefone: '',
+    assunto: 'Climatização do escritório — 2 unidades murais', introducao: '', condicoes: '', textoInstalacao: 'Instalação dos equipamentos acima descritos.', garantia: 'Garantia de exemplo.', exclusoes: 'Exclusões de exemplo.',
+    pagamento: 'A combinar.', validadeDias: 8, textoFinal: 'Atentamente,\nEquipa de exemplo',
+    linhas: [{ grupo: 'eq', ref: 'EX-UI-25', descricao: 'Unidade interior mural 2,5 kW (exemplo)', qtd: 2, unidade: 'un', preco: 500, desconto: 10 },
+      { grupo: 'eq', ref: 'EX-OPC', descricao: 'Comando por cabo (opção)', qtd: 0, unidade: 'un', preco: 80, desconto: 0 },
+      { grupo: 'inst', ref: '', descricao: 'Instalação de 2 unidades', qtd: 1, unidade: 'vg', preco: 300, desconto: 0 }],
+    validade: ts(dia(8, 0)), data: ts(dia(-1, 10)), notificar: 'nao' };
+  db['contadores/orcamentos-' + ano] = { valor: 3 };
   // equipamentos em armazém (PontePHC, tabela MA)
   db['equipamentos/K777888'] = { serie: 'K777888', ref: 'FTXP35', artigoId: 'FTXP35', design: 'Ar Condicionado Daikin FTXP35', marca: 'Daikin', modelo: 'FTXP35M', armazem: 99, emArmazem: true };
   db['equipamentos/K777889'] = { ...db['equipamentos/K777888'], serie: 'K777889' };

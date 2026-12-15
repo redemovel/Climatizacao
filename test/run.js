@@ -2596,7 +2596,7 @@ teste('orçamentos: do pedido da folha ao envio (artigo, mão de obra, linha liv
     await page.click('#oGuardar');
     await page.waitForSelector('#detNumero');
     const num = (await page.textContent('#detNumero')).trim();
-    assert(/^ORC-\d{4}-000[34]$/.test(num), 'numeração ' + num);
+    assert(/^ORC-\d{4}-000[45]$/.test(num), 'numeração ' + num);
     assert((await page.textContent('#detMargem')).includes('margem'), 'margem para o Master');
     const id = new URLSearchParams(new URL(page.url()).search).get('id');
     igual((await fake(page, () => window.__fake.doc('folhas/fo027'))).orcamentoNumero, num, 'folha ligada ao orçamento');
@@ -2609,7 +2609,9 @@ teste('orçamentos: do pedido da folha ao envio (artigo, mão de obra, linha liv
     igual(o.codigo.length, 32, 'código do link');
     const p = db['propostas/' + o.codigo];
     igual(p.estado, 'Enviado', 'proposta pública');
-    assert(!JSON.stringify(p).includes('custo'), 'proposta sem custos');
+    assert(!JSON.stringify(p).includes('custo') && !('notasInternas' in p), 'proposta sem custos nem notas internas');
+    igual(p.formato, 'arp', 'formato novo'); igual(p.tipologia, 'PAC', 'pedido da folha → PAC'); assert(/^ARP-PAC-\d{4}-\d{4}$/.test(p.referencia), 'referência ' + p.referencia);
+    assert(p.assunto.startsWith('FO'), 'projeto com a FO: ' + p.assunto);
     assert(Object.values(db).some((x) => x && x.tipo === 'orcamento' && x.orcamentoId === id && x.html.includes('.html?c=' + o.codigo)), 'email com o link');
     await semOverflow(page, 'orçamento detalhe ' + vp.width);
     await captura(page, 'orcamento-detalhe-' + vp.width);
@@ -2659,6 +2661,72 @@ teste('proposta pública: o cliente (sem conta) vê, aceita com NE; o Master vê
   semErros(p3); await c3.close();
 });
 
+teste('orçamentos formato novo: tipologia INS, autoliquidação, equipamentos + instalação, texto final da configuração', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[1] });
+  await entrar(page, 'master');
+  await page.goto(BASE + '/orcamentos.html');
+  await page.waitForSelector('#lista a[data-id="o1"]');
+  await page.click('#btnCfg');
+  await page.fill('#cfFinal', 'Atentamente,\nAssinatura de teste');
+  await page.click('#cfOk');
+  await page.waitForFunction(() => !document.querySelector('#cfFinal'));
+  await page.click('#btnNovo');
+  await page.waitForSelector('#oCliQ');
+  igual(await page.inputValue('#oVal'), '8', 'INS: validade 8 dias');
+  assert((await page.inputValue('#oGar')).includes('3 anos'), 'garantia INS');
+  await page.check('input[name=tip][value=MAN]');
+  igual(await page.inputValue('#oVal'), '30', 'MAN: 30 dias');
+  assert((await page.inputValue('#oTxtInst')).startsWith('Contrato de Manutenção'), 'texto MAN');
+  await page.check('input[name=tip][value=INS]');
+  await page.fill('#oCliQ', 'meli');
+  await page.click('#oCliBtn');
+  await page.click('[data-c="0"]');
+  await page.fill('#oAssunto', 'Projeto de teste');
+  await page.click('#oMaisLivre');
+  await page.fill('[data-l="0"] [data-k=descricao]', 'Unidade de teste');
+  await page.fill('[data-l="0"] [data-k=qtd]', '2');
+  await page.fill('[data-l="0"] [data-k=preco]', '1000');
+  await page.fill('[data-l="0"] [data-k=desconto]', '10');
+  await page.click('#oMaisInst');
+  await page.fill('[data-l="1"] [data-k=descricao]', 'Instalação de teste');
+  await page.fill('[data-l="1"] [data-k=preco]', '250');
+  await page.selectOption('#oIva', 'autoliq');
+  await page.waitForFunction(() => document.querySelector('#oTotal').textContent.includes('2050,00'));
+  await semOverflow(page, 'editor formato novo');
+  await page.click('#oGuardar');
+  await page.waitForSelector('#detRef');
+  const id = new URLSearchParams(new URL(page.url()).search).get('id');
+  const o = await fake(page, (k) => window.__fake.doc('orcamentos/' + k), id);
+  igual(o.formato, 'arp', 'formato'); igual(o.ivaTaxa, 0, 'autoliquidação: IVA 0'); igual(o.total, 2050, 'total');
+  assert(o.textoFinal.includes('Assinatura de teste'), 'texto final da configuração');
+  igual(o.linhas.map((l) => l.grupo).join(), 'eq,inst', 'grupos');
+  const tx = await page.textContent('#vDetalhe');
+  for (const t of ['TOTAL (c/Autoliquidação de IVA)', 'Subtotal equipamentos c/desconto', 'Valor da proposta (instalação) s/IVA', 'Autoliquidação (art.º 2.º', 'Assinatura de teste', '8 Dias.', '4. Garantia']) assert(tx.includes(t), 'falta: ' + t);
+  await semOverflow(page, 'detalhe formato novo');
+  await captura(page, 'orcamento-arp-detalhe');
+  semErros(page); await ctx.close();
+});
+
+teste('proposta pública no formato novo (autoliquidação; opção com qtd 0), em 375 e 414; a antiga continua igual', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await page.goto(BASE + '/proposta.html?c=Nv3dEf6hJk9mNp2qRs5tUv8wXy4zAb7c');
+    await page.waitForSelector('#btnAceitar');
+    const tx = await page.textContent('#prop');
+    // 2×500 −10% = 900; opção 0; instalação 300 → 1200, IVA 0
+    for (const t of ['ARP-INS-1212-0930', '1. Equipamentos', '2. Instalação', '900,00', '1200,00', 'TOTAL (c/Autoliquidação de IVA)', 'IVA (Autoliquidação)', 'A combinar.', '8 Dias.', 'Equipa de exemplo', 'OPÇÃO'])
+      assert(tx.replace(/\s/g, ' ').includes(t.replace(/\s/g, ' ')) || tx.includes(t), 'falta: ' + t);
+    assert(!tx.includes('23%'), 'autoliquidação sem 23%');
+    await semOverflow(page, 'proposta nova ' + vp.width);
+    await captura(page, 'proposta-arp-' + vp.width);
+    if (vp === MOVEIS[1]) {
+      await page.click('#btnAceitar');
+      assert((await page.textContent('.modal')).includes('IVA em autoliquidação'), 'nota de IVA na aceitação');
+    }
+    semErros(page); await ctx.close();
+  }
+});
+
 teste('orçamentos: só o Master (backoffice e técnico não leem; a proposta não se lista)', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'backoffice');
@@ -2667,10 +2735,12 @@ teste('orçamentos: só o Master (backoffice e técnico não leem; a proposta n�
   const r = await page.evaluate(async () => {
     const out = {};
     try { await window.__fake.lerComoUtilizador('orcamentos/o1'); out.o = 'lido'; } catch (e) { out.o = e.code; }
+    try { await window.__fake.lerComoUtilizador('config/orcamentos'); out.c = 'lido'; } catch (e) { out.c = e.code; }
     try { await window.__fake.atualizarComoUtilizador('propostas/Ab3dEf6hJk9mNp2qRs5tUv8wXy4zAb7c', { linhas: [] }); out.p = 'ok'; } catch (e) { out.p = e.code; }
     return out;
   });
   igual(r.o, 'permission-denied', 'backoffice não lê orçamentos');
+  igual(r.c, 'permission-denied', 'backoffice não lê a configuração das propostas');
   igual(r.p, 'permission-denied', 'não altera a proposta');
   semErros(page); await ctx.close();
 });

@@ -3,7 +3,6 @@
 // orcamentos/{id}: documento interno (com custos). propostas/{código}: cópia congelada para o cliente (sem custos).
 const sessao = await iniciarPagina({ perfis: ['master'] });
 
-const COND_PADRAO = 'Validade da proposta: 30 dias.\nPrazo de execução: a combinar após adjudicação.\nCondições de pagamento: 30 dias após faturação.\nAos valores acresce IVA à taxa legal em vigor.\nGarantia: conforme a legislação em vigor.';
 let sep = new URLSearchParams(location.search).get('s') || 'Enviado';
 let lista = [];
 let cursor = null;
@@ -11,6 +10,7 @@ let atual = null;
 
 $$('#sep button').forEach((b) => b.onclick = () => { sep = b.dataset.s; history.replaceState({}, '', pagina('orcamentos', { s: sep })); carregarLista(); });
 $('#btnNovo').onclick = () => abrirEditor(null);
+$('#btnCfg').onclick = () => configurarOrc();
 $('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregarLista(true));
 
 function codigoAleatorio() {
@@ -45,9 +45,9 @@ async function carregarLista(mais = false) {
     $('#maisWrap').classList.toggle('oculto', snap.docs.length < PAGINA_TAM);
     $('#lista').innerHTML = lista.length ? lista.map((o) => `
       <a class="lista-item" href="${pagina('orcamentos', { id: o.id })}" data-id="${esc(o.id)}">
-        <div class="li-topo"><span class="li-titulo">${esc(o.numero)} · ${esc(o.clienteNome)}</span>${badgeOrc(o).replace(' id="detEstado"', '')}</div>
+        <div class="li-topo"><span class="li-titulo">${esc(o.referencia || o.numero)} · ${esc(o.clienteNome)}</span>${badgeOrc(o).replace(' id="detEstado"', '')}</div>
         <div class="li-sub">${esc(o.assunto || '')}</div>
-        <div class="li-meta"><b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> c/IVA${o.folhaNumero ? ' · ' + esc(nFO(o.folhaNumero)) : ''}
+        <div class="li-meta"><b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> ${o.ivaRegime === 'autoliq' ? 'autoliq.' : 'c/IVA'}${o.folhaNumero ? ' · ' + esc(nFO(o.folhaNumero)) : ''}
           ${o.estado === 'Enviado' ? ` · ${o.vistoEm ? 'visto ' + esc(fmtDataHora(o.vistoEm)) : 'ainda não visto'}` : ''}
           ${o.envio && o.envio.estado === 'Erro' ? ' · <span class="txt-erro">email não enviado</span>' : ''}</div>
       </a>`).join('') : '<div class="vazio">Nada neste estado.</div>';
@@ -136,10 +136,10 @@ function renderDetalhe() {
   v.innerHTML = `
     <button class="voltar" id="btnVoltar">‹ Orçamentos</button>
     <div class="cartao">
-      <div class="det-cab"><div><h1 id="detNumero">${esc(o.numero)}</h1><span class="muted">${esc(o.assunto || '')}</span></div><div>${badgeOrc(o)}</div></div>
+      <div class="det-cab"><div><h1 id="detNumero">${esc(o.numero)}</h1>${o.referencia ? `<span class="muted" id="detRef">${esc(o.referencia)}</span> · ` : ''}<span class="muted">${esc(o.assunto || '')}</span></div><div>${badgeOrc(o)}</div></div>
       <dl class="dl">
         <div><dt>Cliente</dt><dd>${esc(o.clienteNome)}${o.clienteNif ? `<br><span class="muted">NIF ${esc(o.clienteNif)}</span>` : ''}</dd></div>
-        <div><dt>Total</dt><dd><b>${esc(eurP(t.total))}</b> <span class="muted">(${esc(eurP(t.base))} + IVA)</span>
+        <div><dt>Total</dt><dd><b>${esc(eurP(t.total))}</b> <span class="muted">(${esc(eurP(t.base))} s/IVA · ${esc(notaIva(o))})</span>
           ${m ? `<br><span class="muted" id="detMargem">Custo ${esc(eurP(m.custo))} · margem ${esc(eurP(m.margem))} (${esc(m.pct.toFixed(0))}%)</span>` : ''}</dd></div>
         <div><dt>Validade</dt><dd>${esc(o.validade ? fmtData(o.validade) : '—')}</dd></div>
         ${o.folhaId ? `<div><dt>Folha de obra</dt><dd><a href="${pagina('folhas', { id: o.folhaId })}" id="detFolha">${esc(nFO(o.folhaNumero))}</a></dd></div>` : ''}
@@ -154,6 +154,7 @@ function renderDetalhe() {
         ${['Rascunho', 'Enviado'].includes(o.estado) ? '<button class="btn" id="btnEditar">Editar</button>' : ''}
         ${['Rascunho', 'Enviado'].includes(o.estado) ? `<button class="btn btn-primario" id="btnEnviar">${o.estado === 'Rascunho' ? 'Enviar ao cliente' : 'Reenviar'}</button>` : ''}
         ${o.codigo ? '<button class="btn" id="btnLink">Copiar link</button>' : ''}
+        <button class="btn" id="btnImprimir">Imprimir / PDF</button>
         ${o.estado === 'Enviado' ? '<button class="btn" id="btnAceiteManual">Aceite (por telefone/email)</button><button class="btn" id="btnRejeitadoManual">Não aceite</button>' : ''}
         ${o.estado === 'Aceite' && !o.folhaId ? '<button class="btn btn-primario" id="btnCriarFolha">Criar folha de obra</button>' : ''}
         ${o.estado === 'Aceite' && o.folhaId ? '<button class="btn btn-primario" id="btnRetomar">Retomar a folha</button>' : ''}
@@ -171,7 +172,8 @@ function renderDetalhe() {
   on('btnRejeitadoManual', () => respostaManual(false));
   on('btnCriarFolha', () => criarFolhaDoOrcamento());
   on('btnRetomar', (b) => retomarFolha(b));
-  on('btnDuplicar', () => abrirEditor({ ...atual, id: null, numero: '', estado: 'Rascunho', codigo: '', envio: null, enviadoPara: '', vistoEm: null, respostaNome: '', respostaNota: '', respostaNE: '', folhaId: '', folhaNumero: '' }));
+  on('btnImprimir', () => imprimir());
+  on('btnDuplicar', () => abrirEditor({ ...atual, id: null, referencia: '', numero: '', estado: 'Rascunho', codigo: '', envio: null, enviadoPara: '', vistoEm: null, respostaNome: '', respostaNota: '', respostaNE: '', folhaId: '', folhaNumero: '' }));
   on('btnAnular', (b) => anular(b));
   window.scrollTo(0, 0);
 }
@@ -180,35 +182,79 @@ function renderDetalhe() {
 let precos = null;
 async function tabelaPrecos() { if (!precos) { try { const s = await getDoc(doc(db, 'config', 'precosHora')); precos = s.exists() ? s.data() : { linhas: [] }; } catch (e) { precos = { linhas: [] }; } } return precos; }
 
+// configuração das propostas (só o Master; fica em config/orcamentos, fora do código público): texto final/assinatura
+let cfgOrc = null;
+async function lerCfgOrc() { if (!cfgOrc) { try { const s = await getDoc(doc(db, 'config', 'orcamentos')); cfgOrc = s.exists() ? s.data() : {}; } catch (e) { cfgOrc = {}; } } return cfgOrc; }
+async function configurarOrc() {
+  const cf = await lerCfgOrc();
+  const c = abrirModal('Configuração das propostas', `
+    <label class="campo"><span>Texto final / assinatura (vai no fim de todas as propostas novas)</span><textarea id="cfFinal" rows="12">${esc(cf.textoFinal || '')}</textarea></label>
+    <div class="msg-erro" id="cfErro"></div>
+    <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="cfOk">Guardar</button></div>`);
+  $('#cfOk', c).onclick = () => comBotao($('#cfOk', c), async () => {
+    try {
+      const d = { textoFinal: $('#cfFinal', c).value.trim(), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+      await setDoc(doc(db, 'config', 'orcamentos'), d, { merge: true });
+      cfgOrc = { ...cf, ...d };
+      fecharModal(); toast('Configuração guardada.', 'ok');
+    } catch (e) { $('#cfErro', c).textContent = erroFirebase(e); }
+  });
+}
+
 async function abrirEditor(o, folhaPedido = null) {
   const ed = !!(o && o.id);
-  let cliente = o && o.clienteId ? { id: o.clienteId, nome: o.clienteNome, nif: o.clienteNif, email: o.clienteEmail, morada: o.morada, codigoPostal: o.codigoPostal, localidade: o.localidade } : null;
+  const cf = await lerCfgOrc();
+  let cliente = o && o.clienteId ? { id: o.clienteId, nome: o.clienteNome, nif: o.clienteNif, email: o.clienteEmail, telefone: o.clienteTelefone, morada: o.morada, codigoPostal: o.codigoPostal, localidade: o.localidade } : null;
   if (!cliente && folhaPedido) {
     try { const s = await getDoc(doc(db, 'clientes', folhaPedido.clienteId)); cliente = s.exists() ? { id: s.id, ...s.data() } : { id: folhaPedido.clienteId, nome: folhaPedido.clienteNome, nif: folhaPedido.clienteNif }; } catch (e) { cliente = { id: folhaPedido.clienteId, nome: folhaPedido.clienteNome }; }
   }
-  const linhas = ((o && o.linhas) || []).map((l) => ({ ...l }));
+  const linhas = ((o && o.linhas) || []).map((l) => ({ ...l, grupo: l.grupo || (l.tipo === 'mo' ? 'inst' : 'eq') }));
   const folha = folhaPedido ? { id: folhaPedido.id, numero: folhaPedido.numero } : (o && o.folhaId ? { id: o.folhaId, numero: o.folhaNumero } : null);
-  const validadeDias = o && o.validadeDias ? o.validadeDias : 30;
+  let tip = (o && o.tipologia) || (folhaPedido ? 'PAC' : 'INS');
+  const T = () => TIPOLOGIAS_ORC[tip];
+  const novo = !(o && o.formato === 'arp');
+  const v0 = {
+    textoInstalacao: novo ? T().texto : (o.textoInstalacao || ''), garantia: novo ? T().garantia : (o.garantia || ''), exclusoes: novo ? T().exclusoes : (o.exclusoes || ''),
+    pagamento: (o && o.pagamento) || PAGAMENTOS_ORC[0], dias: (o && o.validadeDias) || T().dias, regime: (o && o.ivaRegime) || (o && o.ivaTaxa === 0 ? 'autoliq' : 'normal'),
+  };
+  const projeto = (o && o.assunto) || (folhaPedido ? `${nFO(folhaPedido.numero)} — ${(folhaPedido.descricao || '').split('\n')[0].slice(0, 150)}` : '');
+  const opts = (l, v) => [...new Set([...l, v].filter(Boolean))].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const c = abrirModal(ed ? 'Editar ' + o.numero : 'Novo orçamento', `
+    <div class="campo"><span>Tipologia *</span><div class="chips" id="oTip">${Object.entries(TIPOLOGIAS_ORC).map(([k, t]) => `<label><input type="radio" name="tip" value="${k}" ${k === tip ? 'checked' : ''}><span>${esc(k === 'PAC' ? 'Autorização de compra' : t.label)}</span></label>`).join('')}</div></div>
     <div class="campo"><span>Cliente *</span><div id="oCli"></div></div>
     ${folha ? `<p class="muted" style="margin:-4px 0 10px">Ligado à folha <b>${esc(nFO(folha.numero))}</b></p>` : ''}
-    <label class="campo"><span>Assunto *</span><input id="oAssunto" maxlength="200" value="${esc((o && o.assunto) || (folhaPedido ? 'Reparação: ' + (folhaPedido.descricao || '').split('\n')[0].slice(0, 150) : ''))}"></label>
-    <label class="campo"><span>Introdução (opcional)</span><textarea id="oIntro" placeholder="Ex.: Na sequência da visita técnica, apresentamos a nossa proposta para…">${esc((o && o.introducao) || '')}</textarea></label>
-    <div class="campo"><span>Linhas</span><div id="oLinhas"></div>
+    <label class="campo"><span>Projeto *</span><textarea id="oAssunto" maxlength="600" rows="2">${esc(projeto)}</textarea></label>
+    <div class="campo"><span>1. Equipamentos / peças</span><div id="oLinhasEq"></div>
       <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap;margin-top:6px">
         <button type="button" class="btn btn-peq" id="oMaisArt">+ Artigo do stock</button>
-        <button type="button" class="btn btn-peq" id="oMaisMO">+ Mão de obra</button>
         <button type="button" class="btn btn-peq" id="oMaisLivre">+ Linha livre</button></div></div>
+    <div class="campo"><span>2. Instalação / serviços</span>
+      <textarea id="oTxtInst" rows="5" placeholder="Texto da instalação (pode ficar vazio)">${esc(v0.textoInstalacao)}</textarea>
+      <div id="oLinhasInst" style="margin-top:6px"></div>
+      <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap;margin-top:6px">
+        <button type="button" class="btn btn-peq" id="oMaisMO">+ Mão de obra</button>
+        <button type="button" class="btn btn-peq" id="oMaisInst">+ Linha</button></div></div>
     <div id="oTotais" class="ok-at" style="margin:6px 0 12px"></div>
     <div class="linha2">
-      <label class="campo"><span>IVA (%)</span><input type="number" id="oIva" min="0" max="23" step="1" inputmode="decimal" value="${esc(String(o && o.ivaTaxa != null ? o.ivaTaxa : 23))}"></label>
-      <label class="campo"><span>Validade (dias)</span><input type="number" id="oVal" min="1" max="365" value="${esc(String(validadeDias))}"></label>
+      <label class="campo"><span>IVA</span><select id="oIva"><option value="normal" ${v0.regime === 'normal' ? 'selected' : ''}>IVA 23%</option><option value="autoliq" ${v0.regime === 'autoliq' ? 'selected' : ''}>Autoliquidação</option></select></label>
+      <label class="campo"><span>Validade</span><select id="oVal">${VALIDADES_ORC.concat(VALIDADES_ORC.includes(v0.dias) ? [] : [v0.dias]).map((d) => `<option value="${d}" ${d === v0.dias ? 'selected' : ''}>${d} dias</option>`).join('')}</select></label>
     </div>
-    <label class="campo"><span>Condições</span><textarea id="oCond" rows="5">${esc((o && o.condicoes) || COND_PADRAO)}</textarea></label>
+    <label class="campo"><span>Condições de pagamento</span><select id="oPag">${opts(PAGAMENTOS_ORC, v0.pagamento)}</select></label>
+    <label class="campo"><span>Garantia</span><textarea id="oGar" rows="2">${esc(v0.garantia)}</textarea></label>
+    <label class="campo"><span>Nota — Exclusões</span><textarea id="oExc" rows="2">${esc(v0.exclusoes)}</textarea></label>
+    <label class="campo"><span>Outras condições (opcional)</span><textarea id="oCond" rows="2">${esc((o && o.formato === 'arp' && o.condicoes) || '')}</textarea></label>
     <label class="campo"><span>Notas internas (não vão para o cliente)</span><textarea id="oNotas">${esc((o && o.notasInternas) || (folhaPedido && folhaPedido.pendencia && folhaPedido.pendencia.nota ? 'Pedido do técnico: ' + folhaPedido.pendencia.nota : ''))}</textarea></label>
+    ${cf.textoFinal ? '' : '<p class="muted" style="font-size:.85rem">Sem texto final/assinatura: configure em Orçamentos › ⚙.</p>'}
     <div class="msg-erro" id="oErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="oGuardar">Guardar</button></div>`);
   c.closest('.modal').classList.add('modal-largo');
+
+  // trocar a tipologia troca os textos que ainda estão iguais aos de origem
+  $$('input[name=tip]', c).forEach((r) => r.onchange = () => {
+    const ant = T(); tip = r.value; const nv = T();
+    for (const [id, k] of [['#oTxtInst', 'texto'], ['#oGar', 'garantia'], ['#oExc', 'exclusoes']]) { const el = $(id, c); if (!el.value.trim() || el.value === ant[k]) el.value = nv[k]; }
+    const sv = $('#oVal', c); if (Number(sv.value) === ant.dias) sv.value = String(nv.dias);
+  });
 
   const desenharCliente = () => {
     $('#oCli', c).innerHTML = cliente
@@ -223,6 +269,7 @@ async function abrirEditor(o, folhaPedido = null) {
   };
   desenharCliente();
 
+  const regime = () => $('#oIva', c).value;
   const lerLinhas = () => $$('[data-l]', c).forEach((row) => {
     const l = linhas[+row.dataset.l];
     l.descricao = $('[data-k=descricao]', row).value.trim();
@@ -231,57 +278,68 @@ async function abrirEditor(o, folhaPedido = null) {
   });
   const desenharTotais = () => {
     lerLinhas();
-    const t = totaisProposta(linhas, Number($('#oIva', c).value) || 0);
+    const t = totaisProposta(linhas, regime() === 'autoliq' ? 0 : 23);
     const m = margem({ linhas });
-    $('#oTotais', c).innerHTML = `Total s/IVA <b>${esc(eurP(t.base))}</b> · c/IVA <b id="oTotal">${esc(eurP(t.total))}</b>${m ? ` <span class="muted">· margem ${esc(eurP(m.margem))} (${esc(m.pct.toFixed(0))}%)</span>` : ''}`;
+    $('#oTotais', c).innerHTML = `Total s/IVA <b>${esc(eurP(t.base))}</b> · ${regime() === 'autoliq' ? 'c/autoliquidação' : 'c/IVA'} <b id="oTotal">${esc(eurP(t.total))}</b>${m ? ` <span class="muted">· margem ${esc(eurP(m.margem))} (${esc(m.pct.toFixed(0))}%)</span>` : ''}`;
   };
-  const desenharLinhas = () => {
-    $('#oLinhas', c).innerHTML = linhas.length ? linhas.map((l, i) => `<div class="orc-linha" data-l="${i}">
+  const linhaHtml = (l, i) => `<div class="orc-linha" data-l="${i}">
       <div style="display:flex;gap:6px"><input data-k="descricao" placeholder="Descrição *" value="${esc(l.descricao || '')}"><button type="button" class="lixo" data-x="${i}" aria-label="Tirar">✕</button></div>
-      ${l.ref ? `<div class="muted" style="font-size:.78rem">${esc(l.ref)}${l.tipo === 'mo' ? '' : ''}</div>` : ''}
+      ${l.ref ? `<div class="muted" style="font-size:.78rem">${esc(l.ref)}</div>` : ''}
       <div class="orc-num">
         <label>Qtd.<input data-k="qtd" type="number" step="any" inputmode="decimal" value="${esc(String(l.qtd ?? 1))}"></label>
         <label>Un.<input data-k="unidade" value="${esc(l.unidade || '')}" maxlength="8"></label>
-        <label>Preço €<input data-k="preco" type="number" step="0.01" inputmode="decimal" value="${esc(String(l.preco ?? ''))}"></label>
+        <label>${l.grupo === 'inst' ? 'Preço' : 'PVP'} €<input data-k="preco" type="number" step="0.01" inputmode="decimal" value="${esc(String(l.preco ?? ''))}"></label>
         <label>Desc. %<input data-k="desconto" type="number" step="any" inputmode="decimal" value="${esc(String(l.desconto || ''))}"></label>
         <label>Custo €<input data-k="custo" type="number" step="0.01" inputmode="decimal" value="${esc(l.custo == null ? '' : String(l.custo))}" placeholder="—"></label>
-      </div></div>`).join('') : '<p class="muted" style="margin:0">Sem linhas.</p>';
+      </div></div>`;
+  const desenharLinhas = () => {
+    for (const [g, sel] of [['eq', '#oLinhasEq'], ['inst', '#oLinhasInst']]) {
+      const h = linhas.map((l, i) => (l.grupo === g ? linhaHtml(l, i) : '')).join('');
+      $(sel, c).innerHTML = h || '<p class="muted" style="margin:0">Sem linhas.</p>';
+    }
     $$('[data-x]', c).forEach((b) => b.onclick = () => { lerLinhas(); linhas.splice(+b.dataset.x, 1); desenharLinhas(); });
-    $$('#oLinhas input', c).forEach((i) => i.oninput = desenharTotais);
+    $$('[data-l] input', c).forEach((i) => i.oninput = desenharTotais);
     desenharTotais();
   };
   desenharLinhas();
-  $('#oIva', c).oninput = desenharTotais;
-  const nova = (l) => { lerLinhas(); linhas.push({ id: Date.now().toString(36) + linhas.length, qtd: 1, desconto: 0, unidade: 'un', ...l }); desenharLinhas(); };
-  $('#oMaisLivre', c).onclick = () => nova({ tipo: 'livre', descricao: '', preco: 0, custo: null });
-  $('#oMaisArt', c).onclick = () => escolherArtigo(c, nova);
-  $('#oMaisMO', c).onclick = () => escolherMO(c, nova);
+  $('#oIva', c).onchange = desenharTotais;
+  const nova = (l) => { lerLinhas(); linhas.push({ id: Date.now().toString(36) + linhas.length, qtd: 1, desconto: 0, unidade: 'un', grupo: 'eq', ...l }); desenharLinhas(); };
+  $('#oMaisLivre', c).onclick = () => nova({ tipo: 'livre', grupo: 'eq', descricao: '', preco: 0, custo: null });
+  $('#oMaisInst', c).onclick = () => nova({ tipo: 'livre', grupo: 'inst', unidade: 'vg', descricao: '', preco: 0, custo: null });
+  $('#oMaisArt', c).onclick = () => escolherArtigo(c, (l) => nova({ ...l, grupo: 'eq' }));
+  $('#oMaisMO', c).onclick = () => escolherMO(c, (l) => nova({ ...l, grupo: 'inst' }));
 
   $('#oGuardar', c).onclick = () => {
     lerLinhas();
     const erro = (m) => { $('#oErro', c).textContent = m; };
     if (!cliente) return erro('Escolha o cliente.');
     const assunto = $('#oAssunto', c).value.trim();
-    if (!assunto) return erro('Indique o assunto.');
+    if (!assunto) return erro('Indique o projeto.');
     if (!linhas.length) return erro('Acrescente pelo menos uma linha.');
     if (linhas.some((l) => !l.descricao)) return erro('Todas as linhas precisam de descrição.');
-    if (linhas.some((l) => !(Number(l.qtd) > 0))) return erro('Todas as linhas precisam de quantidade.');
+    if (linhas.some((l) => !(Number(l.qtd) >= 0))) return erro('Quantidade inválida.');
+    if (!linhas.some((l) => Number(l.qtd) > 0)) return erro('Pelo menos uma linha com quantidade.');
     const dias = Math.max(1, Math.min(365, Math.round(Number($('#oVal', c).value) || 30)));
+    const ivaRegime = regime();
     const dados = {
-      clienteId: cliente.id, clienteNome: cliente.nome, clienteNif: cliente.nif || '', clienteEmail: (o && o.clienteEmail) || cliente.email || '',
+      formato: 'arp', tipologia: tip, ivaRegime,
+      clienteId: cliente.id, clienteNome: cliente.nome, clienteNif: cliente.nif || '', clienteEmail: (o && o.clienteEmail) || cliente.email || '', clienteTelefone: cliente.telefone || '',
       morada: cliente.morada || '', codigoPostal: cliente.codigoPostal || '', localidade: cliente.localidade || '',
-      assunto, introducao: $('#oIntro', c).value.trim(), linhas: linhas.map((l) => ({ id: l.id, tipo: l.tipo || 'livre', ref: l.ref || '', artigoId: l.artigoId || '', descricao: l.descricao,
+      assunto, introducao: '', textoInstalacao: $('#oTxtInst', c).value.trim(),
+      linhas: linhas.map((l) => ({ id: l.id, grupo: l.grupo === 'inst' ? 'inst' : 'eq', tipo: l.tipo || 'livre', ref: l.ref || '', artigoId: l.artigoId || '', descricao: l.descricao,
         qtd: Number(l.qtd) || 0, unidade: l.unidade || '', preco: Number(l.preco) || 0, desconto: Number(l.desconto) || 0, custo: l.custo == null || l.custo === '' ? null : Number(l.custo) })),
-      ivaTaxa: Math.max(0, Math.min(23, Number($('#oIva', c).value) || 0)), validadeDias: dias,
-      validade: Timestamp.fromDate(addDias(inicioDia(new Date()), dias)), condicoes: $('#oCond', c).value.trim(), notasInternas: $('#oNotas', c).value.trim(),
+      ivaTaxa: ivaRegime === 'autoliq' ? 0 : 23, validadeDias: dias,
+      validade: Timestamp.fromDate(addDias(inicioDia(new Date()), dias)), pagamento: $('#oPag', c).value, garantia: $('#oGar', c).value.trim(), exclusoes: $('#oExc', c).value.trim(),
+      condicoes: $('#oCond', c).value.trim(), textoFinal: (o && o.formato === 'arp' && o.textoFinal) || cf.textoFinal || '', notasInternas: $('#oNotas', c).value.trim(),
       atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
     };
+    dados.referencia = o && o.referencia ? TIPOLOGIAS_ORC[tip].prefixo + o.referencia.replace(/^ARP-[A-Z]+/, '') : referenciaOrc(tip);
     dados.total = totaisProposta(dados.linhas, dados.ivaTaxa).total;
     comBotao($('#oGuardar', c), async () => {
       try {
         let id = o && o.id;
         if (ed) {
-          dados.pesquisa = tokensPesquisa(o.numero, cliente.nome, cliente.nif, assunto).slice(0, 200);
+          dados.pesquisa = tokensPesquisa(o.numero, dados.referencia, cliente.nome, cliente.nif, assunto).slice(0, 200);
           await updateDoc(doc(db, 'orcamentos', id), dados);
           // se já foi enviado e ainda não teve resposta, a proposta do cliente acompanha a alteração
           if (o.estado === 'Enviado' && o.codigo) await setDoc(doc(db, 'propostas', o.codigo), dadosProposta({ ...o, ...dados, validade: dados.validade }), { merge: true });
@@ -297,7 +355,7 @@ async function abrirEditor(o, folhaPedido = null) {
             const numero = `ORC-${ano}-${String(n).padStart(4, '0')}`;
             tx.set(cRef, { valor: n });
             tx.set(ref, { ...dados, numero, estado: 'Rascunho', codigo: '', folhaId: folha ? folha.id : '', folhaNumero: folha ? folha.numero : '',
-              pesquisa: tokensPesquisa(numero, cliente.nome, cliente.nif, assunto).slice(0, 200), criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
+              pesquisa: tokensPesquisa(numero, dados.referencia, cliente.nome, cliente.nif, assunto).slice(0, 200), criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
             if (fRef) tx.update(fRef, { orcamentoId: id, orcamentoNumero: numero, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
           });
           pedidos = null;
@@ -315,7 +373,7 @@ function escolherArtigo(cEditor, nova) {
   const box = document.createElement('div');
   box.className = 'cartao';
   box.innerHTML = `<div style="display:flex;gap:6px"><input id="aQ" placeholder="Referência ou designação" autocomplete="off"><button type="button" class="btn" id="aBtn">Procurar</button><button type="button" class="btn" id="aFechar">✕</button></div><div id="aRes"></div>`;
-  $('#oLinhas', cEditor).after(box);
+  $('#oTotais', cEditor).before(box);
   $('#aQ', box).focus();
   $('#aFechar', box).onclick = () => box.remove();
   const procurar = () => comBotao($('#aBtn', box), async () => {
@@ -342,7 +400,7 @@ async function escolherMO(cEditor, nova) {
     <div class="linha2"><label class="campo"><span>Horas</span><input type="number" id="mHoras" min="0.5" step="0.5" value="2" inputmode="decimal"></label>
     <div class="acoes" style="align-items:flex-end"><button type="button" class="btn" id="mFechar">Cancelar</button><button type="button" class="btn btn-primario" id="mOk">Acrescentar</button></div></div>`
     : '<p class="muted">A tabela de preço/hora está vazia (Utilizadores › Preço/hora). <button type="button" class="btn btn-peq" id="mFechar">Fechar</button></p>';
-  $('#oLinhas', cEditor).after(box);
+  $('#oTotais', cEditor).before(box);
   $('#mFechar', box).onclick = () => box.remove();
   if (!ls.length) return;
   $('#mOk', box).onclick = () => {
@@ -357,8 +415,10 @@ function dadosProposta(o) {
   return {
     orcamentoId: o.id, numero: o.numero, estado: 'Enviado', clienteNome: o.clienteNome, clienteNif: o.clienteNif || '', morada: o.morada || '', codigoPostal: o.codigoPostal || '', localidade: o.localidade || '',
     assunto: o.assunto || '', introducao: o.introducao || '', condicoes: o.condicoes || '', ivaTaxa: o.ivaTaxa,
-    linhas: (o.linhas || []).map((l) => ({ ref: l.tipo === 'mo' ? '' : (l.ref || ''), descricao: l.descricao, qtd: l.qtd, unidade: l.unidade || '', preco: l.preco, desconto: l.desconto || 0 })),
+    linhas: (o.linhas || []).map((l) => ({ ...(o.formato === 'arp' ? { grupo: l.grupo === 'inst' ? 'inst' : 'eq' } : {}), ref: l.tipo === 'mo' ? '' : (l.ref || ''), descricao: l.descricao, qtd: l.qtd, unidade: l.unidade || '', preco: l.preco, desconto: l.desconto || 0 })),
     validade: o.validade, data: Timestamp.now(), notificar: 'nao',
+    ...(o.formato === 'arp' ? { formato: 'arp', tipologia: o.tipologia, referencia: o.referencia || '', ivaRegime: o.ivaRegime || 'normal', clienteEmail: o.clienteEmail || '', clienteTelefone: o.clienteTelefone || '',
+      textoInstalacao: o.textoInstalacao || '', garantia: o.garantia || '', exclusoes: o.exclusoes || '', pagamento: o.pagamento || '', validadeDias: o.validadeDias || 0, textoFinal: o.textoFinal || '' } : {}),
   };
 }
 function emailProposta(o, para, link) {
@@ -367,20 +427,20 @@ function emailProposta(o, para, link) {
     ${cabecalhoEmail('Proposta ' + o.numero)}
     <div style="padding:16px 18px;font-size:14px">
       <p style="margin:0 0 12px">Exmos. Senhores,</p>
-      <p style="margin:0 0 12px">Enviamos a nossa proposta <b>${esc(o.numero)}</b>${o.assunto ? ` — ${esc(o.assunto)}` : ''}, no valor de <b>${esc(eurP(t.total))}</b> (IVA incluído), válida até ${esc(fmtData(o.validade))}.</p>
+      <p style="margin:0 0 12px">Enviamos a nossa proposta <b>${esc(o.numero)}</b>${o.assunto ? ` — ${esc(o.assunto)}` : ''}, no valor de <b>${esc(eurP(t.total))}</b> (${esc(notaIva(o))}), válida até ${esc(fmtData(o.validade))}.</p>
       <p style="margin:18px 0"><a href="${esc(link)}" style="background:${COR_ARPURO};color:#fff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold;display:inline-block">Ver a proposta e responder</a></p>
       <p style="margin:0 0 12px;font-size:13px;color:#475569">Na página pode consultar o detalhe, guardar em PDF e aceitar ou recusar a proposta. Se o botão não funcionar, copie este endereço para o navegador:<br><span style="word-break:break-all">${esc(link)}</span></p>
       <p style="margin:0">Com os melhores cumprimentos,<br>Arpuro Climatização</p>
       <p style="margin:18px 0 0;font-size:12px;color:#64748b">ARPURO &amp; REDEMÓVEL, LDA · NIF 503198749 · São João da Madeira<br>Para qualquer questão, responda a este email.</p>
     </div></div>`;
-  const texto = `Arpuro Climatização — proposta ${o.numero}\n\n${o.assunto || ''}\nValor: ${eurP(t.total)} (IVA incluído), válida até ${fmtData(o.validade)}.\n\nVer a proposta e responder: ${link}\n\nPara qualquer questão, responda a este email.`;
+  const texto = `Arpuro Climatização — proposta ${o.numero}\n\n${o.assunto || ''}\nValor: ${eurP(t.total)} (${notaIva(o)}), válida até ${fmtData(o.validade)}.\n\nVer a proposta e responder: ${link}\n\nPara qualquer questão, responda a este email.`;
   return { tipo: 'orcamento', estado: 'Pendente', para, assunto: `Proposta ${o.numero} — ${o.assunto || o.clienteNome} — Arpuro Climatização`, html, texto, assinaturaPng: '',
     folhaId: '', orcamentoId: o.id, folhaNumero: o.numero, criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp() };
 }
 function enviar() {
   const o = atual;
   const c = abrirModal((o.estado === 'Rascunho' ? 'Enviar ' : 'Reenviar ') + o.numero, `
-    <p style="margin-top:0">${esc(o.clienteNome)} · <b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> c/IVA</p>
+    <p style="margin-top:0">${esc(o.clienteNome)} · <b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> (${esc(notaIva(o))})</p>
     <label class="campo"><span>Email do cliente *</span><input type="email" id="eEmail" inputmode="email" value="${esc(o.clienteEmail || '')}" placeholder="email@cliente.pt"></label>
     <p class="muted" style="font-size:.85rem">O cliente recebe um email com o link para ver, guardar em PDF e aceitar ou recusar. Cópia oculta para rbastos@arpuro.pt.</p>
     <div class="msg-erro" id="eErro"></div>
@@ -406,6 +466,15 @@ function enviar() {
       } catch (e) { $('#eErro', c).textContent = erroFirebase(e); }
     });
   };
+}
+
+function imprimir() {
+  const w = window.open('', '_blank');
+  if (!w) { toast('O navegador bloqueou a janela. Permita pop-ups para esta página.', 'erro'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(atual.referencia || atual.numero)}</title>
+    <style>@page{size:A4;margin:12mm}body{margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${htmlProposta({ ...atual, data: atual.enviadoEm || atual.criadoEm })}</body></html>`);
+  w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* o utilizador imprime à mão */ } }, 300);
 }
 
 // ---------- Resposta registada à mão, folha, anular ----------
