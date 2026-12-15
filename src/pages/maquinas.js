@@ -669,7 +669,8 @@ function dadosAipor(i) {
   const d = {
     intervention_date: isoLocal(paraData(i.data)),
     client_name: i.clienteNome, client_equipment_owner: m.proprietario || i.clienteNome, client_equipment_location: m.local || '',
-    client_address: [m.morada, m.localidade].filter(Boolean).join(', '), client_post_code: m.codigoPostal || '',
+    // na AIPOR o campo client_address é a «Localidade» (não há campo para a rua)
+    client_address: m.localidade || m.morada || '', client_post_code: m.codigoPostal || '',
     equipment_brand_id: m.marca || '', equipment_model: m.modelo || '', equipment_serial_number: m.serie || '', equipment_building_date: m.ano || '0000',
     equipment_power_output: n3(m.potE), equipment_heat_output: n3(m.potC), equipment_cold_output: n3(m.potF),
     equipment_installation_type_id: m.tipoInstalacao || '', equipment_hermetically_closed: m.hermetico ? '1' : '0',

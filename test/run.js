@@ -1766,6 +1766,7 @@ teste('máquinas: técnico, a partir da folha, regista intervenção (deteção 
     const d = JSON.parse(await page.inputValue('#txtAipor')).aipor;
     igual([d.fluid_existent_id, d.fluid_existent_weight, d.fluid_charged_type_id, d.fluid_charged_virgin_weight, d.fluid_intervention_type_search_or_leak_detection, d.fluid_intervention_type_leak_repair, d.equipment_brand_id, d.client_post_code].join('|'),
       '43|6|43|0.5|true|false|Daikin|4520-000', 'dados AIPOR');
+    igual(d.client_equipment_location + '|' + d.client_address, 'Cobertura|Feira', 'Localização do equipamento = local; Localidade = localidade (sem a rua)');
     assert(d.fluid_intervention_comments.startsWith('ACN-0056 Pesquisa') && d.fluid_intervention_comments.includes('Sem Fuga.') && /FO ?0*1$|0001$/.test(d.fluid_intervention_comments), d.fluid_intervention_comments);
     assert((await page.getAttribute('#marcadorAipor', 'href')).startsWith('javascript:'), 'marcador');
     await page.click('#instMarcador summary');
