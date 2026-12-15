@@ -611,12 +611,18 @@ async function mostrarRentabilidade() {
 // ---------- Relatório para o cliente (email pela PontePHC e versão para imprimir/PDF) ----------
 
 // HTML do relatório (estilos em linha, para o Outlook). assinaturaSrc: 'cid:assinatura' no email, data URL ao imprimir.
+// Tempos para o relatório: os da app e os registados no PHC (só consulta; a ponte nunca os escreve, por isso não se repetem)
+function temposRelatorio(f) {
+  const ms = (d) => (d && d.toMillis ? d.toMillis() : d ? new Date(d).getTime() : 0);
+  return [...(f.temposPHC || []).map((t) => ({ ...t, phc: true })), ...(f.tempos || [])].sort((a, b) => ms(a.data) - ms(b.data));
+}
 function relatorioHtml(f, assinaturaSrc) {
   const e = esc;
   const linha = (rot, val) => val ? `<tr><td style="${'"+F+"'}padding:4px 8px 4px 0;color:#64748b;vertical-align:top;white-space:nowrap">${e(rot)}</td><td style="${'"+F+"'}padding:4px 0">${val}</td></tr>` : '';
   const concl = (f.historico || []).filter((h) => h.estado === 'Concluída').pop();
   const tarefas = tarefasPadrao(f).filter((t) => (f.tarefas || {})[t]);
-  const tempos = f.tempos || [];
+  // tempos da app + horas registadas diretamente no PHC (antes da app ou na NetWorker), por data
+  const tempos = temposRelatorio(f);
   const mats = f.materiais || [];
   const ass = f.assinatura;
   const th = 'style="font-family:Arial,Helvetica,sans-serif;text-align:left;padding:6px 4px;border-bottom:1px solid #cbd5e1;font-size:13px;color:#475569"';
@@ -638,7 +644,8 @@ function relatorioHtml(f, assinaturaSrc) {
   <h3 style="font-size:15px;margin:14px 0 4px">Trabalho realizado</h3><p style="margin:0;white-space:pre-wrap;font-size:14px">${e(f.relatorio || '—')}</p>
   ${tarefas.length ? `<h3 style="font-size:15px;margin:14px 0 4px">Verificações</h3><p style="margin:0;font-size:14px">${tarefas.map((t) => '✔ ' + e(t)).join('<br>')}</p>` : ''}
   ${tempos.length ? `<h3 style="font-size:15px;margin:14px 0 4px">Tempos</h3><table style="font-family:Arial,Helvetica,sans-serif;border-collapse:collapse;width:100%"><tr><th ${th}>Dia</th><th ${th}>Horário</th><th ${th}>Equipa</th><th ${th}>Horas</th></tr>
-    ${tempos.map((t) => `<tr><td ${td}>${e(fmtData(t.data))}</td><td ${td}>${t.inicio ? e(t.inicio + '–' + t.fim) : ''}</td><td ${td}>${e(equipaTexto(t))}</td><td ${td}>${e(fmtHoras(t.horas))}</td></tr>`).join('')}</table>` : ''}
+    ${tempos.map((t) => `<tr><td ${td}>${e(fmtData(t.data))}</td><td ${td}>${t.phc ? '<span style="color:#64748b">registo anterior</span>' : t.inicio ? e(t.inicio + '–' + t.fim) : ''}</td><td ${td}>${e(t.phc ? t.funcionario || '' : equipaTexto(t))}</td><td ${td}>${e(fmtHoras(t.horas))}</td></tr>`).join('')}
+    <tr><td ${td} colspan="3" style="font-family:Arial,Helvetica,sans-serif;padding:6px 4px;font-size:14px;text-align:right"><b>Total</b></td><td ${td}><b>${e(fmtHoras(tempos.reduce((a, t) => a + (Number(t.horas) || 0), 0)))}</b></td></tr></table>` : ''}
   ${mats.length ? `<h3 style="font-size:15px;margin:14px 0 4px">Material aplicado</h3><table style="font-family:Arial,Helvetica,sans-serif;border-collapse:collapse;width:100%"><tr><th ${th}>Qtd.</th><th ${th}>Descrição</th><th ${th}>Ref.</th></tr>
     ${mats.map((m) => `<tr><td ${td}>${e(fmtQtd(m.qtd))} ${e(m.unidade || '')}</td><td ${td}>${e(m.descricao)}${(m.series || []).length ? `<br><span style="font-size:12px;color:#475569">N.º série: ${m.series.map(e).join(', ')}</span>` : ''}</td><td ${td}>${e(m.ref || '')}</td></tr>`).join('')}</table>` : ''}
   <h3 style="font-size:15px;margin:14px 0 4px">Cliente</h3>
@@ -651,7 +658,7 @@ function relatorioTexto(f) {
   const l = [`Arpuro Climatização — Relatório de intervenção ${nFO(f.numero)}`, '', `Cliente: ${f.clienteNome}`, `Técnico: ${f.tecnicoNome || ''}`, ''];
   if (f.descricao) l.push('Trabalho solicitado:', f.descricao, '');
   l.push('Trabalho realizado:', f.relatorio || '—', '');
-  for (const t of f.tempos || []) l.push(`Tempo: ${fmtData(t.data)} ${t.inicio || ''}–${t.fim || ''} · ${equipaTexto(t)} · ${fmtHoras(t.horas)}`);
+  for (const t of temposRelatorio(f)) l.push(t.phc ? `Tempo: ${fmtData(t.data)} (registo anterior) · ${t.funcionario || ''} · ${fmtHoras(t.horas)}` : `Tempo: ${fmtData(t.data)} ${t.inicio || ''}–${t.fim || ''} · ${equipaTexto(t)} · ${fmtHoras(t.horas)}`);
   for (const m of f.materiais || []) l.push(`Material: ${fmtQtd(m.qtd)} ${m.unidade || ''} ${m.descricao}${m.ref ? ' (' + m.ref + ')' : ''}${(m.series || []).length ? ' — n.º série ' + m.series.join(', ') : ''}`);
   l.push('', 'Documento informativo, para conferência: tempos e materiais provisórios, podem ser ajustados antes da faturação.');
   l.push('', 'ARPURO & REDEMÓVEL, LDA · NIF 503198749');

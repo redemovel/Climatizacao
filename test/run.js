@@ -830,12 +830,15 @@ teste('sincronizar PHC agora: staff faz o pedido; técnico não vê o botão', a
 teste('relatório ao cliente: ver/imprimir e reenviar por email (staff)', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'backoffice');
+  // horas registadas antes no PHC também vão no relatório
+  await fake(page, () => window.__fake.set('folhas/fo010', { ...window.__fake.doc('folhas/fo010'), temposPHC: [{ data: new Date('2026-06-22T00:00:00Z'), horas: 6, funcionario: 'Paulo Duarte' }] }));
   await page.goto(BASE + '/folhas.html?id=fo010');
   await page.waitForSelector('#cartaoRelCliente');
   await page.click('#btnVerRelatorio');
   await page.waitForSelector('#vRelatorio');
   const txt = await page.textContent('#vRelatorio');
   assert(txt.includes('Relatório de intervenção') && txt.includes('Documento informativo, para conferência'), 'abre o relatório com o aviso de conferência');
+  assert(txt.includes('Paulo Duarte') && txt.includes('registo anterior'), 'ver/imprimir também com as horas do PHC');
   await semOverflow(page, 'relatório no telemóvel');
   await captura(page, 'relatorio-cliente-375');
   await page.click('#relFechar');
@@ -849,6 +852,7 @@ teste('relatório ao cliente: ver/imprimir e reenviar por email (staff)', async 
   await page.waitForSelector('.toast-ok >> text=Relatório em fila');
   const em = await fake(page, () => Object.values(window.__fake.db()).filter((v) => v.tipo === 'relatorio'));
   igual(em.length + ' ' + em[0].para + ' ' + em[0].folhaId, '1 cliente@exemplo.pt fo010', 'email em fila');
+  assert(em[0].html.includes('Paulo Duarte') && em[0].html.includes('registo anterior') && em[0].html.includes('Total') && em[0].texto.includes('(registo anterior)'), 'relatório com as horas do PHC e total');
   semErros(page); await ctx.close();
 });
 
