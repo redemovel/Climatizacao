@@ -12,6 +12,13 @@ function sessao() {
 }
 function permitido(path, op, meta, tipo, tam) {
   const s = sessao();
+  const mn = /^ne\/([^/]+)\/([^/]+)$/.exec(path);
+  if (mn) {
+    if (op === 'read') return s.perfil === 'master';
+    const p = s.db['pedidosNE/' + mn[1]];
+    if (op === 'create') return mn[1].length === 32 && !!p && p.estado === 'Enviado' && tam > 0 && tam <= 10 * 1048576 && /^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/.test(tipo) && !ler()[path];
+    return false;
+  }
   const m = /^folhas\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(path);
   if (!s.perfil || !m) return false;
   const f = s.db['folhas/' + m[1]];

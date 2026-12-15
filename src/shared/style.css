@@ -271,14 +271,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outl
 .eq-pa { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: grab; }
 
 /* Proposta (página pública) */
-body.pagina-proposta #topo, body.pagina-proposta #nav { display: none; }
-body.pagina-proposta #main { padding-top: 12px; padding-bottom: 24px; }
+body.pagina-proposta #topo, body.pagina-proposta #nav, body.pagina-encomenda #topo, body.pagina-encomenda #nav { display: none; }
+body.pagina-proposta #main, body.pagina-encomenda #main { padding-top: 12px; padding-bottom: 24px; }
 .prop-acoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 4px 0 12px; }
 .prop-folha { background: #fff; border: 1px solid var(--linha); border-radius: 10px; overflow-x: auto; margin-bottom: 12px; }
 .prop-estado { background: #f1f5f9; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; text-align: center; }
 .prop-estado.ok { background: #e7f7ee; color: #14532d; }
 @media print {
-  body.pagina-proposta { background: #fff; }
+  body.pagina-proposta, body.pagina-encomenda { background: #fff; }
   .nao-imprimir, #toasts { display: none !important; }
   .prop-folha { border: 0; }
 }

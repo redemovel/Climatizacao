@@ -185,6 +185,8 @@ function gerar() {
     db['folhas/' + id] = { ...b, historico: hist, estadoAlteradoEm: ts(dia(-20, 9)), ...extra };
   };
   fat('fr1', 'fo015', { numero: `FO-${ano}-0901`, clienteId: clientes[1].id, clienteNome: clientes[1].nome, estado: 'Revista' });
+  // valores da FO no PHC (inventados): as linhas somam o total
+  db['folhas/fr1/privado/phc'] = { totalVenda: 81.25, linhas: [{ ref: 'ST2', descricao: 'Serviço Técnico', qtd: 2, preco: 35, total: 70 }, { ref: 'EX-FILTRO', descricao: 'Filtro de exemplo', qtd: 1, preco: 12.5, total: 11.25 }], valorHora: [] };
   fat('fr2', 'fo016', { numero: `FO-${ano}-0902`, clienteId: clientes[2].id, clienteNome: clientes[2].nome, estado: 'Revista' });
   fat('fa1', 'fo017', { numero: `FO-${ano}-0903`, clienteId: clientes[1].id, clienteNome: clientes[1].nome, estado: 'Aguarda NE' });
   fat('fa2', 'fo018', { numero: `FO-${ano}-0904`, clienteId: clientes[1].id, clienteNome: clientes[1].nome, estado: 'Aguarda NE' });

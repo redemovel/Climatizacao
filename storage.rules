@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-10 — todos os técnicos juntam documentos em todas as folhas
+// Atualizado: 2026-12-15 — notas de encomenda enviadas pelo cliente (ne/{código}/…: o cliente só cria, só o Master lê)
 // Ficheiros em folhas/{folha}/{documento}/{nome}. Veem toda a equipa; junta o escritório ou qualquer técnico;
 // apaga o escritório ou quem juntou. Até 25 MB por ficheiro; nada de páginas web nem scripts.
 service firebase.storage {
@@ -19,6 +19,16 @@ service firebase.storage {
         && request.resource.metadata.criadoPor == request.auth.uid;
       allow delete: if (staff() || (tecnicoDa(fid) && resource.metadata.criadoPor == request.auth.uid)) && aberta(fid);
       allow update: if false;
+    }
+    // Nota de encomenda enviada pelo cliente (sem conta) pelo link do pedido: só enquanto o pedido está «Enviado»;
+    // PDF ou imagem até 10 MB; não se substitui nem apaga; só o Master lê.
+    match /ne/{codigo}/{nome} {
+      allow create: if codigo.size() == 32
+        && firestore.get(/databases/(default)/documents/pedidosNE/$(codigo)).data.estado == 'Enviado'
+        && request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('application/pdf|image/(jpeg|png|webp|heic|heif)');
+      allow read: if ativo() && utilizador().perfil == 'master';
+      allow update, delete: if false;
     }
     match /{tudo=**} {
       allow read, write: if false;

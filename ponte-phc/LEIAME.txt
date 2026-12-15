@@ -101,3 +101,8 @@ INDICADORES (pagina Indicadores da plataforma)
   A ponte calcula os indicadores uma vez por dia, a partir das 3h (opcional no PontePHC.ini: HoraIndicadores=3).
   PontePHC.exe /indicadores       calcula ja (este mes e o anterior)
   PontePHC.exe /indicadores 12    recalcula os ultimos 12 meses
+
+NOTAS DE ENCOMENDA PELO LINK (Faturacao > Pedir NE por email)
+  Quando o cliente envia a nota de encomenda pelo link do email, a ponte manda um email de aviso
+  para EmailAvisos (ou EmailCopiaOculta) de 2 em 2 min (5 min fora do horario), junto com as propostas.
+  O n.o e o documento passam para as folhas quando o Master abre a Faturacao na plataforma.

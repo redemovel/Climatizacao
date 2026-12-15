@@ -174,6 +174,11 @@ const negar = (m) => { throw erro('permission-denied', 'Missing or insufficient 
 
 function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   const s = sessaoAtual(dbRaw);
+  if (colecao === 'pedidosNE') {
+    if (!consulta && id && id.length === 32) return;
+    if (s.perfil === 'master') return;
+    negar('pedidosNE: só pelo link');
+  }
   if (colecao === 'propostas') {
     if (!consulta && id && id.length === 32) return;
     if (s.perfil === 'master') return;
@@ -207,7 +212,11 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (colecao === 'config') { if (s.perfil === 'master') return; negar('config só master'); }
   if (colecao === 'colaboradores') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('colaboradores'); }
   if (colecao === 'artigos' || colecao === 'listas') { if (s.perfil) return; negar(colecao); }
-  if (colecao === 'emails') { if (STAFF.includes(s.perfil)) return; negar('emails'); }
+  if (colecao === 'emails') {
+    if (s.perfil === 'master') return;
+    if (s.perfil === 'backoffice' && !consulta && docRaw && !['orcamento', 'pedidoNE'].includes(docRaw.tipo)) return;
+    negar('emails');
+  }
   if (colecao === 'controlo') { if (STAFF.includes(s.perfil)) return; negar('controlo'); }
   if (colecao === 'series') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar('series'); }
   if (colecao === 'contratos') { if (STAFF.includes(s.perfil)) return; negar('contratos só staff'); }
@@ -258,6 +267,19 @@ function regraEscrever(dbRaw, path, antes, depois) {
     if (!contador || !antes || antes.estado !== 'Em contagem' || depois.estado !== 'Para aprovar') negar('contagem: quem conta só entrega');
     const ok = ['estado', 'historico', 'nContadas', 'nLinhas', 'entregueEm', 'entreguePor', 'entreguePorNome', 'atualizadoEm', 'atualizadoPor'];
     if (!mud.every((k) => ok.includes(k))) negar('contagem: campos ' + mud.join());
+    return;
+  }
+  if (colecao === 'pedidosNE') {
+    if (s.perfil === 'master') return;
+    if (!antes || !depois || id.length !== 32) negar('pedidosNE: só o master cria');
+    const mud = Object.keys({ ...antes, ...depois }).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(depois[k]));
+    if (mud.length === 1 && mud[0] === 'vistoEm' && !antes.vistoEm) return;
+    const ok = ['estado', 'neNumero', 'respostaNome', 'respostaNota', 'anexo', 'respondidoEm', 'notificar'];
+    if (antes.estado !== 'Enviado') negar('pedido já respondido');
+    const an = depois.anexo;
+    const anOk = an == null || (typeof an === 'object' && Object.keys(an).every((k) => ['caminho', 'nome', 'tipo', 'tamanho'].includes(k)) && new RegExp('^ne/' + id + '/[^/]+$').test(an.caminho || '') && typeof an.nome === 'string' && an.nome.length <= 150);
+    if (!mud.every((k) => ok.includes(k)) || depois.estado !== 'Respondido' || typeof depois.neNumero !== 'string' || depois.neNumero.length > 60 || typeof depois.respostaNome !== 'string' || depois.respostaNome.length < 2
+      || typeof depois.respostaNota !== 'string' || !anOk || (!depois.neNumero && !an) || depois.notificar !== 'sim') negar('resposta ao pedido de NE inválida');
     return;
   }
   if (colecao === 'propostas') {
@@ -396,8 +418,8 @@ function regraEscrever(dbRaw, path, antes, depois) {
       if (!['master', 'backoffice', 'tecnico'].includes(s.perfil) || depois.folhaId !== '' || !eq || !(eq.emailsAviso || []).includes(depois.para) || depois.criadoPor !== s.uid || depois.estado !== 'Pendente') negar('email de mensagem inválido');
       return;
     }
-    if (depois.tipo === 'orcamento' && s.perfil !== 'master') negar('email de orçamento só master');
-    if (!['relatorio', 'agendamento', 'orcamento'].includes(depois.tipo) || depois.estado !== 'Pendente' || !/^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$/.test(depois.para || '') || depois.criadoPor !== s.uid) negar('email inválido');
+    if (['orcamento', 'pedidoNE'].includes(depois.tipo) && s.perfil !== 'master') negar('email de orçamento/pedido de NE só master');
+    if (!['relatorio', 'agendamento', 'orcamento', 'pedidoNE'].includes(depois.tipo) || depois.estado !== 'Pendente' || !/^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$/.test(depois.para || '') || depois.criadoPor !== s.uid) negar('email inválido');
     if (staff) return;
     const fo = dbRaw['folhas/' + depois.folhaId];
     if (s.perfil === 'tecnico' && depois.tipo === 'relatorio' && fo) return;

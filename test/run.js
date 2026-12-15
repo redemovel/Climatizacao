@@ -21,7 +21,7 @@ const SO = (args.find((a) => a.startsWith('--so=')) || '').slice(5);
 const CAPTURAS = args.includes('--capturas');
 const DIR_CAP = path.join(__dirname, 'capturas');
 const INDICES = JSON.parse(fs.readFileSync(path.join(ROOT, 'firestore.indexes.json'), 'utf8')).indexes;
-const PAGINAS = ['index', 'agenda', 'folhas', 'guias', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'proposta'];
+const PAGINAS = ['index', 'agenda', 'folhas', 'guias', 'contratos', 'clientes', 'orcamentos', 'faturacao', 'utilizadores', 'proposta', 'encomenda'];
 
 // ---------- 1 e 2: build + sintaxe ----------
 execFileSync('node', [path.join(ROOT, 'build.js')], { stdio: 'inherit' });
@@ -2841,6 +2841,93 @@ teste('faturação: rever → pedir NE → registar NE → faturar (Master), em 
     igual(fr2.estado, 'Faturada', 'faturada'); igual(fr2.numeroFatura, 'FT 2026/55', 'n.º fatura');
     semErros(page); await ctx.close();
   }
+});
+
+teste('pedido de NE por email: escolher folhas, valores do PHC, link; o cliente envia n.º e PDF; a NE passa para as folhas', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[1] });
+  await entrar(page, 'master');
+  // fr3: outra FO revista do mesmo cliente, ainda sem valores do PHC → fica de fora; fr4: com visto tirado → não vai
+  await fake(page, () => { const d = window.__fake.db(); window.__fake.set('folhas/fr3', { ...d['folhas/fr1'], numero: 'FO-2026-0905' }); window.__fake.set('folhas/fr4', { ...d['folhas/fr1'], numero: 'FO-2026-0906' }); });
+  await page.goto(BASE + '/faturacao.html?s=pedir');
+  await page.waitForSelector('[data-acao="pediremail"]');
+  igual(await page.textContent('#nPedir'), '3', 'fr1, fr3, fr4');
+  await page.uncheck('[data-sel="fr4"]');
+  await semOverflow(page, 'pedir NE 414');
+  await page.click('[data-acao="pediremail"]');
+  await page.waitForSelector('#pnOk');
+  assert((await page.textContent('#pnErros')).includes('905'), 'fr3 fica de fora (sem valores do PHC)');
+  const prev = await page.textContent('#pnPrev');
+  for (const t of ['81,25', '70,00', '11,25', 'Filtro de exemplo', 'Total s/IVA']) assert(prev.includes(t), 'pré-visualização: ' + t);
+  await page.fill('#pnEmail', 'compras@exemplo.pt');
+  await captura(page, 'faturacao-pedido-ne-414');
+  await page.click('#pnOk');
+  await page.waitForFunction(() => document.querySelector('#nAguarda').textContent === '3');
+  const db = await fake(page, () => window.__fake.db());
+  const cod = Object.keys(db).find((k) => k.startsWith('pedidosNE/')).split('/')[1];
+  const ped = await fake(page, (k) => window.__fake.doc('pedidosNE/' + k), cod);
+  igual(ped.folhaIds.join(), 'fr1', 'só a escolhida com valores'); igual(ped.total, 81.25, 'total do PHC'); igual(ped.estado, 'Enviado', 'enviado');
+  const em = Object.values(db).find((x) => x && x.tipo === 'pedidoNE');
+  assert(em && em.para === 'compras@exemplo.pt' && em.html.includes('encomenda.html?c=' + cod) && em.html.includes('81,25'), 'email com link e valores');
+  const fr1 = await fake(page, () => window.__fake.doc('folhas/fr1'));
+  igual(fr1.estado, 'Aguarda NE', 'fr1 aguarda NE');
+  assert(!JSON.stringify(fr1).includes(cod), 'o código do link não fica na folha');
+  igual((await fake(page, () => window.__fake.doc('folhas/fr4'))).estado, 'Revista', 'fr4 (sem visto) fica');
+  await page.click('#sep [data-s="aguarda"]');
+  await page.waitForSelector('text=pedida por email');
+  // o cliente (sem sessão) abre o link
+  await page.evaluate(() => localStorage.removeItem('__fake_auth_cur'));
+  for (const vp of MOVEIS) {
+    await page.setViewportSize(vp);
+    await page.goto(BASE + '/encomenda.html?c=' + cod);
+    await page.waitForSelector('#nEnviar');
+    assert((await page.textContent('#ne')).includes('81,25'), 'valores na página');
+    await semOverflow(page, 'encomenda ' + vp.width);
+    await captura(page, 'encomenda-' + vp.width);
+  }
+  await page.fill('#nNome', 'Ana Compras');
+  await page.click('#nEnviar');
+  await page.waitForSelector('#nErro:has-text("n.º da nota de encomenda")');
+  await page.fill('#nNum', 'NE 2026/321');
+  await page.setInputFiles('#nFich', { name: 'NE 321.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 exemplo') });
+  await page.click('#nEnviar');
+  await page.waitForSelector('#neFeito');
+  const p2 = await fake(page, (k) => window.__fake.doc('pedidosNE/' + k), cod);
+  igual(p2.estado, 'Respondido', 'respondido'); igual(p2.neNumero, 'NE 2026/321', 'n.º'); igual(p2.notificar, 'sim', 'a ponte avisa');
+  assert(p2.anexo && p2.anexo.caminho.startsWith('ne/' + cod + '/'), 'anexo no Storage');
+  assert(await page.evaluate((c) => window.__fakeStorage.existe(c), p2.anexo.caminho), 'ficheiro gravado');
+  // segunda resposta: recusada
+  const r = await page.evaluate(async (k) => { try { await window.__fake.atualizarComoUtilizador('pedidosNE/' + k, { estado: 'Respondido', neNumero: 'X', respostaNome: 'Outro', respostaNota: '', anexo: null, notificar: 'sim' }); return 'ok'; } catch (e) { return e.code; } }, cod);
+  igual(r, 'permission-denied', 'só responde uma vez');
+  // o Master abre a Faturação: a NE passa para a folha, que vai para «A faturar»
+  await entrar(page, 'master');
+  await page.goto(BASE + '/faturacao.html?s=faturar');
+  await page.waitForSelector('[data-acao="verne"][data-id="fr1"]');
+  const f1 = await fake(page, () => window.__fake.doc('folhas/fr1'));
+  igual(f1.ne.numero, 'NE 2026/321', 'NE na folha'); assert(f1.ne.viaLink && f1.ne.temAnexo, 'via link com anexo'); igual(f1.ne.aviso, '', 'valores iguais');
+  igual((await fake(page, (k) => window.__fake.doc('pedidosNE/' + k), cod)).estado, 'Aplicado', 'pedido aplicado');
+  semErros(page); await ctx.close();
+});
+
+teste('pedido de NE: backoffice e técnico não leem os emails com preços nem alteram pedidos', async () => {
+  const { ctx, page } = await contexto();
+  await entrar(page, 'master');
+  await fake(page, () => {
+    window.__fake.set('pedidosNE/Pq3dEf6hJk9mNp2qRs5tUv8wXy4zAb7c', { estado: 'Enviado', folhaIds: ['fr1'], total: 81.25 });
+    window.__fake.set('emails/eNE', { tipo: 'pedidoNE', estado: 'Enviado', para: 'x@exemplo.pt', html: '81,25' });
+  });
+  for (const quem of ['backoffice', 'tecnico1']) {
+    await page.evaluate(() => localStorage.removeItem('__fake_auth_cur'));
+    await entrar(page, quem);
+    const r = await page.evaluate(async () => {
+      const out = {};
+      try { await window.__fake.lerComoUtilizador('emails/eNE'); out.e = 'lido'; } catch (e) { out.e = e.code; }
+      try { await window.__fake.atualizarComoUtilizador('pedidosNE/Pq3dEf6hJk9mNp2qRs5tUv8wXy4zAb7c', { total: 1 }); out.u = 'ok'; } catch (e) { out.u = e.code; }
+      return out;
+    });
+    igual(r.e, 'permission-denied', quem + ': email do pedido de NE');
+    igual(r.u, 'permission-denied', quem + ': não altera o pedido');
+  }
+  semErros(page); await ctx.close();
 });
 
 teste('faturação: só o Master; «exige NE» na ficha do cliente só o Master altera', async () => {

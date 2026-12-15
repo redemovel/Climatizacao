@@ -5131,6 +5131,17 @@ class Motor
                     fs.Gravar("orcamentos", new List<Documento> { o });
                     ContarEscritas(1);
                 }
+                else if (Firestore.Valor(c, "tipo") == "pedidoNE" && Firestore.Valor(c, "pedidoNE") != "")
+                {
+                    // pedido de nota de encomenda enviado ao cliente: estado do envio no próprio pedido
+                    Documento o = new Documento();
+                    o.Id = Firestore.Valor(c, "pedidoNE");
+                    Documento m = new Documento();
+                    m.Texto("para", para); m.Texto("estado", estado); m.Texto("erro", erro); m.Texto("emailId", e.Key); m.Data("em", DateTime.Now);
+                    o.Mapa("envio", m);
+                    fs.Gravar("pedidosNE", new List<Documento> { o });
+                    ContarEscritas(1);
+                }
                 else if (folhaId != "")
                 {
                     Documento f = new Documento();
@@ -5222,6 +5233,7 @@ class Motor
         CicloEmails();
         CicloAvisos();
         CicloPropostas();
+        CicloPedidosNE();
         CicloEscritaTeste(false);
         CicloDuracoes(false);
     }
@@ -5705,6 +5717,57 @@ class Motor
     }
 
     // ---- respostas dos clientes às propostas (página pública): passa a resposta para o orçamento e avisa por email
+    // ---- pedidos de nota de encomenda: o cliente respondeu pelo link (pedidosNE notificar = 'sim') -> email ao Master.
+    // O n.º e o documento passam para as folhas quando o Master abre a Faturação (a plataforma faz isso).
+    public int CicloPedidosNE()
+    {
+        if (cfg.Simular) return 0;
+        int n = 0;
+        try
+        {
+            if (fs == null) fs = new Firestore(cfg);
+            foreach (KeyValuePair<string, Dictionary<string, object>> e in fs.Consultar("pedidosNE", "notificar", "sim", 20))
+            {
+                Dictionary<string, object> c = e.Value;
+                string cli = Firestore.Valor(c, "clienteNome"), ne = Firestore.Valor(c, "neNumero"), nome = Firestore.Valor(c, "respostaNome"), nota = Firestore.Valor(c, "respostaNota");
+                List<string> fos = new List<string>();
+                object fl;
+                if (c.TryGetValue("folhas", out fl))
+                {
+                    List<object> lista = EscritaTeste.FS(fl) as List<object>;
+                    if (lista != null)
+                        foreach (object x in lista)
+                        {
+                            Dictionary<string, object> fm = x as Dictionary<string, object>;
+                            object num;
+                            if (fm != null && fm.TryGetValue("numero", out num)) fos.Add("FO " + Regex.Replace(Convert.ToString(num), @"^FO-\d{4}-0*", ""));
+                        }
+                }
+                bool anexo = false;
+                object an;
+                if (c.TryGetValue("anexo", out an)) anexo = EscritaTeste.FS(an) is Dictionary<string, object>;
+                string avisar = cfg.Get("EmailAvisos", cfg.Get("EmailCopiaOculta", ""));
+                if (cfg.GetBool("EnviarEmails", false) && avisar != "")
+                {
+                    string assunto = "Nota de encomenda recebida - " + cli + (ne != "" ? " - " + ne : "");
+                    string txt = cli + " enviou a nota de encomenda" + (ne != "" ? " n.o " + ne : "") + (anexo ? " (com documento anexado)" : "") + " para " + string.Join(", ", fos.ToArray()) + "." +
+                        "\nEnviada por: " + nome + (nota != "" ? "\nObservacoes: " + nota : "") + "\n\nAbra a Faturacao na plataforma: as folhas passam para A faturar.";
+                    try { Correio.Enviar(cfg, avisar, assunto, "<pre style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px\">" + System.Net.WebUtility.HtmlEncode(txt) + "</pre>", txt); }
+                    catch (Exception ex) { Log.Erro("Aviso da NE de " + cli + " nao enviado: " + ex.Message); }
+                }
+                Log.Info("Nota de encomenda recebida pelo link: " + cli + " " + ne + ".");
+                Documento p = new Documento();
+                p.Id = e.Key;
+                p.Texto("notificar", "nao");
+                fs.Gravar("pedidosNE", new List<Documento> { p });
+                ContarEscritas(1);
+                n++;
+            }
+        }
+        catch (Exception e) { Log.Erro("Falha ao ver respostas aos pedidos de NE: " + e.Message); }
+        return n;
+    }
+
     public int CicloPropostas()
     {
         if (cfg.Simular) return 0;
@@ -6175,7 +6238,7 @@ class Servico : ServiceBase
                                 else { m.CicloGuiasRapido(); m.CicloEmails(); m.CicloAvisos(); }
                             }
                         }
-                        if (agora >= proxPropostas) { proxPropostas = agora.AddMinutes(horario ? 2 : 5); m.CicloPropostas(); }
+                        if (agora >= proxPropostas) { proxPropostas = agora.AddMinutes(horario ? 2 : 5); m.CicloPropostas(); m.CicloPedidosNE(); }
                         // indicadores (dashboard): uma vez por dia, a partir das 3h (HoraIndicadores)
                         if (m.HoraDosIndicadores()) { try { m.CicloIndicadores(2); } catch (Exception e) { Log.Erro("Indicadores: " + e.Message); File.WriteAllText(Path.Combine(cfg.Pasta, "estado_indicadores.txt"), DateTime.Today.ToString("yyyy-MM-dd")); } }
                     }
@@ -6486,6 +6549,8 @@ static class Programa
                 int ne = m.CicloEmails();
                 int np = m.CicloPropostas();
                 if (np > 0) Console.WriteLine(np + " respostas a propostas.");
+                int nne = m.CicloPedidosNE();
+                if (nne > 0) Console.WriteLine(nne + " notas de encomenda recebidas pelo link.");
                 if (cfg.GetBool("EnviarEmails", false)) Console.WriteLine(ne + " emails enviados.");
                 if (cfg.GetBool("ImportarArtigos", false)) Console.WriteLine(((cfg.Simular || cfg.GetBool("SimularArtigos", false)) ? "SIMULACAO: " : "") + na + " artigos com alteracoes.");
                 bool simF = cfg.Simular || cfg.GetBool("SimularFolhas", false);

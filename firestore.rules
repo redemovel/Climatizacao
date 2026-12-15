@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-14 — técnicos criam folhas (para si já «Agendada», ou por atribuir), leem clientes, e lançam na AIPOR intervenções de qualquer técnico
+// Atualizado: 2026-12-15 — pedidos de nota de encomenda (pedidosNE: link para o cliente enviar a NE); emails de orçamento e de pedido de NE só o Master lê
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -460,7 +460,7 @@ service cloud.firestore {
 
     // ---------- Emails a enviar (relatório ao cliente): a PontePHC envia pelo Exchange e marca o estado ----------
     function emailValido(d) {
-      return d.tipo in ['relatorio', 'agendamento', 'orcamento', 'mensagem', 'fecho'] && d.estado == 'Pendente'
+      return d.tipo in ['relatorio', 'agendamento', 'orcamento', 'pedidoNE', 'mensagem', 'fecho'] && d.estado == 'Pendente'
         && d.para is string && d.para.matches('^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$')
         && d.assunto is string && d.assunto.size() <= 200
         && d.html is string && d.html.size() <= 300000
@@ -469,14 +469,15 @@ service cloud.firestore {
         && d.folhaId is string && d.criadoPor == request.auth.uid;
     }
     match /emails/{id} {
-      allow read: if eStaff();
+      // orçamentos e pedidos de NE levam preços: só o Master lê
+      allow read: if eMaster() || (eStaff() && !(resource.data.tipo in ['orcamento', 'pedidoNE']));
       // técnico: relatório de qualquer folha
       // mensagem ou fecho do dia de um técnico: email ao Master (só para os endereços de aviso da lista da equipa)
       allow create: if emailValido(request.resource.data) && request.resource.data.tipo in ['mensagem', 'fecho']
         && ativo() && perfil() in ['master', 'backoffice', 'tecnico'] && request.resource.data.folhaId == ''
         && request.resource.data.para in get(/databases/$(database)/documents/listas/equipa).data.emailsAviso;
       allow create: if emailValido(request.resource.data) && !(request.resource.data.tipo in ['mensagem', 'fecho'])
-        && (request.resource.data.tipo != 'orcamento' || eMaster())
+        && (!(request.resource.data.tipo in ['orcamento', 'pedidoNE']) || eMaster())
         && (eStaff() || (eTecnico() && request.resource.data.tipo == 'relatorio'
             && exists(/databases/$(database)/documents/folhas/$(request.resource.data.folhaId))));
       allow update, delete: if false;
@@ -534,6 +535,28 @@ service cloud.firestore {
     }
 
     // ---------- Orçamentos (preços e custos: só o Master) ----------
+    // Pedido de nota de encomenda: o Master cria (com os valores das FO no PHC) e envia o link por email.
+    // O cliente (sem conta) lê pelo código de 32 caracteres, marca «visto» e responde uma vez (n.º da NE e/ou documento no Storage).
+    // O código nunca fica nas folhas (a equipa lê as folhas; o pedido tem preços).
+    match /pedidosNE/{codigo} {
+      allow get: if codigo.size() == 32;
+      allow list: if eMaster();
+      allow create, delete: if eMaster();
+      allow update: if eMaster()
+        || (codigo.size() == 32 && alterados().hasOnly(['vistoEm']) && !('vistoEm' in resource.data) && request.resource.data.vistoEm == request.time)
+        || (codigo.size() == 32 && resource.data.estado == 'Enviado'
+            && alterados().hasOnly(['estado', 'neNumero', 'respostaNome', 'respostaNota', 'anexo', 'respondidoEm', 'notificar'])
+            && request.resource.data.estado == 'Respondido'
+            && request.resource.data.neNumero is string && request.resource.data.neNumero.size() <= 60
+            && request.resource.data.respostaNome is string && request.resource.data.respostaNome.size() >= 2 && request.resource.data.respostaNome.size() <= 120
+            && request.resource.data.respostaNota is string && request.resource.data.respostaNota.size() <= 1000
+            && (request.resource.data.anexo == null
+                || (request.resource.data.anexo is map && request.resource.data.anexo.keys().hasOnly(['caminho', 'nome', 'tipo', 'tamanho'])
+                    && request.resource.data.anexo.caminho is string && request.resource.data.anexo.caminho.matches('^ne/' + codigo + '/[^/]+$')
+                    && request.resource.data.anexo.nome is string && request.resource.data.anexo.nome.size() <= 150))
+            && (request.resource.data.neNumero.size() > 0 || request.resource.data.anexo != null)
+            && request.resource.data.respondidoEm == request.time && request.resource.data.notificar == 'sim');
+    }
     match /orcamentos/{id} {
       allow read, write: if eMaster();
     }
