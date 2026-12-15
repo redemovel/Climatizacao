@@ -752,6 +752,32 @@ teste('folhas técnico: cria folha para si (já Agendada, começa logo) ou por a
   semErros(page); await ctx.close();
 });
 
+teste('máquinas: intervenção anulada deixa de contar para a próxima verificação (e botão recalcular)', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'backoffice');
+  await fake(page, () => {
+    const m = window.__fake.doc('maquinas/maq1');
+    const ant = new Date(2026, 0, 10, 10), hoje = new Date();
+    window.__fake.set('intervencoes/int-ant', { maquinaId: 'maq1', clienteId: m.clienteId, clienteNome: m.clienteNome, data: ant, maquina: { marca: 'Daikin', fluido: '43' }, tecnicoUid: 'u-tec1', tecnicoNome: 'João Silva', tipos: ['search_or_leak_detection'], fuga: false, aiporEstado: 'Lançada', criadoPor: 'u-tec1' });
+    window.__fake.set('intervencoes/int-erro', { maquinaId: 'maq1', clienteId: m.clienteId, clienteNome: m.clienteNome, data: hoje, maquina: { marca: 'Daikin', fluido: '43' }, tecnicoUid: 'u-tec1', tecnicoNome: 'João Silva', tipos: ['search_or_leak_detection'], fuga: false, aiporEstado: 'Por lançar', criadoPor: 'u-tec1' });
+    window.__fake.set('maquinas/maq1', { ...m, ultimaVerificacao: hoje, proximaVerificacao: new Date(hoje.getFullYear() + 1, hoje.getMonth(), hoje.getDate()) });
+  });
+  await page.goto(BASE + '/maquinas.html?i=int-erro');
+  await page.click('#btnAnularInt');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForSelector('.toast-ok >> text=Intervenção anulada.');
+  await page.waitForFunction(() => { const m = window.__fake.doc('maquinas/maq1'); return m.ultimaVerificacao && new Date(m.ultimaVerificacao.seconds * 1000).getMonth() === 0; });
+  const m = await fake(page, () => window.__fake.doc('maquinas/maq1'));
+  const p = new Date(m.proximaVerificacao.seconds * 1000);
+  igual(p.getFullYear() + '-' + (p.getMonth() + 1) + '-' + p.getDate(), '2027-1-10', 'próxima verificação volta a contar da intervenção anterior');
+  // botão recalcular (staff) na máquina
+  await page.goto(BASE + '/maquinas.html?m=maq1');
+  await page.waitForSelector('#btnRecalc');
+  await page.click('#btnRecalc');
+  await page.waitForSelector('.toast-ok >> text=Próxima verificação');
+  semErros(page); await ctx.close();
+});
+
 teste('folhas backoffice: cria folha (cliente, tipo, técnico, data) com número sequencial', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'backoffice');

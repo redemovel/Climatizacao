@@ -301,6 +301,7 @@ async function abrirMaquina(id, acao = '') {
     <div class="cartao acoes" style="justify-content:flex-start">
       ${m.ativo ? '<button class="btn btn-primario" id="btnIntervencao">Registar intervenção</button>' : ''}
       <button class="btn" id="btnEditar">Editar</button>
+      ${staff && m.periodicidadeMeses ? `<button class="btn" id="btnRecalc">Recalcular a próxima verificação</button>` : ''}
       ${staff ? `<button class="btn" id="btnAtivo">${m.ativo ? 'Desinstalada (já não existe)' : 'Voltar a ativar'}</button>` : ''}
     </div>
     <div class="cartao"><h3 style="margin-top:0">Intervenções</h3><div id="historico"><p class="muted">A carregar…</p></div></div>`, textoVoltarLista(), null);
@@ -311,6 +312,13 @@ async function abrirMaquina(id, acao = '') {
       await updateDoc(doc(db, 'maquinas', m.id), { avisos: [], aConfirmar: false, conferidoEm: serverTimestamp(), conferidoPor: sessao.uid, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
       toast('Dados conferidos.', 'ok');
       lista = [];
+      abrirMaquina(m.id);
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+  if ($('#btnRecalc')) $('#btnRecalc').onclick = () => comBotao($('#btnRecalc'), async () => {
+    try {
+      const alt = await recalcularCalendario(m.id);
+      toast('Próxima verificação: ' + (alt && alt.proximaVerificacao ? fmtData(alt.proximaVerificacao) : '—') + ' (sem contar as intervenções anuladas).', 'ok', 5000);
       abrirMaquina(m.id);
     } catch (e) { toast(erroFirebase(e), 'erro'); }
   });
@@ -627,6 +635,32 @@ function formIntervencao(m) {
   };
 }
 
+// Recalcula a última verificação, o acompanhamento e a próxima verificação a partir das intervenções que contam
+// (sem as anuladas). Uma data de «última verificação» posta à mão que não venha de uma intervenção anulada mantém-se.
+async function recalcularCalendario(maquinaId) {
+  const ms = await getDoc(doc(db, 'maquinas', maquinaId));
+  if (!ms.exists()) return null;
+  const m = { id: ms.id, ...ms.data() };
+  const s = await getDocs(query(collection(db, 'intervencoes'), where('maquinaId', '==', maquinaId), orderBy('data', 'desc'), limit(300)));
+  const todas = s.docs.map((d) => d.data());
+  const dia = (x) => isoLocal(paraData(x));
+  const anuladas = new Set(todas.filter((i) => i.aiporEstado === 'Anulada').map((i) => dia(i.data)));
+  let ult = null, ac = null;
+  for (const i of todas.filter((x) => x.aiporEstado !== 'Anulada').reverse()) {
+    const t = i.tipos || [], d = paraData(i.data);
+    if (t.includes('search_or_leak_detection') || t.includes('accompaniment')) { if (!ult || d > ult) ult = d; }
+    if (t.includes('accompaniment')) ac = null;
+    if (t.includes('leak_repair') && !t.includes('accompaniment')) ac = addMeses(d, 1);
+  }
+  const atual = paraData(m.ultimaVerificacao);
+  if (atual && (!ult || atual > ult) && !anuladas.has(dia(atual))) ult = atual;
+  const novo = { ...m, ultimaVerificacao: ult, acompanhamentoAte: ac };
+  const alt = { ultimaVerificacao: tsOuNull(ult), acompanhamentoAte: tsOuNull(ac), proximaVerificacao: tsOuNull(proximaVerificacao(novo)),
+    atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+  await updateDoc(doc(db, 'maquinas', maquinaId), alt);
+  return alt;
+}
+
 // ---------- Intervenção: detalhe e AIPOR ----------
 const n3 = (x) => ((Number(x) || 0) ? String(r3(x)) : '');
 function dadosAipor(i) {
@@ -758,7 +792,10 @@ async function abrirIntervencao(id) {
   });
   if ($('#btnLancada')) $('#btnLancada').onclick = () => mudar($('#btnLancada'), 'Lançada', 'Marcada como lançada na AIPOR.');
   if ($('#btnAnularInt')) $('#btnAnularInt').onclick = async () => {
-    if (await confirmar('Anular esta intervenção? Não vai para a AIPOR.', { ok: 'Anular', perigo: true })) mudar($('#btnAnularInt'), 'Anulada', 'Intervenção anulada.');
+    if (!(await confirmar('Anular esta intervenção? Não vai para a AIPOR e deixa de contar para a próxima verificação da máquina.', { ok: 'Anular', perigo: true }))) return;
+    await mudar($('#btnAnularInt'), 'Anulada', 'Intervenção anulada.');
+    // a anulada deixa de contar para o calendário de verificação da máquina
+    try { await recalcularCalendario(i.maquinaId); } catch (e) { toast('Intervenção anulada, mas não foi possível recalcular a próxima verificação: ' + erroFirebase(e), 'erro', 6000); }
   };
 }
 
