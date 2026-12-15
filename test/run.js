@@ -2707,6 +2707,49 @@ teste('orçamentos formato novo: tipologia INS, autoliquidação, equipamentos +
   semErros(page); await ctx.close();
 });
 
+teste('orçamentos: importar a tabela de equipamentos (JSON e CSV) e acrescentar do catálogo com o desconto do escalão', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'master');
+  await page.goto(BASE + '/orcamentos.html');
+  await page.waitForSelector('#lista a[data-id="o1"]');
+  await page.click('#btnCfg');
+  await page.waitForSelector('#cfFich');
+  // dados inventados
+  const json = JSON.stringify({ escaloes: [[1000, 5], [2000, 8], [null, 12]], produtos: [{ t: 'AC', s: 'Mural X', r: 'EX.MUR25', d: 'Conjunto mural 2,5 kW (exemplo)', p: 900 },
+    { t: 'AC', s: 'Mural X', r: 'EX.MUR50', d: 'Conjunto mural 5,0 kW (exemplo)', p: 2500 }, { t: 'VRV', s: 'Exterior', r: 'EX.VRV8', d: 'Unidade VRV 8 HP (exemplo)', p: 9000 }] });
+  await page.setInputFiles('#cfFich', { name: 'tabela.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+  await page.waitForFunction(() => document.querySelector('#cfCat').textContent.includes('3 produtos importados'));
+  igual(await page.inputValue('#cfEsc'), '1000:5; 2000:8; resto:12', 'escalões do ficheiro');
+  const cat = await fake(page, () => window.__fake.doc('config/catalogo'));
+  igual(cat.n, 3, 'n.º de produtos'); igual(JSON.parse(cat.produtosJson)[1].p, 2500, 'preço');
+  // CSV exportado da folha (separador ; e vírgula decimal)
+  const csv = 'Tab;Subcategoria;Referência;Descrição;Preço\nAC;Mural X;EX.MUR25;"Conjunto mural; 2,5 kW";900,00\nAC;Mural X;EX.MUR35;Conjunto mural 3,5 kW;1.150,50\nAC;Mural X;EX.MUR50;Conjunto mural 5,0 kW;2500\nVRV;Exterior;EX.VRV8;Unidade VRV 8 HP;9000\n';
+  await page.setInputFiles('#cfFich', { name: 'tabela.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.waitForFunction(() => document.querySelector('#cfCat').textContent.includes('4 produtos importados'));
+  const cat2 = JSON.parse((await fake(page, () => window.__fake.doc('config/catalogo'))).produtosJson);
+  igual(cat2[1].p, 1150.5, 'milhares e vírgula'); igual(cat2[0].d, 'Conjunto mural; 2,5 kW', 'aspas');
+  await page.fill('#cfEsc', '1000:5; 2000:8; resto:12');
+  await page.click('#cfOk');
+  await page.waitForFunction(() => !document.querySelector('#cfFinal'));
+  await page.click('#btnNovo');
+  await page.waitForSelector('#oMaisCat');
+  await page.click('#oMaisCat');
+  await page.waitForSelector('#kQ');
+  await semOverflow(page, 'catálogo 375');
+  await page.fill('#kQ', 'mural 3,5');
+  await page.waitForFunction(() => document.querySelectorAll('#kRes [data-k]').length === 1);
+  await page.click('#kRes [data-k="0"]');
+  await page.selectOption('#kTab', 'VRV');
+  await page.fill('#kQ', '');
+  await page.waitForFunction(() => document.querySelectorAll('#kRes [data-k]').length === 1);
+  await page.click('#kRes [data-k="0"]');
+  igual(await page.inputValue('[data-l="0"] [data-k=desconto]'), '8', '1150,50 → 8%');
+  igual(await page.inputValue('[data-l="1"] [data-k=desconto]'), '12', '9000 → 12%');
+  igual(await page.inputValue('[data-l="0"] [data-k=preco]'), '1150.5', 'PVP');
+  await captura(page, 'orcamento-catalogo-375');
+  semErros(page); await ctx.close();
+});
+
 teste('proposta pública no formato novo (autoliquidação; opção com qtd 0), em 375 e 414; a antiga continua igual', async () => {
   for (const vp of MOVEIS) {
     const { ctx, page } = await contexto({ viewport: vp });
@@ -2736,11 +2779,13 @@ teste('orçamentos: só o Master (backoffice e técnico não leem; a proposta n�
     const out = {};
     try { await window.__fake.lerComoUtilizador('orcamentos/o1'); out.o = 'lido'; } catch (e) { out.o = e.code; }
     try { await window.__fake.lerComoUtilizador('config/orcamentos'); out.c = 'lido'; } catch (e) { out.c = e.code; }
+    try { await window.__fake.lerComoUtilizador('config/catalogo'); out.k = 'lido'; } catch (e) { out.k = e.code; }
     try { await window.__fake.atualizarComoUtilizador('propostas/Ab3dEf6hJk9mNp2qRs5tUv8wXy4zAb7c', { linhas: [] }); out.p = 'ok'; } catch (e) { out.p = e.code; }
     return out;
   });
   igual(r.o, 'permission-denied', 'backoffice não lê orçamentos');
   igual(r.c, 'permission-denied', 'backoffice não lê a configuração das propostas');
+  igual(r.k, 'permission-denied', 'backoffice não lê a tabela de preços');
   igual(r.p, 'permission-denied', 'não altera a proposta');
   semErros(page); await ctx.close();
 });

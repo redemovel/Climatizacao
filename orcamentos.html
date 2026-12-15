@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-15 22:26 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-15 22:32 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -492,7 +492,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-15 22:26 UTC';
+const BUILD = '2026-12-15 22:32 UTC';
 const PAGINA = 'orcamentos';
 
 const FIREBASE_CONFIG = {
@@ -1441,10 +1441,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-15 22:26 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-15 22:32 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-15 22:26 UTC';
+const VERSAO_APP = '2026-12-15 22:32 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1663,19 +1663,37 @@ async function tabelaPrecos() { if (!precos) { try { const s = await getDoc(doc(
 let cfgOrc = null;
 async function lerCfgOrc() { if (!cfgOrc) { try { const s = await getDoc(doc(db, 'config', 'orcamentos')); cfgOrc = s.exists() ? s.data() : {}; } catch (e) { cfgOrc = {}; } } return cfgOrc; }
 async function configurarOrc() {
-  const cf = await lerCfgOrc();
+  const [cf, cat] = await Promise.all([lerCfgOrc(), lerCatalogo()]);
   const c = abrirModal('Configuração das propostas', `
     <label class="campo"><span>Texto final / assinatura (vai no fim de todas as propostas novas)</span><textarea id="cfFinal" rows="12">${esc(cf.textoFinal || '')}</textarea></label>
+    <label class="campo"><span>Escalões de desconto do catálogo (PVP até : %)</span><input id="cfEsc" value="${esc(escaloesTexto(escaloesCfg(cf)))}" placeholder="1000:5; 1200:6; resto:15"></label>
+    <div class="campo"><span>Tabela de equipamentos</span>
+      <p class="muted" style="margin:0 0 6px" id="cfCat">${cat.produtos.length ? `${esc(String(cat.produtos.length))} produtos (${esc((cat.separadores || []).join(', '))})${cat.atualizadoEm ? ' · importada em ' + esc(fmtDataHora(cat.atualizadoEm)) : ''}` : 'Ainda não importada.'}</p>
+      <input type="file" id="cfFich" accept=".json,.csv,text/csv,application/json">
+      <p class="muted" style="font-size:.8rem;margin:4px 0 0">JSON preparado pelo Claude ou CSV exportado da folha (colunas Tab, Subcategoria, Referência, Descrição, Preço). Substitui a tabela toda.</p></div>
     <div class="msg-erro" id="cfErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="cfOk">Guardar</button></div>`);
   $('#cfOk', c).onclick = () => comBotao($('#cfOk', c), async () => {
     try {
-      const d = { textoFinal: $('#cfFinal', c).value.trim(), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+      const d = { textoFinal: $('#cfFinal', c).value.trim(), escaloes: lerEscaloesTexto($('#cfEsc', c).value).map(([l, p]) => ({ limite: l, pct: p })), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
       await setDoc(doc(db, 'config', 'orcamentos'), d, { merge: true });
       cfgOrc = { ...cf, ...d };
       fecharModal(); toast('Configuração guardada.', 'ok');
-    } catch (e) { $('#cfErro', c).textContent = erroFirebase(e); }
+    } catch (e) { $('#cfErro', c).textContent = e.message && !e.code ? e.message : erroFirebase(e); }
   });
+  $('#cfFich', c).onchange = async () => {
+    const f = $('#cfFich', c).files[0];
+    if (!f) return;
+    $('#cfErro', c).textContent = '';
+    $('#cfCat', c).textContent = 'A importar…';
+    try {
+      const n = await importarCatalogo(f);
+      const cf2 = await lerCfgOrc();
+      $('#cfEsc', c).value = escaloesTexto(escaloesCfg(cf2));
+      $('#cfCat', c).textContent = n + ' produtos importados.';
+      toast(n + ' produtos importados.', 'ok');
+    } catch (e) { $('#cfCat', c).textContent = 'Não importada.'; $('#cfErro', c).textContent = e.code ? erroFirebase(e) : e.message; }
+  };
 }
 
 async function abrirEditor(o, folhaPedido = null) {
@@ -1703,6 +1721,7 @@ async function abrirEditor(o, folhaPedido = null) {
     <label class="campo"><span>Projeto *</span><textarea id="oAssunto" maxlength="600" rows="2">${esc(projeto)}</textarea></label>
     <div class="campo"><span>1. Equipamentos / peças</span><div id="oLinhasEq"></div>
       <div class="acoes" style="justify-content:flex-start;flex-wrap:wrap;margin-top:6px">
+        <button type="button" class="btn btn-peq" id="oMaisCat">+ Equipamento do catálogo</button>
         <button type="button" class="btn btn-peq" id="oMaisArt">+ Artigo do stock</button>
         <button type="button" class="btn btn-peq" id="oMaisLivre">+ Linha livre</button></div></div>
     <div class="campo"><span>2. Instalação / serviços</span>
@@ -1783,6 +1802,7 @@ async function abrirEditor(o, folhaPedido = null) {
   const nova = (l) => { lerLinhas(); linhas.push({ id: Date.now().toString(36) + linhas.length, qtd: 1, desconto: 0, unidade: 'un', grupo: 'eq', ...l }); desenharLinhas(); };
   $('#oMaisLivre', c).onclick = () => nova({ tipo: 'livre', grupo: 'eq', descricao: '', preco: 0, custo: null });
   $('#oMaisInst', c).onclick = () => nova({ tipo: 'livre', grupo: 'inst', unidade: 'vg', descricao: '', preco: 0, custo: null });
+  $('#oMaisCat', c).onclick = () => escolherCatalogo(c, (l) => nova({ ...l, grupo: 'eq' }));
   $('#oMaisArt', c).onclick = () => escolherArtigo(c, (l) => nova({ ...l, grupo: 'eq' }));
   $('#oMaisMO', c).onclick = () => escolherMO(c, (l) => nova({ ...l, grupo: 'inst' }));
 
@@ -1846,11 +1866,110 @@ async function abrirEditor(o, folhaPedido = null) {
   };
 }
 
+// ---------- Catálogo de equipamentos (tabela de preços; só o Master; config/catalogo, fora do código público) ----------
+let catalogo = null;
+async function lerCatalogo() {
+  if (!catalogo) {
+    try { const s = await getDoc(doc(db, 'config', 'catalogo')); catalogo = s.exists() ? { ...s.data(), produtos: JSON.parse(s.data().produtosJson || '[]') } : { produtos: [] }; } catch (e) { catalogo = { produtos: [] }; }
+  }
+  return catalogo;
+}
+// escalões [[limite, %], …, [null, %]]: desconto pelo PVP unitário (como na ferramenta antiga)
+function descontoEscalao(preco, escaloes) {
+  for (const [lim, pct] of escaloes || []) if (lim == null || Number(preco) < Number(lim)) return Number(pct) || 0;
+  return 0;
+}
+function escaloesTexto(e) { return (e || []).map(([l, p]) => (l == null ? `resto:${p}` : `${l}:${p}`)).join('; '); }
+function lerEscaloesTexto(t) {
+  const r = [];
+  for (const parte of String(t || '').split(/[;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+    const m = parte.match(/^(resto|\d+(?:[.,]\d+)?)\s*:\s*(\d+(?:[.,]\d+)?)\s*%?$/i);
+    if (!m) throw new Error(`Escalão inválido: «${parte}» (use p.ex. 1000:5; 1200:6; resto:15)`);
+    r.push([/^resto$/i.test(m[1]) ? null : Number(m[1].replace(',', '.')), Number(m[2].replace(',', '.'))]);
+  }
+  return r;
+}
+function lerCSV(txt) {
+  const sep = (txt.split('\n')[0].match(/;/g) || []).length >= (txt.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+  const linhas = []; let campo = '', linha = [], aspas = false;
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (aspas) { if (ch === '"' && txt[i + 1] === '"') { campo += '"'; i++; } else if (ch === '"') aspas = false; else campo += ch; }
+    else if (ch === '"') aspas = true;
+    else if (ch === sep) { linha.push(campo); campo = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && txt[i + 1] === '\n') i++; linha.push(campo); linhas.push(linha); linha = []; campo = ''; }
+    else campo += ch;
+  }
+  if (campo || linha.length) { linha.push(campo); linhas.push(linha); }
+  return linhas.filter((l) => l.some((x) => x.trim()));
+}
+// aceita o JSON preparado pelo Claude ou o CSV exportado da folha (Tab, Subcategoria, Referência, Descrição, Preço)
+function lerFicheiroCatalogo(nome, txt) {
+  txt = txt.replace(/^﻿/, '');
+  if (/\.json$/i.test(nome) || /^\s*[[{]/.test(txt)) {
+    const j = JSON.parse(txt);
+    const lista = Array.isArray(j) ? j : j.produtos;
+    if (!Array.isArray(lista)) throw new Error('O ficheiro não tem produtos.');
+    return { produtos: lista.map((x) => ({ t: x.t ?? x.tab, s: x.s ?? x.sub ?? '', r: x.r ?? x.ref, d: x.d ?? x.desc ?? '', p: Number(x.p ?? x.price) || 0 })), escaloes: j.escaloes || null };
+  }
+  const ls = lerCSV(txt);
+  const cab = ls.shift().map((h) => h.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
+  const col = (...n) => cab.findIndex((h) => n.includes(h));
+  const ci = { t: col('tab', 'separador'), s: col('subcategoria', 'sub'), r: col('referencia', 'ref'), d: col('descricao', 'desc'), p: col('preco', 'price', 'pvp') };
+  if (ci.t < 0 || ci.r < 0 || ci.p < 0) throw new Error('O CSV precisa das colunas Tab, Referência e Preço.');
+  const num = (v) => Number(String(v || '').replace(/[€\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0;
+  return { produtos: ls.map((l) => ({ t: (l[ci.t] || '').trim(), s: ci.s < 0 ? '' : (l[ci.s] || '').trim(), r: (l[ci.r] || '').trim(), d: ci.d < 0 ? '' : (l[ci.d] || '').trim(), p: num(l[ci.p]) })), escaloes: null };
+}
+async function importarCatalogo(ficheiro) {
+  const { produtos, escaloes } = lerFicheiroCatalogo(ficheiro.name, await ficheiro.text());
+  const ok = produtos.filter((p) => p.t && p.r).map((p) => ({ t: String(p.t).slice(0, 20), s: String(p.s || '').slice(0, 80), r: String(p.r).slice(0, 60), d: String(p.d || '').slice(0, 300), p: Math.round((Number(p.p) || 0) * 100) / 100 }));
+  if (!ok.length) throw new Error('Nenhum produto com Tab e Referência.');
+  const json = JSON.stringify(ok);
+  if (json.length > 900000) throw new Error('Tabela demasiado grande para um só documento (' + Math.round(json.length / 1024) + ' KB).');
+  const b = writeBatch(db);
+  b.set(doc(db, 'config', 'catalogo'), { produtosJson: json, n: ok.length, separadores: [...new Set(ok.map((p) => p.t))], ficheiro: ficheiro.name.slice(0, 120), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+  if (escaloes) b.set(doc(db, 'config', 'orcamentos'), { escaloes: escaloes.map(([l, p]) => ({ limite: l, pct: p })) }, { merge: true });
+  await b.commit();
+  catalogo = null; cfgOrc = null;
+  return ok.length;
+}
+function escaloesCfg(cf) { return (cf.escaloes || []).map((e) => [e.limite, e.pct]); }
+
+async function escolherCatalogo(cEditor, nova) {
+  const [cat, cf] = await Promise.all([lerCatalogo(), lerCfgOrc()]);
+  const box = document.createElement('div');
+  box.className = 'cartao';
+  if (!cat.produtos.length) {
+    box.innerHTML = '<p class="muted" style="margin:0">Sem tabela de equipamentos. Importe-a em Orçamentos › ⚙. <button type="button" class="btn btn-peq" id="kFechar">Fechar</button></p>';
+    $('#oMaisCat', cEditor).parentElement.after(box); $('#kFechar', box).onclick = () => box.remove(); return;
+  }
+  const seps = [...new Set(cat.produtos.map((p) => p.t))];
+  box.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap"><select id="kTab" style="flex:0 0 auto;width:auto">${['', ...seps].map((t) => `<option value="${esc(t)}">${esc(t || 'Todos')}</option>`).join('')}</select>
+    <input id="kQ" placeholder="Referência, modelo ou potência" autocomplete="off" style="flex:1;min-width:140px"><button type="button" class="btn" id="kFechar">✕</button></div><div id="kRes" style="max-height:50vh;overflow:auto"></div>`;
+  $('#oMaisCat', cEditor).parentElement.after(box);
+  $('#kFechar', box).onclick = () => box.remove();
+  const filtrar = () => {
+    const tab = $('#kTab', box).value;
+    const q = normalizar($('#kQ', box).value).split(/\s+/).filter(Boolean);
+    const l = cat.produtos.filter((p) => (!tab || p.t === tab) && q.every((w) => normalizar(`${p.r} ${p.s} ${p.d}`).includes(w))).slice(0, 40);
+    $('#kRes', box).innerHTML = l.map((p, i) => `<button type="button" class="artigo-op" data-k="${i}"><b>${esc(p.r)}</b> ${esc(p.d)}<br><span class="muted">${esc(p.t)} · ${esc(p.s)} · PVP ${esc(eurP(p.p))}</span></button>`).join('') || '<p class="muted">Nenhum equipamento.</p>';
+    $$('[data-k]', box).forEach((b) => b.onclick = () => {
+      const p = l[+b.dataset.k];
+      nova({ tipo: 'catalogo', ref: p.r, descricao: p.d || p.r, unidade: 'un', preco: p.p, desconto: descontoEscalao(p.p, escaloesCfg(cf)), custo: null });
+      toast(p.r + ' acrescentado.', 'ok', 1500);
+    });
+  };
+  $('#kTab', box).onchange = filtrar;
+  $('#kQ', box).oninput = filtrar;
+  filtrar();
+  $('#kQ', box).focus();
+}
+
 function escolherArtigo(cEditor, nova) {
   const box = document.createElement('div');
   box.className = 'cartao';
   box.innerHTML = `<div style="display:flex;gap:6px"><input id="aQ" placeholder="Referência ou designação" autocomplete="off"><button type="button" class="btn" id="aBtn">Procurar</button><button type="button" class="btn" id="aFechar">✕</button></div><div id="aRes"></div>`;
-  $('#oTotais', cEditor).before(box);
+  $('#oMaisArt', cEditor).parentElement.after(box);
   $('#aQ', box).focus();
   $('#aFechar', box).onclick = () => box.remove();
   const procurar = () => comBotao($('#aBtn', box), async () => {
@@ -1877,7 +1996,7 @@ async function escolherMO(cEditor, nova) {
     <div class="linha2"><label class="campo"><span>Horas</span><input type="number" id="mHoras" min="0.5" step="0.5" value="2" inputmode="decimal"></label>
     <div class="acoes" style="align-items:flex-end"><button type="button" class="btn" id="mFechar">Cancelar</button><button type="button" class="btn btn-primario" id="mOk">Acrescentar</button></div></div>`
     : '<p class="muted">A tabela de preço/hora está vazia (Utilizadores › Preço/hora). <button type="button" class="btn btn-peq" id="mFechar">Fechar</button></p>';
-  $('#oTotais', cEditor).before(box);
+  $('#oMaisMO', cEditor).parentElement.after(box);
   $('#mFechar', box).onclick = () => box.remove();
   if (!ls.length) return;
   $('#mOk', box).onclick = () => {
