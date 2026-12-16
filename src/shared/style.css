@@ -247,7 +247,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outl
 .separadores button.ativo { color: var(--azul); border-bottom-color: var(--azul); font-weight: 600; }
 .fat-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
 .fat-linha { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--linha); }
-.fat-txt { min-width: 0; }
+.fat-txt { min-width: 0; flex: 1 1 auto; }
 .fat-desc { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; }
 .fat-bts { flex: 0 0 auto; }
 .txt-erro { color: #b91c1c; font-weight: 600; }
