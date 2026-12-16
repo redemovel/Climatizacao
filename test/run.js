@@ -2960,7 +2960,7 @@ teste('faturação: anteriores à plataforma escondidas, pesquisa por n.º e cli
   await fake(page, () => {
     const d = window.__fake.db();
     // FO antiga do PHC (2025) em Aguarda NE: não aparece sem o filtro
-    window.__fake.set('folhas/phc-2025-1400', { ...d['folhas/fa1'], numero: 'FO-2025-1400', origem: 'phc', criadoEm: { __ts: Date.UTC(2025, 5, 1) }, ne: null });
+    window.__fake.set('folhas/phc-2025-1400', { ...d['folhas/fa1'], numero: 'FO-2025-1400', origem: 'phc', criadoEm: { __ts: Date.UTC(2025, 5, 1) }, ne: null, historico: [{ estado: 'Aguarda NE', uid: 'phc', nome: 'PHC' }] });
   });
   await page.goto(BASE + '/faturacao.html?s=aguarda');
   await page.waitForSelector('[data-acao="porpedir"]');
@@ -2973,7 +2973,11 @@ teste('faturação: anteriores à plataforma escondidas, pesquisa por n.º e cli
   await page.waitForSelector('#fatLimpar');
   assert((await page.textContent('#conteudo')).includes('FO 1400') && (await page.textContent('#conteudo')).includes('Aguarda NE'), 'encontra pelo n.º, mesmo antiga, com o separador');
   await semOverflow(page, 'pesquisa faturação');
+  // antiga mas mexida na plataforma (último registo do Master): já conta
+  await fake(page, () => { const d = window.__fake.db(); const f = d['folhas/phc-2025-1400']; window.__fake.set('folhas/phc-2025-1400', { ...f, historico: [{ estado: 'Aguarda NE', uid: 'master', em: f.criadoEm }] }); });
   await page.click('#fatLimpar');
+  await page.reload();
+  await page.waitForSelector('[data-f="phc-2025-1400"]');
   await page.waitForSelector('[data-acao="porpedir"][data-id="fa1"]');
   await page.click('[data-acao="porpedir"][data-id="fa1"]');
   await page.click('.modal .btn-primario');

@@ -55,7 +55,13 @@ async function carregarMais(btn) {
     } catch (e) { toast(erroFirebase(e), 'erro'); }
   });
 }
-const ehAntiga = (f) => f.origem === 'phc' && (paraData(f.criadoEm) || new Date()) < INICIO_PLATAFORMA;
+// anterior à plataforma: criada no PHC antes de 08/12 e ainda no estado em que veio do PHC
+// (se alguém a mexeu na plataforma — revista, NE… — o último registo do histórico não é do PHC e passa a contar)
+const ehAntiga = (f) => {
+  if (f.origem !== 'phc' || (paraData(f.criadoEm) || new Date()) >= INICIO_PLATAFORMA) return false;
+  const h = (f.historico || [])[(f.historico || []).length - 1];
+  return !h || h.uid === 'phc';
+};
 const exige = (f) => !!(clientes[f.clienteId] || {}).exigeNE;
 function grupos(todas = false) {
   const v = (l) => (todas || antigas ? l : l.filter((f) => !ehAntiga(f)));
@@ -165,7 +171,8 @@ function renderProcura() {
   const outras = procura.length - l.length;
   $('#conteudo').innerHTML = `<div class="fat-cab" style="margin-bottom:8px"><span class="muted">${l.length} folha${l.length === 1 ? '' : 's'} na faturação${outras ? ` · ${outras} noutros estados (ver em Folhas)` : ''}</span>
       <button class="btn btn-peq" id="fatLimpar">Limpar pesquisa</button></div>
-    ${l.length ? `<div class="cartao">${l.map((f) => linhaFolha(f, () => `<span class="badge estado-${esc(normalizar(f.estado).replace(/\s+/g, '-'))}">${esc(NOME_SEP[sepDaFolha(f)])}</span>`)).join('')}</div>` : '<div class="vazio">Nenhuma folha encontrada na faturação.</div>'}`;
+    ${l.length ? porCliente(l).map((grupo) => `<div class="cartao fat-cli"><div class="fat-cab"><div><b>${esc(grupo[0].clienteNome)}</b>${exige(grupo[0]) ? ' <span class="badge estado-aguarda-ne">Exige NE</span>' : ''}</div></div>
+      ${grupo.map((f) => linhaFolha(f, () => `<span class="badge estado-${esc(normalizar(f.estado).replace(/\s+/g, '-'))}">${esc(NOME_SEP[sepDaFolha(f)])}</span>`)).join('')}</div>`).join('') : '<div class="vazio">Nenhuma folha encontrada na faturação.</div>'}`;
   $('#fatLimpar').onclick = () => { procura = null; $('#fatQ').value = ''; render(); };
 }
 
