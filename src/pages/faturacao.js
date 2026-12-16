@@ -7,6 +7,12 @@ let folhas = { rever: [], revista: [], aguarda: [] };
 let clientes = {};          // clienteId -> {exigeNE, nome}
 let valores = null;         // folhaId -> total (PHC), carregado a pedido
 let pedidos = [];         // pedidosNE «Enviado» (email com link): para mostrar em Aguarda NE
+let cursores = {};          // estado -> último documento lido (para «Carregar mais»); null = não há mais
+let antigas = false;        // mostrar as FO anteriores à plataforma (criadas no PHC antes de 08/12/2026)
+let procura = null;         // resultado da pesquisa (lista de folhas) ou null
+const INICIO_PLATAFORMA = new Date(2026, 11, 8);
+const ESTADO_SEP = { rever: ['Concluída'], pedir: ['Revista'], aguarda: ['Aguarda NE'], faturar: ['Revista', 'Aguarda NE'] };
+const chaveEstado = { 'Concluída': 'rever', 'Revista': 'revista', 'Aguarda NE': 'aguarda' };
 let sep = new URLSearchParams(location.search).get('s') || 'rever';
 
 const eur = (v) => (Number(v) || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
@@ -15,8 +21,10 @@ const diasDesde = (v) => (v ? Math.max(0, Math.floor((Date.now() - paraData(v).g
 $$('#sep button').forEach((b) => b.onclick = () => { sep = b.dataset.s; history.replaceState({}, '', pagina('faturacao', { s: sep })); render(); });
 $('#btnValores').onclick = () => comBotao($('#btnValores'), carregarValores);
 
-async function lerEstado(estado) {
-  const snap = await getDocs(query(collection(db, 'folhas'), where('estado', '==', estado), orderBy('dataPrevista', 'asc'), limit(MAX)));
+// mais recentes primeiro (criadoEm = data de criação, também no PHC); índice estado + criadoEm ↓
+async function lerEstado(estado, depois = null) {
+  const snap = await getDocs(query(collection(db, 'folhas'), where('estado', '==', estado), orderBy('criadoEm', 'desc'), ...(depois ? [startAfter(depois)] : []), limit(MAX)));
+  cursores[estado] = snap.docs.length === MAX ? snap.docs[snap.docs.length - 1] : null;
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
@@ -24,26 +32,72 @@ async function carregar() {
   try {
     const [rever, revista, aguarda] = await Promise.all([lerEstado('Concluída'), lerEstado('Revista'), lerEstado('Aguarda NE')]);
     folhas = { rever, revista, aguarda };
+    await lerClientes();
     if (await aplicarRespostasNE()) return carregar();
     try { pedidos = (await getDocs(query(collection(db, 'pedidosNE'), where('estado', '==', 'Enviado'), limit(100)))).docs.map((d) => ({ codigo: d.id, ...d.data() })); } catch (e) { pedidos = []; }
-    // ficha de cada cliente (só para saber se exige NE): uma leitura por cliente
-    const ids = [...new Set([...revista, ...aguarda, ...rever].map((f) => f.clienteId).filter((id) => id && !(id in clientes)))];
-    await Promise.all(ids.map(async (id) => {
-      try { const s = await getDoc(doc(db, 'clientes', id)); clientes[id] = s.exists() ? s.data() : {}; } catch (e) { clientes[id] = {}; }
-    }));
     render();
   } catch (e) { $('#conteudo').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
 
+// ficha de cada cliente (só para saber se exige NE): uma leitura por cliente
+async function lerClientes(extra = []) {
+  const ids = [...new Set([...folhas.revista, ...folhas.aguarda, ...folhas.rever, ...extra].map((f) => f.clienteId).filter((id) => id && !(id in clientes)))];
+  await Promise.all(ids.map(async (id) => {
+    try { const s = await getDoc(doc(db, 'clientes', id)); clientes[id] = s.exists() ? s.data() : {}; } catch (e) { clientes[id] = {}; }
+  }));
+}
+async function carregarMais(btn) {
+  await comBotao(btn, async () => {
+    try {
+      for (const e of ESTADO_SEP[sep]) if (cursores[e]) folhas[chaveEstado[e]].push(...(await lerEstado(e, cursores[e])));
+      await lerClientes();
+      render();
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+}
+const ehAntiga = (f) => f.origem === 'phc' && (paraData(f.criadoEm) || new Date()) < INICIO_PLATAFORMA;
 const exige = (f) => !!(clientes[f.clienteId] || {}).exigeNE;
-function grupos() {
+function grupos(todas = false) {
+  const v = (l) => (todas || antigas ? l : l.filter((f) => !ehAntiga(f)));
+  const rev = v(folhas.revista), agu = v(folhas.aguarda);
   return {
-    rever: folhas.rever,
-    pedir: folhas.revista.filter((f) => exige(f)),
-    aguarda: folhas.aguarda.filter((f) => !f.ne),
-    faturar: [...folhas.revista.filter((f) => !exige(f)), ...folhas.aguarda.filter((f) => f.ne)],
+    rever: v(folhas.rever),
+    pedir: rev.filter((f) => exige(f)),
+    aguarda: agu.filter((f) => !f.ne),
+    faturar: [...rev.filter((f) => !exige(f)), ...agu.filter((f) => f.ne)],
   };
 }
+const sepDaFolha = (f) => (f.estado === 'Concluída' ? 'rever' : f.estado === 'Revista' ? (exige(f) ? 'pedir' : 'faturar') : f.estado === 'Aguarda NE' ? (f.ne ? 'faturar' : 'aguarda') : '');
+const NOME_SEP = { rever: 'Por rever', pedir: 'Pedir NE', aguarda: 'Aguarda NE', faturar: 'A faturar' };
+
+// pesquisa por n.º de FO ou cliente (servidor: numero ou pesquisa[]), só nos estados da faturação
+async function procurar() {
+  const texto = $('#fatQ').value.trim();
+  if (!texto) { procura = null; render(); return; }
+  await comBotao($('#fatQBtn'), async () => {
+    try {
+      let docs = [];
+      const n = texto.replace(/^FO\s*/i, '');
+      if (/^\d{1,5}$/.test(n)) {
+        const a = new Date().getFullYear();
+        const nums = [a, a - 1, a - 2].map((x) => `FO-${x}-${n.padStart(4, '0')}`);
+        docs = (await getDocs(query(collection(db, 'folhas'), where('numero', 'in', nums), limit(10)))).docs;
+      } else {
+        const palavras = normalizar(texto).split(/[^a-z0-9]+/).filter((p) => p.length >= 2).map((p) => p.slice(0, 15));
+        if (!palavras.length) { toast('Escreva pelo menos 2 letras ou números.', 'erro'); return; }
+        const chave = palavras.reduce((x, y) => (y.length > x.length ? y : x));
+        docs = (await getDocs(query(collection(db, 'folhas'), where('pesquisa', 'array-contains', chave), orderBy('criadoEm', 'desc'), limit(60)))).docs
+          .filter((d) => palavras.every((p) => (d.data().pesquisa || []).includes(p)));
+      }
+      procura = docs.map((d) => ({ id: d.id, ...d.data() }));
+      await lerClientes(procura);
+      render();
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+}
+$('#fatQBtn').onclick = procurar;
+$('#fatQ').onkeydown = (ev) => { if (ev.key === 'Enter') procurar(); };
+$('#fatAntigas').onchange = () => { antigas = $('#fatAntigas').checked; render(); };
 function porCliente(l) {
   const m = new Map();
   for (const f of l) { const k = f.clienteId || f.clienteNome; if (!m.has(k)) m.set(k, []); m.get(k).push(f); }
@@ -53,11 +107,12 @@ function porCliente(l) {
 function linhaFolha(f, botoes) {
   const v = valores && valores[f.id] != null ? ` · <b>${esc(eur(valores[f.id]))}</b>` : '';
   const pe = f.estado === 'Aguarda NE' ? pedidos.find((p) => (p.folhaIds || []).includes(f.id)) : null;
-  const pedTxt = pe ? ` · <span title="${esc(pe.para || '')}">pedida por email${pe.vistoEm ? ', vista ' + esc(fmtData(pe.vistoEm)) : ', ainda não vista'}</span>` : '';
+  const pedTxt = pe ? ` · <span title="${esc(pe.para || '')}">pedida por email${pe.vistoEm ? ', vista ' + esc(fmtData(pe.vistoEm)) : ', ainda não vista'}</span>`
+    : f.estado === 'Aguarda NE' && !f.ne ? (f.nePedidaPor === 'manual' ? ' · pedida sem email' : f.nePedidaPor === 'email' ? ' · pedida por email' : '') : '';
   const neLink = f.ne && f.ne.viaLink ? ` · <span class="txt-ok">NE pelo link</span>${f.ne.temAnexo ? ` <button class="btn btn-peq" data-acao="verne" data-id="${esc(f.id)}">Ver NE</button>` : ''}` : '';
   const dias = f.estado === 'Aguarda NE' ? ` · <span class="${diasDesde(f.estadoAlteradoEm) > 15 ? 'txt-erro' : ''}">há ${diasDesde(f.estadoAlteradoEm)} dias</span>` : '';
   return `<div class="fat-linha" data-f="${esc(f.id)}">
-    ${sep === 'pedir' ? `<input type="checkbox" class="fat-sel" data-sel="${esc(f.id)}" checked aria-label="Incluir no pedido de NE" style="width:auto;min-height:0;flex:0 0 auto">` : ''}
+    ${sep === 'pedir' && !procura ? `<input type="checkbox" class="fat-sel" data-sel="${esc(f.id)}" checked aria-label="Incluir no pedido de NE" style="width:auto;min-height:0;flex:0 0 auto">` : ''}
     <div class="fat-txt"><a href="${pagina('folhas', { id: f.id })}"><b>${esc(nFO(f.numero))}</b></a> <span class="tipo">${esc(f.tipo === 'AT' ? 'Assistência' : f.tipo)}</span>
       <div class="muted">${esc(f.dataPrevista ? fmtData(f.dataPrevista) : '—')} · ${esc(f.tecnicoNome || '—')}${dias}${v}${f.ne ? ` · NE ${esc(f.ne.numero || '(no documento)')}` : ''}${pedTxt}${neLink}</div>
       ${f.ne && f.ne.aviso ? `<div class="txt-erro" style="font-size:.85rem">${esc(f.ne.aviso)}</div>` : ''}
@@ -68,10 +123,14 @@ function linhaFolha(f, botoes) {
 
 function render() {
   const g = grupos();
-  $('#nRever').textContent = g.rever.length;
-  $('#nPedir').textContent = g.pedir.length;
-  $('#nAguarda').textContent = g.aguarda.length;
-  $('#nFaturar').textContent = g.faturar.length;
+  const mais = (k) => ESTADO_SEP[k].some((e) => cursores[e]);
+  $('#nRever').textContent = g.rever.length + (mais('rever') ? '+' : '');
+  $('#nPedir').textContent = g.pedir.length + (mais('pedir') ? '+' : '');
+  $('#nAguarda').textContent = g.aguarda.length + (mais('aguarda') ? '+' : '');
+  $('#nFaturar').textContent = g.faturar.length + (mais('faturar') ? '+' : '');
+  const nAnt = [...folhas.rever, ...folhas.revista, ...folhas.aguarda].filter(ehAntiga).length;
+  $('#fatAntigasN').textContent = nAnt + ([...Object.values(cursores)].some(Boolean) ? '+' : '');
+  if (procura) { renderProcura(); return; }
   $$('#sep button').forEach((b) => b.classList.toggle('ativo', b.dataset.s === sep));
   const l = g[sep];
   const ajuda = {
@@ -80,14 +139,15 @@ function render() {
     aguarda: 'À espera da nota de encomenda do cliente. Ao recebê-la, registe o n.º (pode cobrir várias folhas).',
     faturar: 'Prontas a faturar no PHC: revistas de clientes sem exigência de NE, ou com a NE já registada.',
   }[sep];
-  if (!l.length) { $('#conteudo').innerHTML = `<p class="muted">${esc(ajuda)}</p><div class="vazio">Nada nesta fase.</div>`; return; }
+  const btMais = mais(sep) ? '<div class="acoes" style="justify-content:center"><button class="btn" id="btnMais">Carregar mais</button></div>' : '';
+  if (!l.length) { $('#conteudo').innerHTML = `<p class="muted">${esc(ajuda)}</p><div class="vazio">Nada nesta fase${antigas ? '' : ' (sem contar as anteriores à plataforma)'}.</div>${btMais}`; if ($('#btnMais')) $('#btnMais').onclick = () => carregarMais($('#btnMais')); return; }
   const bt = {
     rever: (f) => `<button class="btn btn-peq btn-primario" data-acao="revista" data-id="${esc(f.id)}">Revista ✓</button>`,
     pedir: () => '',
-    aguarda: () => '',
+    aguarda: (f) => `<button class="btn btn-peq" data-acao="porpedir" data-id="${esc(f.id)}" title="NE marcada como pedida por engano">Voltar a por pedir</button>`,
     faturar: (f) => `<button class="btn btn-peq" data-acao="faturada" data-id="${esc(f.id)}">Faturada</button>`,
   }[sep];
-  $('#conteudo').innerHTML = `<p class="muted" style="margin-top:0">${esc(ajuda)}${l.length >= MAX ? ' (primeiras ' + MAX + ')' : ''}</p>` + porCliente(l).map((grupo) => {
+  $('#conteudo').innerHTML = `<p class="muted" style="margin-top:0">${esc(ajuda)} Mais recentes primeiro.</p>` + porCliente(l).map((grupo) => {
     const c = grupo[0];
     const tot = valores ? grupo.reduce((s, f) => s + (Number(valores[f.id]) || 0), 0) : null;
     const cab = sep === 'pedir' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn btn-peq btn-primario" data-acao="pediremail" data-cli="${esc(c.clienteId)}">Pedir NE por email</button><button class="btn btn-peq" data-acao="pedir" data-cli="${esc(c.clienteId)}">Sem email</button></div>`
@@ -97,24 +157,34 @@ function render() {
         <div class="muted">${grupo.length} folha${grupo.length > 1 ? 's' : ''}${tot != null ? ' · ' + esc(eur(tot)) : ''}</div></div>${cab}</div>
       ${grupo.map((f) => linhaFolha(f, bt)).join('')}
     </div>`;
-  }).join('');
+  }).join('') + btMais;
+  if ($('#btnMais')) $('#btnMais').onclick = () => carregarMais($('#btnMais'));
+}
+function renderProcura() {
+  const l = procura.filter((f) => sepDaFolha(f));
+  const outras = procura.length - l.length;
+  $('#conteudo').innerHTML = `<div class="fat-cab" style="margin-bottom:8px"><span class="muted">${l.length} folha${l.length === 1 ? '' : 's'} na faturação${outras ? ` · ${outras} noutros estados (ver em Folhas)` : ''}</span>
+      <button class="btn btn-peq" id="fatLimpar">Limpar pesquisa</button></div>
+    ${l.length ? `<div class="cartao">${l.map((f) => linhaFolha(f, () => `<span class="badge estado-${esc(normalizar(f.estado).replace(/\s+/g, '-'))}">${esc(NOME_SEP[sepDaFolha(f)])}</span>`)).join('')}</div>` : '<div class="vazio">Nenhuma folha encontrada na faturação.</div>'}`;
+  $('#fatLimpar').onclick = () => { procura = null; $('#fatQ').value = ''; render(); };
 }
 
 $('#conteudo').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-acao]');
   if (!b) return;
   const a = b.dataset.acao;
-  const todas = [...folhas.rever, ...folhas.revista, ...folhas.aguarda];
+  const todas = [...folhas.rever, ...folhas.revista, ...folhas.aguarda, ...(procura || [])];
   if (a === 'revista') comBotao(b, () => mudar([todas.find((f) => f.id === b.dataset.id)], 'Revista', {}, 'Folha marcada como revista.'));
   if (a === 'faturada') faturar(todas.find((f) => f.id === b.dataset.id), b);
   if (a === 'verne') verNE(b.dataset.id, b);
-  if (a === 'pediremail') { const l = selecionadas(b.dataset.cli); if (l.length) pedirPorEmail(l); }
+  if (a === 'pediremail') { const l = selecionadas(b.dataset.cli); if (l.length) pedirPorEmail(l, clientes[l[0].clienteId], carregar); }
   if (a === 'pedir') {
     const l = selecionadas(b.dataset.cli);
     if (!l.length) return;
-    comBotao(b, () => mudar(l, 'Aguarda NE', { nePedidaEm: Timestamp.now() }, `${l.length} folha${l.length > 1 ? 's' : ''} a aguardar NE.`));
+    comBotao(b, () => nePedidaSemEmail(l, carregar));
   }
-  if (a === 'ne') registarNE(grupos().aguarda.filter((f) => f.clienteId === b.dataset.cli));
+  if (a === 'ne') registarNE(grupos(true).aguarda.filter((f) => f.clienteId === b.dataset.cli), carregar);
+  if (a === 'porpedir') voltarPorPedir(todas.find((f) => f.id === b.dataset.id), carregar);
 });
 
 // folhas com visto no cartão do cliente (separador Pedir NE)
@@ -125,61 +195,6 @@ function selecionadas(cli) {
   return l;
 }
 
-// ---------- Pedido de NE por email (valores do PHC: folhas/{id}/privado/phc, copiados tal como estão) ----------
-async function pedirPorEmail(lista) {
-  const cli = clientes[lista[0].clienteId] || {};
-  const c = abrirModal('Pedir nota de encomenda', '<div class="vazio">A ler os valores das FO no PHC…</div>');
-  c.closest('.modal').classList.add('modal-largo');
-  const ok = [], erros = [];
-  await Promise.all(lista.map(async (f) => {
-    let phc = null;
-    try { const s = await getDoc(doc(db, 'folhas', f.id, 'privado', 'phc')); if (s.exists()) phc = s.data(); } catch (e) { /* sem valores */ }
-    const r = folhaPedidoNE(f, phc);
-    if (r.folha) ok.push(r.folha); else erros.push(`${nFO(f.numero)}: ${r.erro}`);
-  }));
-  ok.sort((a, b) => String(a.numero).localeCompare(String(b.numero)));
-  const p = { clienteId: lista[0].clienteId, clienteNome: lista[0].clienteNome, clienteNif: lista[0].clienteNif || cli.nif || '', folhas: ok, total: arred2(ok.reduce((s, f) => s + f.total, 0)), data: new Date() };
-  c.innerHTML = `${erros.length ? `<div class="msg-erro" id="pnErros" style="margin-bottom:10px">Ficam de fora:<br>${erros.map(esc).join('<br>')}</div>` : ''}
-    ${ok.length ? `<label class="campo"><span>Email do cliente *</span><input type="email" id="pnEmail" inputmode="email" value="${esc(cli.email || lista[0].clienteEmail || '')}" placeholder="email@cliente.pt"></label>
-      <p class="muted" style="font-size:.85rem;margin-top:0">Valores tal como estão nas FO do PHC (última leitura da PontePHC). Se alterou alguma FO no PHC há minutos, feche, carregue em ↻ PHC e volte a abrir. Cópia oculta para si.</p>
-      <div style="border:1px solid var(--linha);border-radius:8px;max-height:50vh;overflow:auto" id="pnPrev">${htmlPedidoNE(p)}</div>` : ''}
-    <div class="msg-erro" id="pnErro"></div>
-    <div class="acoes"><button class="btn" data-fechar>Cancelar</button>${ok.length ? `<button class="btn btn-primario" id="pnOk">Enviar (${ok.length} FO · ${esc(eurN(p.total))})</button>` : ''}</div>`;
-  if (!ok.length) return;
-  $('#pnOk', c).onclick = () => {
-    const para = $('#pnEmail', c).value.trim();
-    if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(para)) { $('#pnErro', c).textContent = 'Indique um email válido.'; return; }
-    comBotao($('#pnOk', c), async () => {
-      try {
-        const codigo = novoCodigoLink();
-        const link = linkEncomenda(codigo);
-        const b = writeBatch(db);
-        b.set(doc(db, 'pedidosNE', codigo), { ...p, data: Timestamp.now(), folhaIds: ok.map((f) => f.id), para, estado: 'Enviado', notificar: 'nao', criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
-        b.set(doc(collection(db, 'emails')), emailPedidoNE(p, para, link, codigo));
-        await b.commit();
-        tocarCampainha();
-        fecharModal();
-        const env = lista.filter((f) => ok.some((x) => x.id === f.id));
-        await mudar(env, 'Aguarda NE', { nePedidaEm: Timestamp.now() }, `Pedido de NE enviado para ${para} (${env.length} FO).`);
-      } catch (e) { $('#pnErro', c).textContent = erroFirebase(e); }
-    });
-  };
-}
-function emailPedidoNE(p, para, link, codigo) {
-  const nums = p.folhas.map((f) => nFO(f.numero)).join(', ');
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:760px;margin:0 auto">
-    <div style="padding:14px 16px 0;font-size:14px">
-      <p style="margin:0 0 10px">Exmos. Senhores,</p>
-      <p style="margin:0 0 10px">Para podermos faturar ${p.folhas.length > 1 ? 'os trabalhos' : 'o trabalho'} (${esc(nums)}), no valor de <b>${esc(eurN(p.total))}</b> s/IVA, pedimos a V. nota de encomenda.</p>
-      <p style="margin:14px 0"><a href="${esc(link)}" style="background:${COR_ARPURO};color:#fff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold;display:inline-block">Enviar a nota de encomenda</a></p>
-      <p style="margin:0 0 4px;font-size:13px;color:#475569">No link pode indicar o n.º e anexar o documento (PDF). Também pode responder a este email com a nota de encomenda. Se o botão não funcionar, copie este endereço:<br><span style="word-break:break-all">${esc(link)}</span></p>
-    </div>
-    ${htmlPedidoNE(p)}
-    <div style="padding:0 16px 16px;font-size:14px"><p style="margin:12px 0 0">Com os melhores cumprimentos,<br>Arpuro Climatização</p></div></div>`;
-  const texto = `Arpuro Climatização — pedido de nota de encomenda\n\nFolhas de obra: ${nums}\nValor: ${eurN(p.total)} s/IVA\n\nEnviar a nota de encomenda: ${link}\n\nPode também responder a este email com a nota de encomenda.`;
-  return { tipo: 'pedidoNE', estado: 'Pendente', para, assunto: `Pedido de nota de encomenda — ${nums} — Arpuro Climatização`, html, texto, assinaturaPng: '',
-    folhaId: '', pedidoNE: codigo, criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp() };
-}
 // respostas pelo link (pedidosNE «Respondido»): o n.º e o anexo passam para as folhas (que seguem para «A faturar»)
 const neFalhados = new Set();   // não repetir na mesma visita um pedido que falhou
 async function aplicarRespostasNE() {
@@ -208,45 +223,6 @@ async function aplicarRespostasNE() {
   }
   return feitos > 0;
 }
-async function verNE(folhaId, btn) {
-  await comBotao(btn, async () => {
-    try {
-      const s = await getDocs(query(collection(db, 'pedidosNE'), where('folhaIds', 'array-contains', folhaId), limit(5)));
-      const p = s.docs.map((d) => d.data()).find((x) => x.anexo);
-      if (!p) { toast('Documento não encontrado.', 'erro'); return; }
-      const url = await getDownloadURL(sRef(storage, p.anexo.caminho));
-      window.open(url, '_blank', 'noopener');
-    } catch (e) { toast(erroFirebase(e), 'erro'); }
-  });
-}
-
-// muda o estado de uma ou várias folhas (uma transação por folha; histórico com utilizador e hora)
-async function mudar(lista, novo, extra, msg) {
-  let ok = 0;
-  for (const f of lista) {
-    const ref = doc(db, 'folhas', f.id);
-    try {
-      await runTransaction(db, async (tx) => {
-        const s = await tx.get(ref);
-        const d = s.data();
-        if (d.estado !== f.estado) throw Object.assign(new Error(`${nFO(f.numero)} foi alterada entretanto. Atualize a página.`), { code: 'alterada' });
-        let aplicar = null;
-        if (novo === 'Faturada') {
-          const mov = movLibertarFolha(d);
-          if (Object.keys(mov).length) aplicar = await aplicarReservas(tx, mov);
-        }
-        const entrada = { estado: novo, de: d.estado, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
-        if (extra.numeroFatura) entrada.nota = 'Fatura ' + extra.numeroFatura;
-        tx.update(ref, { ...extra, estado: novo, historico: [...(d.historico || []), entrada], estadoAlteradoEm: serverTimestamp(), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
-        if (aplicar) aplicar();
-      });
-      ok++;
-    } catch (e) { toast(erroFirebase(e), 'erro', 6000); }
-  }
-  if (ok) toast(msg, 'ok');
-  await carregar();
-}
-
 function faturar(f, btn) {
   const c = abrirModal('Marcar como faturada', `<p style="margin-top:0">${esc(nFO(f.numero))} · ${esc(f.clienteNome)}</p>
     <label class="campo"><span>N.º da fatura (opcional)</span><input id="fNum" autocomplete="off" placeholder="Ex.: FT 2026/123"></label>
@@ -259,37 +235,11 @@ function faturar(f, btn) {
   };
 }
 
-function registarNE(lista) {
-  const c = abrirModal('Registar nota de encomenda', `<p style="margin-top:0"><b>${esc(lista[0].clienteNome)}</b></p>
-    <div class="grelha-2">
-      <label class="campo"><span>N.º da NE *</span><input id="neNum" autocomplete="off"></label>
-      <label class="campo"><span>Data</span><input type="date" id="neData" value="${isoLocal(new Date())}"></label>
-    </div>
-    <div class="campo"><span>Folhas abrangidas</span>${lista.map((f) => `<label class="interruptor" style="display:flex;margin:6px 0"><input type="checkbox" data-ne="${esc(f.id)}" checked> ${esc(nFO(f.numero))} — ${esc((f.descricao || '').split('\n')[0].slice(0, 60))}</label>`).join('')}</div>
-    <div class="msg-erro" id="neErro"></div>
-    <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="neOk">Registar</button></div>`);
-  $('#neOk', c).onclick = () => {
-    const numero = $('#neNum', c).value.trim();
-    const sel = $$('[data-ne]', c).filter((x) => x.checked).map((x) => x.dataset.ne);
-    if (!numero) { $('#neErro', c).textContent = 'Indique o n.º da nota de encomenda.'; return; }
-    if (!sel.length) { $('#neErro', c).textContent = 'Escolha pelo menos uma folha.'; return; }
-    const ne = { numero, data: Timestamp.fromDate(deIsoLocal($('#neData', c).value || isoLocal(new Date()))), registadaEm: Timestamp.now(), uid: sessao.uid };
-    comBotao($('#neOk', c), async () => {
-      try {
-        const b = writeBatch(db);
-        for (const id of sel) b.update(doc(db, 'folhas', id), { ne, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
-        await b.commit();
-        fecharModal();
-        toast(`NE ${numero} registada em ${sel.length} folha${sel.length > 1 ? 's' : ''}: passa${sel.length > 1 ? 'm' : ''} para «A faturar».`, 'ok', 5000);
-        await carregar();
-      } catch (e) { $('#neErro', c).textContent = erroFirebase(e); }
-    });
-  };
-}
-
 // totais (só PHC: folhas/{id}/privado/phc.totalVenda), lidos a pedido
+async function mudar(lista, novo, extra, msg) { await mudarFolhas(lista, novo, extra, msg); await carregar(); }
+
 async function carregarValores() {
-  const l = [...folhas.revista, ...folhas.aguarda, ...folhas.rever];
+  const l = [...folhas.revista, ...folhas.aguarda, ...folhas.rever, ...(procura || [])];
   valores = {};
   await Promise.all(l.map(async (f) => {
     try { const s = await getDoc(doc(db, 'folhas', f.id, 'privado', 'phc')); if (s.exists() && s.data().totalVenda != null) valores[f.id] = s.data().totalVenda; } catch (e) { /* sem valor */ }

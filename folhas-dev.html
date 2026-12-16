@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-15 23:34 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 10:19 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -495,7 +495,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-15 23:34 UTC';
+const BUILD = '2026-12-16 10:19 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1444,10 +1444,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-15 23:34 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 10:19 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-15 23:34 UTC';
+const VERSAO_APP = '2026-12-16 10:19 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1707,7 +1707,9 @@ function renderDetalhe() {
   const tel = linkTel(f.telefone);
   const mapa = linkMapa(f);
   const deOutro = false;   // todos os técnicos trabalham em todas as folhas
-  const proximos = deOutro ? [] : (TRANSICOES[f.estado] || []).filter((e) => transicoesPermitidas(sessao.perfil, f.estado).includes(e));
+  // Revista / Aguarda NE: em vez de botões de estado, o quadro da nota de encomenda (quadroNE)
+  const faseNE = ['Revista', 'Aguarda NE'].includes(f.estado);
+  const proximos = deOutro || faseNE ? [] : (TRANSICOES[f.estado] || []).filter((e) => transicoesPermitidas(sessao.perfil, f.estado).includes(e));
   const outros = staff ? transicoesPermitidas(sessao.perfil, f.estado).filter((e) => !proximos.includes(e)) : [];
   const rotulo = {
     'Agendada': f.estado === 'Por agendar' ? 'Agendar' : 'Voltar a agendar',
@@ -1752,11 +1754,12 @@ function renderDetalhe() {
       ${['Agendada', 'Em curso', 'Pendente'].includes(f.estado) && (f.avisoEnviado || f.avisoAgendamento) ? `<p class="muted" style="margin-top:0" id="estadoAviso">${f.avisoEnviado
         ? (f.avisoEnviado.estado === 'Enviado' ? `Aviso de agendamento enviado para ${esc(f.avisoEnviado.para)} em ${esc(fmtDataHora(f.avisoEnviado.em))}` : `Aviso de agendamento não enviado (${esc(f.avisoEnviado.erro || 'erro')})`)
         : `Aviso de agendamento a enviar para ${esc(f.avisoAgendamento.para)}…`}</p>` : ''}
+      ${faseNE ? '<div id="quadroNE" class="aviso-concl" style="margin-bottom:10px"><span class="muted">A ver a nota de encomenda…</span></div>' : ''}
       <div class="estados-acoes">
         ${proximos.map((e) => `<button class="btn ${secundario(e) ? '' : 'btn-primario'}" data-estado="${esc(e)}">${esc(rotulo[e] || e)}</button>`).join('')
-          || '<div class="muted">Sem ações disponíveis neste estado.</div>'}
-        ${outros.length ? `<label class="campo" style="margin:4px 0 0"><span>Corrigir estado</span>
-          <select id="selCorrigir"><option value="">—</option>${outros.map((e) => `<option>${esc(e)}</option>`).join('')}</select></label>` : ''}
+          || (faseNE ? '' : '<div class="muted">Sem ações disponíveis neste estado.</div>')}
+        ${outros.length ? `${faseNE ? '<details style="margin-top:4px"><summary class="muted">Corrigir estado (só para emendar enganos)</summary>' : ''}<label class="campo" style="margin:4px 0 0"><span>Corrigir estado</span>
+          <select id="selCorrigir"><option value="">—</option>${outros.map((e) => `<option>${esc(e)}</option>`).join('')}</select></label>${faseNE ? '</details>' : ''}` : ''}
       </div>
     </div>
     ${htmlRelatorioCliente(f)}
@@ -1796,10 +1799,52 @@ function renderDetalhe() {
   ligarMensagens(f);
   ligarRelatorioCliente();
   $$('[data-estado]').forEach((b) => b.onclick = () => mudarEstado(b.dataset.estado, b));
+  if ($('#quadroNE')) preencherQuadroNE(f);
   if ($('#selCorrigir')) $('#selCorrigir').onchange = (ev) => { const e = ev.target.value; ev.target.value = ''; if (e) mudarEstado(e, null); };
   if ($('#btnObs')) $('#btnObs').onclick = () => comBotao($('#btnObs'), guardarObs);
   if ($('#btnEditar')) $('#btnEditar').onclick = () => abrirForm(atual);
   if ($('#btnValores')) $('#btnValores').onclick = () => comBotao($('#btnValores'), mostrarValores);
+}
+
+// ---------- Nota de encomenda (Revista / Aguarda NE): o que falta fazer, em vez de botões de estado ----------
+const fichasCliente = {};
+async function preencherQuadroNE(f) {
+  const box = $('#quadroNE');
+  if (!(f.clienteId in fichasCliente)) {
+    try { const s = await getDoc(doc(db, 'clientes', f.clienteId)); fichasCliente[f.clienteId] = s.exists() ? s.data() : {}; } catch (e) { fichasCliente[f.clienteId] = {}; }
+  }
+  if (!box.isConnected || atual.id !== f.id) return;
+  const cli = fichasCliente[f.clienteId];
+  const master = sessao.perfil === 'master';
+  const depois = async () => { await abrirDetalhe(f.id); };
+  let html = '';
+  if (f.estado === 'Revista' && !cli.exigeNE) {
+    html = '<b>Pronta a faturar no PHC.</b><br><span class="muted">Passa a «Faturada» sozinha quando fechar (faturar) a FO no PHC.</span>';
+  } else if (f.estado === 'Revista') {
+    html = `<b>Este cliente exige nota de encomenda.</b> Ainda não foi pedida.
+      ${master ? `<div class="acoes" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">
+        <button class="btn btn-primario" id="neEmail">Pedir NE por email</button>
+        <button class="btn" id="neSemEmail">Já pedi a NE (sem email)</button>
+        <button class="btn" id="neRecebida">Registar NE recebida</button></div>` : ''}`;
+  } else if (f.estado === 'Aguarda NE' && !f.ne) {
+    const como = f.nePedidaPor === 'email' ? `por email${f.nePedidaPara ? ' para ' + esc(f.nePedidaPara) : ''}` : f.nePedidaPor === 'manual' ? 'sem email' : '';
+    const desde = f.nePedidaEm || f.estadoAlteradoEm;
+    html = `<b>A aguardar a nota de encomenda do cliente</b>${desde ? ` desde ${esc(fmtData(desde))}` : ''}${como ? ` (pedida ${como})` : ''}.
+      ${master ? `<div class="acoes" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">
+        <button class="btn btn-primario" id="neRecebida">Registar NE recebida</button>
+        <button class="btn" id="nePorPedir">Voltar a «por pedir»</button></div>` : ''}`;
+  } else if (f.estado === 'Aguarda NE') {
+    html = `<b>Nota de encomenda ${esc(f.ne.numero || '(no documento)')} recebida${f.ne.data ? ' em ' + esc(fmtData(f.ne.data)) : ''}.</b> Pronta a faturar no PHC.
+      <br><span class="muted">Passa a «Faturada» sozinha quando fechar (faturar) a FO no PHC.</span>
+      ${master && f.ne.temAnexo ? '<div style="margin-top:8px"><button class="btn btn-peq" id="neVer">Ver NE</button></div>' : ''}`;
+  }
+  box.innerHTML = html;
+  const fl = [{ ...f }];
+  if ($('#neEmail')) $('#neEmail').onclick = () => pedirPorEmail(fl, cli, depois);
+  if ($('#neSemEmail')) $('#neSemEmail').onclick = () => comBotao($('#neSemEmail'), () => nePedidaSemEmail(fl, depois));
+  if ($('#neRecebida')) $('#neRecebida').onclick = () => registarNE(fl, depois);
+  if ($('#nePorPedir')) $('#nePorPedir').onclick = () => voltarPorPedir(f, depois);
+  if ($('#neVer')) $('#neVer').onclick = () => verNE(f.id, $('#neVer'));
 }
 
 // Preços e valor/hora do PHC: documento separado que só o Master pode ler (garantido nas regras).
@@ -3224,6 +3269,219 @@ function fecharRelatorio() {
 
 // ---------- Aviso de agendamento ao cliente (ao agendar e ao reagendar) ----------
 // Devolve o email (enviar), '' (não enviar) ou null (cancelar a ação).
+
+// ===== módulo: encomenda.doc.js =====
+// Pedido de nota de encomenda (NE) tal como o cliente o vê: folhas de obra com os valores do PHC (folhas/{id}/privado/phc).
+// Partilhado pela página pública «encomenda» e por «faturacao». Os valores são copiados do PHC tal como estão: nada se recalcula.
+const eurN = (v) => (Number(v) || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
+const qtdN = (v) => (Number(v) || 0).toLocaleString('pt-PT', { maximumFractionDigits: 3 });
+const arred2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+function novoCodigoLink() {
+  const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => a[x % a.length]).join('');
+}
+function linkEncomenda(codigo) { return new URL('encomenda' + (ENV === 'dev' ? '-dev' : '') + '.html?c=' + codigo, location.href).href; }
+// folha da plataforma + privado/phc → linha do pedido; devolve { folha } ou { erro }
+function folhaPedidoNE(f, phc) {
+  if (!phc || !Array.isArray(phc.linhas)) return { erro: 'ainda sem valores do PHC (a FO ainda não foi lida da PontePHC)' };
+  const linhas = phc.linhas.map((l) => ({ ref: String(l.ref || ''), descricao: String(l.descricao || ''), qtd: Number(l.qtd) || 0, preco: Number(l.preco) || 0, total: arred2(l.total) }));
+  const soma = arred2(linhas.reduce((s, l) => s + l.total, 0));
+  const total = arred2(phc.totalVenda);
+  if (Math.abs(soma - total) >= 0.005) return { erro: `as linhas somam ${eurN(soma)} mas o total da FO no PHC é ${eurN(total)} — confira a FO no PHC` };
+  if (!(total > 0)) return { erro: 'total da FO no PHC é 0 €' };
+  return { folha: { id: f.id, numero: f.numero, data: f.dataPrevista || null, tecnico: f.tecnicoNome || '', descricao: String(f.descricao || '').slice(0, 600), linhas, total } };
+}
+function htmlPedidoNE(p) {
+  const e = esc;
+  const th = 'style="text-align:left;padding:5px 4px;border-bottom:2px solid #008689;font-size:11px;color:#475569;font-weight:600"';
+  const thr = 'style="text-align:right;padding:5px 4px;border-bottom:2px solid #008689;font-size:11px;color:#475569;font-weight:600;white-space:nowrap"';
+  const td = 'style="padding:5px 4px;border-bottom:1px solid #e2e8f0;font-size:12px;vertical-align:top"';
+  const tdn = 'style="padding:5px 4px;border-bottom:1px solid #e2e8f0;font-size:12px;vertical-align:top;text-align:right;white-space:nowrap"';
+  // preço unitário só quando bate com o total da linha do PHC (senão houve desconto na linha: mostra-se só o total)
+  const pu = (l) => (Math.abs(arred2(l.qtd * l.preco) - l.total) < 0.005 ? e(eurN(l.preco)) : '');
+  return `<div class="doc-ne" style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:760px;margin:0 auto;background:#fff">
+    ${cabecalhoEmail('Pedido de nota de encomenda')}
+    <div style="padding:14px 16px">
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px"><tr>
+        <td style="vertical-align:top;padding:0 8px 0 0"><div style="color:#64748b;font-size:12px">Cliente</div><b>${e(p.clienteNome)}</b>${p.clienteNif ? `<br>NIF ${e(p.clienteNif)}` : ''}</td>
+        <td style="vertical-align:top;text-align:right;white-space:nowrap"><div style="color:#64748b;font-size:12px">Data</div>${e(fmtData(p.data || new Date()))}</td></tr></table>
+      <p style="margin:0 0 12px;font-size:13px">Para podermos faturar ${p.folhas.length > 1 ? 'os trabalhos abaixo' : 'o trabalho abaixo'}, pedimos a V. nota de encomenda.</p>
+      ${p.folhas.map((f) => `<div style="margin:0 0 14px">
+        <div style="background:#e6f4f4;padding:6px 8px;font-size:13px"><b>FO ${e(String(f.numero || '').replace(/^FO-\d{4}-0*/, ''))}</b> · ${e(f.data ? fmtData(f.data) : '—')}${f.tecnico ? ' · ' + e(f.tecnico) : ''}</div>
+        ${f.descricao ? `<div style="font-size:12px;color:#334155;padding:6px 8px;white-space:pre-wrap">${e(f.descricao)}</div>` : ''}
+        <table style="width:100%;border-collapse:collapse">
+          <tr><th ${th}>Ref.</th><th ${th}>Descrição</th><th ${thr}>Qtd.</th><th ${thr}>Preço un.</th><th ${thr}>Total</th></tr>
+          ${f.linhas.map((l) => `<tr><td ${td}>${e(l.ref)}</td><td ${td}>${e(l.descricao)}</td><td ${tdn}>${e(qtdN(l.qtd))}</td><td ${tdn}>${pu(l)}</td><td ${tdn}>${e(eurN(l.total))}</td></tr>`).join('')}
+          <tr><td colspan="4" style="padding:6px 4px;text-align:right;font-size:12px;font-weight:bold">Total FO s/IVA</td><td style="padding:6px 4px;text-align:right;font-size:12px;font-weight:bold;white-space:nowrap">${e(eurN(f.total))}</td></tr>
+        </table></div>`).join('')}
+      <table style="margin:6px 0 0 auto;border-collapse:collapse"><tr><td style="padding:8px 12px;background:#008689;color:#fff;font-size:14px;font-weight:bold">Total s/IVA</td>
+        <td style="padding:8px 12px;background:#008689;color:#fff;font-size:14px;font-weight:bold;text-align:right;white-space:nowrap">${e(eurN(p.total))}</td></tr></table>
+      <p style="margin:10px 0 0;font-size:11px;color:#64748b">Valores sem IVA, iguais aos das folhas de obra. Na fatura acresce o IVA à taxa legal (ou autoliquidação, quando aplicável).</p>
+      <p style="margin:14px 0 0;font-size:11px;color:#64748b">ARPURO &amp; REDEMÓVEL, LDA · NIF 503198749 · São João da Madeira</p>
+    </div></div>`;
+}
+
+// ===== módulo: faturacao.ne.js =====
+// Pedido e registo da nota de encomenda (NE): partilhado pela Faturação e pela folha de obra (só o Master).
+// Precisa de encomenda.doc.js (htmlPedidoNE, folhaPedidoNE, novoCodigoLink…).
+
+// muda o estado de uma ou várias folhas (uma transação por folha; histórico com utilizador e hora)
+async function mudarFolhas(lista, novo, extra, msg) {
+  let ok = 0;
+  for (const f of lista) {
+    const ref = doc(db, 'folhas', f.id);
+    try {
+      await runTransaction(db, async (tx) => {
+        const s = await tx.get(ref);
+        const d = s.data();
+        if (d.estado !== f.estado) throw Object.assign(new Error(`${nFO(f.numero)} foi alterada entretanto. Atualize a página.`), { code: 'alterada' });
+        let aplicar = null;
+        if (novo === 'Faturada') {
+          const mov = movLibertarFolha(d);
+          if (Object.keys(mov).length) aplicar = await aplicarReservas(tx, mov);
+        }
+        const entrada = { estado: novo, de: d.estado, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
+        if (extra.numeroFatura) entrada.nota = 'Fatura ' + extra.numeroFatura;
+        tx.update(ref, { ...extra, estado: novo, historico: [...(d.historico || []), entrada], estadoAlteradoEm: serverTimestamp(), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+        if (aplicar) aplicar();
+      });
+      ok++;
+    } catch (e) { toast(erroFirebase(e), 'erro', 6000); }
+  }
+  if (ok && msg) toast(msg, 'ok');
+  return ok;
+}
+
+
+// ---------- Pedido de NE por email (valores do PHC: folhas/{id}/privado/phc, copiados tal como estão) ----------
+// lista: folhas do mesmo cliente; cli: ficha do cliente (email); depois(): recarregar a página
+async function pedirPorEmail(lista, cli, depois) {
+  cli = cli || {};
+  const c = abrirModal('Pedir nota de encomenda', '<div class="vazio">A ler os valores das FO no PHC…</div>');
+  c.closest('.modal').classList.add('modal-largo');
+  const ok = [], erros = [];
+  await Promise.all(lista.map(async (f) => {
+    let phc = null;
+    try { const s = await getDoc(doc(db, 'folhas', f.id, 'privado', 'phc')); if (s.exists()) phc = s.data(); } catch (e) { /* sem valores */ }
+    const r = folhaPedidoNE(f, phc);
+    if (r.folha) ok.push(r.folha); else erros.push(`${nFO(f.numero)}: ${r.erro}`);
+  }));
+  ok.sort((a, b) => String(a.numero).localeCompare(String(b.numero)));
+  const p = { clienteId: lista[0].clienteId, clienteNome: lista[0].clienteNome, clienteNif: lista[0].clienteNif || cli.nif || '', folhas: ok, total: arred2(ok.reduce((s, f) => s + f.total, 0)), data: new Date() };
+  c.innerHTML = `${erros.length ? `<div class="msg-erro" id="pnErros" style="margin-bottom:10px">Ficam de fora:<br>${erros.map(esc).join('<br>')}</div>` : ''}
+    ${ok.length ? `<label class="campo"><span>Email do cliente *</span><input type="email" id="pnEmail" inputmode="email" value="${esc(cli.email || lista[0].clienteEmail || '')}" placeholder="email@cliente.pt"></label>
+      <p class="muted" style="font-size:.85rem;margin-top:0">Valores tal como estão nas FO do PHC (última leitura da PontePHC). Se alterou alguma FO no PHC há minutos, feche, carregue em ↻ PHC e volte a abrir. Cópia oculta para si.</p>
+      <div style="border:1px solid var(--linha);border-radius:8px;max-height:50vh;overflow:auto" id="pnPrev">${htmlPedidoNE(p)}</div>` : ''}
+    <div class="msg-erro" id="pnErro"></div>
+    <div class="acoes"><button class="btn" data-fechar>Cancelar</button>${ok.length ? `<button class="btn btn-primario" id="pnOk">Enviar (${ok.length} FO · ${esc(eurN(p.total))})</button>` : ''}</div>`;
+  if (!ok.length) return;
+  $('#pnOk', c).onclick = () => {
+    const para = $('#pnEmail', c).value.trim();
+    if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(para)) { $('#pnErro', c).textContent = 'Indique um email válido.'; return; }
+    comBotao($('#pnOk', c), async () => {
+      try {
+        const codigo = novoCodigoLink();
+        const link = linkEncomenda(codigo);
+        const b = writeBatch(db);
+        b.set(doc(db, 'pedidosNE', codigo), { ...p, data: Timestamp.now(), folhaIds: ok.map((f) => f.id), para, estado: 'Enviado', notificar: 'nao', criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
+        b.set(doc(collection(db, 'emails')), emailPedidoNE(p, para, link, codigo));
+        await b.commit();
+        tocarCampainha();
+        fecharModal();
+        const env = lista.filter((f) => ok.some((x) => x.id === f.id));
+        await mudarFolhas(env, 'Aguarda NE', { nePedidaEm: Timestamp.now(), nePedidaPor: 'email', nePedidaPara: para }, `Pedido de NE enviado para ${para} (${env.length} FO).`);
+        if (depois) await depois();
+      } catch (e) { $('#pnErro', c).textContent = erroFirebase(e); }
+    });
+  };
+}
+function emailPedidoNE(p, para, link, codigo) {
+  const nums = p.folhas.map((f) => nFO(f.numero)).join(', ');
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:760px;margin:0 auto">
+    <div style="padding:14px 16px 0;font-size:14px">
+      <p style="margin:0 0 10px">Exmos. Senhores,</p>
+      <p style="margin:0 0 10px">Para podermos faturar ${p.folhas.length > 1 ? 'os trabalhos' : 'o trabalho'} (${esc(nums)}), no valor de <b>${esc(eurN(p.total))}</b> s/IVA, pedimos a V. nota de encomenda.</p>
+      <p style="margin:14px 0"><a href="${esc(link)}" style="background:${COR_ARPURO};color:#fff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold;display:inline-block">Enviar a nota de encomenda</a></p>
+      <p style="margin:0 0 4px;font-size:13px;color:#475569">No link pode indicar o n.º e anexar o documento (PDF). Também pode responder a este email com a nota de encomenda. Se o botão não funcionar, copie este endereço:<br><span style="word-break:break-all">${esc(link)}</span></p>
+    </div>
+    ${htmlPedidoNE(p)}
+    <div style="padding:0 16px 16px;font-size:14px"><p style="margin:12px 0 0">Com os melhores cumprimentos,<br>Arpuro Climatização</p></div></div>`;
+  const texto = `Arpuro Climatização — pedido de nota de encomenda\n\nFolhas de obra: ${nums}\nValor: ${eurN(p.total)} s/IVA\n\nEnviar a nota de encomenda: ${link}\n\nPode também responder a este email com a nota de encomenda.`;
+  return { tipo: 'pedidoNE', estado: 'Pendente', para, assunto: `Pedido de nota de encomenda — ${nums} — Arpuro Climatização`, html, texto, assinaturaPng: '',
+    folhaId: '', pedidoNE: codigo, criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp() };
+}
+
+async function verNE(folhaId, btn) {
+  await comBotao(btn, async () => {
+    try {
+      const s = await getDocs(query(collection(db, 'pedidosNE'), where('folhaIds', 'array-contains', folhaId), limit(5)));
+      const p = s.docs.map((d) => d.data()).find((x) => x.anexo);
+      if (!p) { toast('Documento não encontrado.', 'erro'); return; }
+      const url = await getDownloadURL(sRef(storage, p.anexo.caminho));
+      window.open(url, '_blank', 'noopener');
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+}
+
+
+// Registar a NE recebida (n.º, data e, opcional, o documento PDF/imagem). A folha fica «Aguarda NE» com `ne` → «A faturar».
+// Se vier de «Revista» (NE já recebida sem pedido), passa primeiro para «Aguarda NE».
+// O documento fica no Storage em ne/{código}/… com um pedidosNE «Aplicado» (manual) para o encontrar; o código não fica na folha.
+function registarNE(lista, depois) {
+  const c = abrirModal('Registar nota de encomenda', `<p style="margin-top:0"><b>${esc(lista[0].clienteNome)}</b></p>
+    <div class="grelha-2">
+      <label class="campo"><span>N.º da NE *</span><input id="neNum" autocomplete="off" maxlength="60"></label>
+      <label class="campo"><span>Data</span><input type="date" id="neData" value="${isoLocal(new Date())}"></label>
+    </div>
+    <label class="campo"><span>Documento da NE (opcional, PDF ou imagem até 10 MB)</span><input type="file" id="neFich" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
+    <div class="campo"><span>Folhas abrangidas</span>${lista.map((f) => `<label class="interruptor" style="display:flex;margin:6px 0"><input type="checkbox" data-ne="${esc(f.id)}" checked> ${esc(nFO(f.numero))} — ${esc((f.descricao || '').split('\n')[0].slice(0, 60))}</label>`).join('')}</div>
+    <div class="msg-erro" id="neErro"></div>
+    <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="neOk">Registar</button></div>`);
+  $('#neOk', c).onclick = () => {
+    const numero = $('#neNum', c).value.trim();
+    const sel = lista.filter((f) => $$('[data-ne]', c).some((x) => x.checked && x.dataset.ne === f.id));
+    const fich = $('#neFich', c).files[0] || null;
+    if (!numero) { $('#neErro', c).textContent = 'Indique o n.º da nota de encomenda.'; return; }
+    if (!sel.length) { $('#neErro', c).textContent = 'Escolha pelo menos uma folha.'; return; }
+    if (fich && (fich.size > 10 * 1024 * 1024 || !/^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/.test(fich.type))) { $('#neErro', c).textContent = 'O documento tem de ser PDF ou imagem, até 10 MB.'; return; }
+    comBotao($('#neOk', c), async () => {
+      try {
+        let temAnexo = false;
+        if (fich) {
+          const codigo = novoCodigoLink();
+          const caminho = `ne/${codigo}/${Date.now()}-${fich.name.replace(/[^\w.\-]+/g, '_').slice(-80) || 'nota-encomenda'}`;
+          await uploadBytesResumable(sRef(storage, caminho), fich, { contentType: fich.type });
+          await setDoc(doc(db, 'pedidosNE', codigo), { estado: 'Aplicado', manual: true, clienteId: sel[0].clienteId, clienteNome: sel[0].clienteNome, folhaIds: sel.map((f) => f.id),
+            folhas: [], total: 0, neNumero: numero, anexo: { caminho, nome: fich.name.slice(0, 150), tipo: fich.type, tamanho: fich.size }, notificar: 'nao',
+            criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, aplicadoEm: serverTimestamp(), aplicadoPor: sessao.uid });
+          temAnexo = true;
+        }
+        const ne = { numero, data: Timestamp.fromDate(deIsoLocal($('#neData', c).value || isoLocal(new Date()))), registadaEm: Timestamp.now(), uid: sessao.uid, temAnexo };
+        const revistas = sel.filter((f) => f.estado === 'Revista');
+        if (revistas.length) await mudarFolhas(revistas, 'Aguarda NE', { nePedidaEm: Timestamp.now(), nePedidaPor: 'manual' }, '');
+        const b = writeBatch(db);
+        for (const f of sel) b.update(doc(db, 'folhas', f.id), { ne, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+        await b.commit();
+        fecharModal();
+        toast(`NE ${numero} registada em ${sel.length} folha${sel.length > 1 ? 's' : ''}: pronta${sel.length > 1 ? 's' : ''} a faturar no PHC.`, 'ok', 5000);
+        if (depois) await depois();
+      } catch (e) { $('#neErro', c).textContent = erroFirebase(e); }
+    });
+  };
+}
+
+// «Já pedi a NE (sem email)» e «Voltar a por pedir»
+async function nePedidaSemEmail(lista, depois) {
+  await mudarFolhas(lista, 'Aguarda NE', { nePedidaEm: Timestamp.now(), nePedidaPor: 'manual' }, `${lista.length} folha${lista.length > 1 ? 's' : ''} a aguardar NE.`);
+  if (depois) await depois();
+}
+async function voltarPorPedir(f, depois) {
+  if (!(await confirmar(`Voltar ${nFO(f.numero)} a «por pedir NE»?`, { ok: 'Voltar' }))) return;
+  await mudarFolhas([f], 'Revista', { nePedidaEm: null, nePedidaPor: null, ne: null }, 'A NE volta a estar por pedir.');
+  if (depois) await depois();
+}
 
 </script>
 </body>

@@ -882,15 +882,39 @@ teste('relatório ao cliente: ver/imprimir e reenviar por email (staff)', async 
   semErros(page); await ctx.close();
 });
 
-teste('folhas master: revê, aguarda NE e fatura com n.º de fatura', async () => {
+teste('folhas master: revê; quadro da NE (já pedi sem email, voltar a por pedir, registar NE com PDF); fatura pelo «Corrigir estado»', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'master');
+  const cid = await fake(page, () => window.__fake.doc('folhas/fo010').clienteId);
+  await fake(page, (c) => { const d = window.__fake.db(); window.__fake.set('clientes/' + c, { ...d['clientes/' + c], exigeNE: false }); }, cid);
   await page.goto(BASE + '/folhas.html?id=fo010');
   await page.click('[data-estado="Revista"]');
-  await page.waitForSelector('.det-cab .estado-revista');
-  await page.click('[data-estado="Aguarda NE"]');
-  await page.waitForSelector('.det-cab .estado-aguarda-ne');
-  await page.click('[data-estado="Faturada"]');
+  await page.waitForSelector('#quadroNE:has-text("Pronta a faturar no PHC")');
+  assert(!(await page.$('[data-estado="Aguarda NE"]')) && !(await page.$('[data-estado="Faturada"]')), 'sem botões de estado soltos');
+  // cliente passa a exigir NE
+  await fake(page, (c) => { const d = window.__fake.db(); window.__fake.set('clientes/' + c, { ...d['clientes/' + c], exigeNE: true }); }, cid);
+  await page.reload();
+  await page.waitForSelector('#neSemEmail');
+  assert((await page.textContent('#quadroNE')).includes('exige nota de encomenda'), 'texto do quadro');
+  await semOverflow(page, 'quadro NE');
+  await page.click('#neSemEmail');
+  await page.waitForSelector('#nePorPedir');
+  assert((await page.textContent('#quadroNE')).includes('pedida sem email'), 'pedida sem email');
+  await page.click('#nePorPedir');
+  await page.click('.modal .btn-primario');
+  await page.waitForSelector('#neSemEmail');
+  igual((await fake(page, () => window.__fake.doc('folhas/fo010'))).estado, 'Revista', 'voltou a por pedir');
+  await page.click('#neRecebida');
+  await page.fill('#neNum', 'NE 77');
+  await page.setInputFiles('#neFich', { name: 'ne77.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 exemplo') });
+  await page.click('#neOk');
+  await page.waitForSelector('#neVer');
+  const f0 = await fake(page, () => window.__fake.doc('folhas/fo010'));
+  igual(f0.estado + ' ' + f0.ne.numero + ' ' + f0.ne.temAnexo, 'Aguarda NE NE 77 true', 'NE registada com documento');
+  assert((await page.textContent('#quadroNE')).includes('Pronta a faturar'), 'pronta a faturar');
+  await captura(page, 'folha-ne-recebida-375');
+  await page.click('#vDetalhe details summary');
+  await page.selectOption('#selCorrigir', 'Faturada');
   await page.fill('#tVal', 'FT 2026/123');
   await page.click('#tOk');
   await page.waitForSelector('.det-cab .estado-faturada');
@@ -2927,6 +2951,34 @@ teste('pedido de NE: backoffice e técnico não leem os emails com preços nem a
     igual(r.e, 'permission-denied', quem + ': email do pedido de NE');
     igual(r.u, 'permission-denied', quem + ': não altera o pedido');
   }
+  semErros(page); await ctx.close();
+});
+
+teste('faturação: anteriores à plataforma escondidas, pesquisa por n.º e cliente, voltar a por pedir', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'master');
+  await fake(page, () => {
+    const d = window.__fake.db();
+    // FO antiga do PHC (2025) em Aguarda NE: não aparece sem o filtro
+    window.__fake.set('folhas/phc-2025-1400', { ...d['folhas/fa1'], numero: 'FO-2025-1400', origem: 'phc', criadoEm: { __ts: Date.UTC(2025, 5, 1) }, ne: null });
+  });
+  await page.goto(BASE + '/faturacao.html?s=aguarda');
+  await page.waitForSelector('[data-acao="porpedir"]');
+  assert(!(await page.$('[data-f="phc-2025-1400"]')), 'antiga escondida');
+  await page.check('#fatAntigas');
+  await page.waitForSelector('[data-f="phc-2025-1400"]');
+  await page.uncheck('#fatAntigas');
+  await page.fill('#fatQ', '1400');
+  await page.click('#fatQBtn');
+  await page.waitForSelector('#fatLimpar');
+  assert((await page.textContent('#conteudo')).includes('FO 1400') && (await page.textContent('#conteudo')).includes('Aguarda NE'), 'encontra pelo n.º, mesmo antiga, com o separador');
+  await semOverflow(page, 'pesquisa faturação');
+  await page.click('#fatLimpar');
+  await page.waitForSelector('[data-acao="porpedir"][data-id="fa1"]');
+  await page.click('[data-acao="porpedir"][data-id="fa1"]');
+  await page.click('.modal .btn-primario');
+  await page.waitForFunction(() => !document.querySelector('[data-acao="porpedir"][data-id="fa1"]'));
+  igual((await fake(page, () => window.__fake.doc('folhas/fa1'))).estado, 'Revista', 'fa1 volta a Revista');
   semErros(page); await ctx.close();
 });
 

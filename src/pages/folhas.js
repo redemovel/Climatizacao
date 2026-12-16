@@ -227,7 +227,9 @@ function renderDetalhe() {
   const tel = linkTel(f.telefone);
   const mapa = linkMapa(f);
   const deOutro = false;   // todos os técnicos trabalham em todas as folhas
-  const proximos = deOutro ? [] : (TRANSICOES[f.estado] || []).filter((e) => transicoesPermitidas(sessao.perfil, f.estado).includes(e));
+  // Revista / Aguarda NE: em vez de botões de estado, o quadro da nota de encomenda (quadroNE)
+  const faseNE = ['Revista', 'Aguarda NE'].includes(f.estado);
+  const proximos = deOutro || faseNE ? [] : (TRANSICOES[f.estado] || []).filter((e) => transicoesPermitidas(sessao.perfil, f.estado).includes(e));
   const outros = staff ? transicoesPermitidas(sessao.perfil, f.estado).filter((e) => !proximos.includes(e)) : [];
   const rotulo = {
     'Agendada': f.estado === 'Por agendar' ? 'Agendar' : 'Voltar a agendar',
@@ -272,11 +274,12 @@ function renderDetalhe() {
       ${['Agendada', 'Em curso', 'Pendente'].includes(f.estado) && (f.avisoEnviado || f.avisoAgendamento) ? `<p class="muted" style="margin-top:0" id="estadoAviso">${f.avisoEnviado
         ? (f.avisoEnviado.estado === 'Enviado' ? `Aviso de agendamento enviado para ${esc(f.avisoEnviado.para)} em ${esc(fmtDataHora(f.avisoEnviado.em))}` : `Aviso de agendamento não enviado (${esc(f.avisoEnviado.erro || 'erro')})`)
         : `Aviso de agendamento a enviar para ${esc(f.avisoAgendamento.para)}…`}</p>` : ''}
+      ${faseNE ? '<div id="quadroNE" class="aviso-concl" style="margin-bottom:10px"><span class="muted">A ver a nota de encomenda…</span></div>' : ''}
       <div class="estados-acoes">
         ${proximos.map((e) => `<button class="btn ${secundario(e) ? '' : 'btn-primario'}" data-estado="${esc(e)}">${esc(rotulo[e] || e)}</button>`).join('')
-          || '<div class="muted">Sem ações disponíveis neste estado.</div>'}
-        ${outros.length ? `<label class="campo" style="margin:4px 0 0"><span>Corrigir estado</span>
-          <select id="selCorrigir"><option value="">—</option>${outros.map((e) => `<option>${esc(e)}</option>`).join('')}</select></label>` : ''}
+          || (faseNE ? '' : '<div class="muted">Sem ações disponíveis neste estado.</div>')}
+        ${outros.length ? `${faseNE ? '<details style="margin-top:4px"><summary class="muted">Corrigir estado (só para emendar enganos)</summary>' : ''}<label class="campo" style="margin:4px 0 0"><span>Corrigir estado</span>
+          <select id="selCorrigir"><option value="">—</option>${outros.map((e) => `<option>${esc(e)}</option>`).join('')}</select></label>${faseNE ? '</details>' : ''}` : ''}
       </div>
     </div>
     ${htmlRelatorioCliente(f)}
@@ -316,10 +319,52 @@ function renderDetalhe() {
   ligarMensagens(f);
   ligarRelatorioCliente();
   $$('[data-estado]').forEach((b) => b.onclick = () => mudarEstado(b.dataset.estado, b));
+  if ($('#quadroNE')) preencherQuadroNE(f);
   if ($('#selCorrigir')) $('#selCorrigir').onchange = (ev) => { const e = ev.target.value; ev.target.value = ''; if (e) mudarEstado(e, null); };
   if ($('#btnObs')) $('#btnObs').onclick = () => comBotao($('#btnObs'), guardarObs);
   if ($('#btnEditar')) $('#btnEditar').onclick = () => abrirForm(atual);
   if ($('#btnValores')) $('#btnValores').onclick = () => comBotao($('#btnValores'), mostrarValores);
+}
+
+// ---------- Nota de encomenda (Revista / Aguarda NE): o que falta fazer, em vez de botões de estado ----------
+const fichasCliente = {};
+async function preencherQuadroNE(f) {
+  const box = $('#quadroNE');
+  if (!(f.clienteId in fichasCliente)) {
+    try { const s = await getDoc(doc(db, 'clientes', f.clienteId)); fichasCliente[f.clienteId] = s.exists() ? s.data() : {}; } catch (e) { fichasCliente[f.clienteId] = {}; }
+  }
+  if (!box.isConnected || atual.id !== f.id) return;
+  const cli = fichasCliente[f.clienteId];
+  const master = sessao.perfil === 'master';
+  const depois = async () => { await abrirDetalhe(f.id); };
+  let html = '';
+  if (f.estado === 'Revista' && !cli.exigeNE) {
+    html = '<b>Pronta a faturar no PHC.</b><br><span class="muted">Passa a «Faturada» sozinha quando fechar (faturar) a FO no PHC.</span>';
+  } else if (f.estado === 'Revista') {
+    html = `<b>Este cliente exige nota de encomenda.</b> Ainda não foi pedida.
+      ${master ? `<div class="acoes" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">
+        <button class="btn btn-primario" id="neEmail">Pedir NE por email</button>
+        <button class="btn" id="neSemEmail">Já pedi a NE (sem email)</button>
+        <button class="btn" id="neRecebida">Registar NE recebida</button></div>` : ''}`;
+  } else if (f.estado === 'Aguarda NE' && !f.ne) {
+    const como = f.nePedidaPor === 'email' ? `por email${f.nePedidaPara ? ' para ' + esc(f.nePedidaPara) : ''}` : f.nePedidaPor === 'manual' ? 'sem email' : '';
+    const desde = f.nePedidaEm || f.estadoAlteradoEm;
+    html = `<b>A aguardar a nota de encomenda do cliente</b>${desde ? ` desde ${esc(fmtData(desde))}` : ''}${como ? ` (pedida ${como})` : ''}.
+      ${master ? `<div class="acoes" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">
+        <button class="btn btn-primario" id="neRecebida">Registar NE recebida</button>
+        <button class="btn" id="nePorPedir">Voltar a «por pedir»</button></div>` : ''}`;
+  } else if (f.estado === 'Aguarda NE') {
+    html = `<b>Nota de encomenda ${esc(f.ne.numero || '(no documento)')} recebida${f.ne.data ? ' em ' + esc(fmtData(f.ne.data)) : ''}.</b> Pronta a faturar no PHC.
+      <br><span class="muted">Passa a «Faturada» sozinha quando fechar (faturar) a FO no PHC.</span>
+      ${master && f.ne.temAnexo ? '<div style="margin-top:8px"><button class="btn btn-peq" id="neVer">Ver NE</button></div>' : ''}`;
+  }
+  box.innerHTML = html;
+  const fl = [{ ...f }];
+  if ($('#neEmail')) $('#neEmail').onclick = () => pedirPorEmail(fl, cli, depois);
+  if ($('#neSemEmail')) $('#neSemEmail').onclick = () => comBotao($('#neSemEmail'), () => nePedidaSemEmail(fl, depois));
+  if ($('#neRecebida')) $('#neRecebida').onclick = () => registarNE(fl, depois);
+  if ($('#nePorPedir')) $('#nePorPedir').onclick = () => voltarPorPedir(f, depois);
+  if ($('#neVer')) $('#neVer').onclick = () => verNE(f.id, $('#neVer'));
 }
 
 // Preços e valor/hora do PHC: documento separado que só o Master pode ler (garantido nas regras).
