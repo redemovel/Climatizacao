@@ -4370,6 +4370,11 @@ static class Correio
     // imagens: cid -> PNG (no html: <img src="cid:nome">)
     public static void Enviar(Config cfg, string para, string assunto, string html, string texto, Dictionary<string, byte[]> imagens)
     {
+        Enviar(cfg, para, assunto, html, texto, imagens, null);
+    }
+    // anexos: (nome, tipo MIME, bytes) — ex.: a proposta em PDF
+    public static void Enviar(Config cfg, string para, string assunto, string html, string texto, Dictionary<string, byte[]> imagens, List<Tuple<string, string, byte[]>> anexos)
+    {
         string servidor = cfg.Get("SmtpServidor", "");
         if (servidor == "") throw new Exception("SmtpServidor em falta no PontePHC.ini.");
         string de = cfg.Get("EmailDe", "noreply@arpuro.pt");
@@ -4402,6 +4407,9 @@ static class Correio
                 }
             }
             else { m.Body = html; m.IsBodyHtml = true; }
+            if (anexos != null)
+                foreach (Tuple<string, string, byte[]> a in anexos)
+                    m.Attachments.Add(new Attachment(new MemoryStream(a.Item3), a.Item1, a.Item2));
             using (SmtpClient c = new SmtpClient(servidor, cfg.GetInt("SmtpPorta", 25)))
             {
                 c.EnableSsl = cfg.GetBool("SmtpSsl", false);
@@ -5244,7 +5252,26 @@ class Motor
                     string ass = Firestore.Valor(c, "assinaturaPng");
                     int k = ass.IndexOf("base64,");
                     if (k > 0) imgs["assinatura"] = Convert.FromBase64String(ass.Substring(k + 7));
-                    Correio.Enviar(cfg, destino, assunto, html, texto == "" ? null : texto, imgs);
+                    // logótipo: se existir logo-arpuro.png na pasta da ponte, vai embebido (cid) em vez do link para a internet
+                    string logo = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logo-arpuro.png");
+                    Match ml = Regex.Match(html, "src=\"[^\"]*img/logo-arpuro\\.png\"");
+                    if (ml.Success && File.Exists(logo)) { imgs["logoarpuro"] = File.ReadAllBytes(logo); html = html.Replace(ml.Value, "src=\"cid:logoarpuro\""); }
+                    // anexos (só orçamentos: a proposta em PDF)
+                    List<Tuple<string, string, byte[]>> anexos = new List<Tuple<string, string, byte[]>>();
+                    object anx;
+                    if (c.TryGetValue("anexos", out anx))
+                    {
+                        List<object> la = EscritaTeste.FS(anx) as List<object>;
+                        if (la != null)
+                            foreach (object o in la)
+                            {
+                                Dictionary<string, object> am = o as Dictionary<string, object>;
+                                if (am == null || !am.ContainsKey("b64")) continue;
+                                string nm = am.ContainsKey("nome") ? Convert.ToString(am["nome"]) : "anexo.pdf", tp = am.ContainsKey("tipo") ? Convert.ToString(am["tipo"]) : "application/pdf";
+                                anexos.Add(Tuple.Create(Regex.Replace(nm, "[\\\\/:*?\"<>|]", "_"), tp, Convert.FromBase64String(Convert.ToString(am["b64"]))));
+                            }
+                    }
+                    Correio.Enviar(cfg, destino, assunto, html, texto == "" ? null : texto, imgs, anexos);
                     Log.Info("Email enviado para " + destino + ": " + assunto);
                     n++;
                 }

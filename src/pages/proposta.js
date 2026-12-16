@@ -28,10 +28,11 @@ function render() {
   $('#prop').innerHTML = `${estado}
     <div class="prop-acoes nao-imprimir">
       ${pode ? '<button class="btn btn-primario" id="btnAceitar">Aceitar proposta</button><button class="btn" id="btnRejeitar">Não aceitar</button>' : ''}
-      <button class="btn" id="btnImprimir">Imprimir / PDF</button></div>
+      ${p.formato === 'arp' ? '<button class="btn" id="btnPdf">Descarregar PDF</button>' : ''}<button class="btn" id="btnImprimir">Imprimir</button></div>
     <div class="prop-folha">${htmlProposta(p)}</div>
     <p class="muted nao-imprimir" style="text-align:center;font-size:.85rem">Dúvidas? Responda ao email que recebeu ou contacte a Arpuro.</p>`;
   $('#btnImprimir').onclick = () => window.print();
+  if ($('#btnPdf')) $('#btnPdf').onclick = () => comBotao($('#btnPdf'), async () => { try { (await pdfProposta(prop)).save(nomePdfProposta(prop)); } catch (e) { toast('Não foi possível gerar o PDF.', 'erro'); } });
   if (pode) { $('#btnAceitar').onclick = () => responder(true); $('#btnRejeitar').onclick = () => responder(false); }
 }
 

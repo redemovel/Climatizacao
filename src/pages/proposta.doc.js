@@ -145,7 +145,7 @@ function htmlPropostaARP(p) {
     <div style="display:flex;align-items:flex-start;justify-content:space-between;padding-bottom:14px;border-bottom:2.5px solid ${C};margin-bottom:18px;gap:12px;flex-wrap:wrap">
       <div>${cab.map((l, i) => `<div style="font-size:${i ? 11 : 13}px;color:${i ? '#777' : '#333'};${i ? '' : 'font-weight:600'}">${e(l)}</div>`).join('')}
         <div style="font-size:12px;color:${C};font-weight:700;margin-top:3px">S. João da Madeira, ${e(data)}</div></div>
-      <div style="font-size:22px;letter-spacing:.18em;color:${C};font-weight:700">ARPURO</div>
+      <img src="${e(new URL('img/logo-arpuro.png', location.href).href)}" alt="ARPURO" style="height:46px;width:auto">
     </div>
     <div style="display:flex;gap:20px;margin-bottom:16px;flex-wrap:wrap">
       <div><div style="font-size:10px;color:#999;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px">Referência</div>

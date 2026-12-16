@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-16 — emails para vários endereços (até 5, separados por «;» ou «,»), como na ficha do cliente no PHC
+// Atualizado: 2026-12-16 — emails de orçamento com a proposta em PDF anexada (campo anexos, só orçamentos); emails para vários endereços
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -466,7 +466,8 @@ service cloud.firestore {
         && d.html is string && d.html.size() <= 300000
         && d.texto is string && d.texto.size() <= 50000
         && d.assinaturaPng is string && d.assinaturaPng.size() <= 200000
-        && d.folhaId is string && d.criadoPor == request.auth.uid;
+        && d.folhaId is string && d.criadoPor == request.auth.uid
+        && (!('anexos' in d) || (d.tipo == 'orcamento' && d.anexos is list && d.anexos.size() <= 2));
     }
     match /emails/{id} {
       // orçamentos e pedidos de NE levam preços: só o Master lê

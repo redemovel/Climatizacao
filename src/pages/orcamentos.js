@@ -124,7 +124,7 @@ function renderArquivo() {
     + (arq.fim ? '' : '<div class="mais"><button class="btn" id="arqMais">Carregar mais</button></div>');
   const porId = (id) => arq.lista.find((o) => o.id === id);
   $$('[data-dup]').forEach((b) => b.onclick = () => duplicar(porId(b.dataset.dup)));
-  $$('[data-pdf]').forEach((b) => b.onclick = () => { atual = porId(b.dataset.pdf); imprimir(); });
+  $$('[data-pdf]').forEach((b) => b.onclick = () => { atual = porId(b.dataset.pdf); if (atual.formato === 'arp') descarregarPdf(b); else imprimir(); });
   $$('[data-est]').forEach((sel) => sel.onchange = () => {
     const o = porId(sel.dataset.est), v = sel.value;
     sel.value = '';
@@ -259,7 +259,8 @@ function renderDetalhe() {
         ${['Rascunho', 'Enviado'].includes(o.estado) ? '<button class="btn" id="btnEditar">Editar</button>' : ''}
         ${['Rascunho', 'Enviado'].includes(o.estado) ? `<button class="btn btn-primario" id="btnEnviar">${o.estado === 'Rascunho' ? 'Enviar ao cliente' : 'Reenviar'}</button>` : ''}
         ${o.codigo ? '<button class="btn" id="btnLink">Copiar link</button>' : ''}
-        <button class="btn" id="btnImprimir">Imprimir / PDF</button>
+        ${o.formato === 'arp' ? '<button class="btn" id="btnPdf">Descarregar PDF</button>' : ''}
+        <button class="btn" id="btnImprimir">Imprimir</button>
         ${o.estado === 'Enviado' ? '<button class="btn" id="btnAceiteManual">Aceite (por telefone/email)</button><button class="btn" id="btnRejeitadoManual">Não aceite</button>' : ''}
         ${o.estado === 'Aceite' && !o.folhaId ? '<button class="btn btn-primario" id="btnCriarFolha">Criar folha de obra</button>' : ''}
         ${o.estado === 'Aceite' && o.folhaId ? '<button class="btn btn-primario" id="btnRetomar">Retomar a folha</button>' : ''}
@@ -278,6 +279,7 @@ function renderDetalhe() {
   on('btnCriarFolha', () => criarFolhaDoOrcamento());
   on('btnRetomar', (b) => retomarFolha(b));
   on('btnImprimir', () => imprimir());
+  on('btnPdf', (b) => descarregarPdf(b));
   on('btnDuplicar', () => duplicar(atual));
   on('btnAnular', (b) => anular(b));
   window.scrollTo(0, 0);
@@ -697,7 +699,7 @@ function enviar() {
   const c = abrirModal((o.estado === 'Rascunho' ? 'Enviar ' : 'Reenviar ') + numOrc(o), `
     <p style="margin-top:0">${esc(o.clienteNome)} · <b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> (${esc(notaIva(o))})</p>
     <label class="campo"><span>Email do cliente *</span><input type="text" id="eEmail" inputmode="email" value="${esc(o.clienteEmail || '')}" placeholder="email@cliente.pt"></label>
-    <p class="muted" style="font-size:.85rem">O cliente recebe um email com o link para ver, guardar em PDF e aceitar ou recusar. Cópia oculta para rbastos@arpuro.pt.</p>
+    <p class="muted" style="font-size:.85rem">O cliente recebe um email com a proposta em PDF e o link para a ver, aceitar ou recusar. Cópia oculta para rbastos@arpuro.pt.</p>
     <div class="msg-erro" id="eErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="eOk">Enviar</button></div>`);
   $('#eOk', c).onclick = () => {
@@ -709,9 +711,19 @@ function enviar() {
         const validade = o.estado === 'Rascunho' ? Timestamp.fromDate(addDias(inicioDia(new Date()), o.validadeDias || 30)) : o.validade;
         const oo = { ...o, validade };
         const link = linkProposta(codigo);
+        const em = emailProposta(oo, para, link);
+        // PDF da proposta em anexo (formato novo); se não der, segue só com o link
+        if (oo.formato === 'arp') {
+          try {
+            const pdf = await pdfProposta({ ...dadosProposta(oo), data: Timestamp.now() });
+            const b64 = pdf.output('datauristring').split(',')[1];
+            if (b64.length < 700000) em.anexos = [{ nome: nomePdfProposta(oo), tipo: 'application/pdf', b64 }];
+            else toast('O PDF ficou grande demais para anexar: segue só o link.', 'erro', 6000);
+          } catch (e) { toast('PDF não gerado (' + e.message + '): segue só o link.', 'erro', 6000); }
+        }
         const b = writeBatch(db);
         b.set(doc(db, 'propostas', codigo), dadosProposta(oo));
-        b.set(doc(collection(db, 'emails')), emailProposta(oo, para, link));
+        b.set(doc(collection(db, 'emails')), em);
         b.update(doc(db, 'orcamentos', o.id), { estado: 'Enviado', codigo, validade, clienteEmail: para, enviadoPara: para, enviadoEm: serverTimestamp(), envio: null, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
         await b.commit();
         tocarCampainha();
@@ -723,6 +735,11 @@ function enviar() {
   };
 }
 
+async function descarregarPdf(btn) {
+  const o = atual;
+  const fazer = async () => { try { (await pdfProposta({ ...o, data: o.enviadoEm || o.criadoEm })).save(nomePdfProposta(o)); } catch (e) { toast('Não foi possível gerar o PDF: ' + e.message, 'erro'); } };
+  if (btn) await comBotao(btn, fazer); else await fazer();
+}
 function imprimir() {
   const w = window.open('', '_blank');
   if (!w) { toast('O navegador bloqueou a janela. Permita pop-ups para esta página.', 'erro'); return; }

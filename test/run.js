@@ -2751,6 +2751,19 @@ teste('orçamentos formato novo: tipologia INS, autoliquidação, equipamentos +
   for (const t of ['TOTAL (c/Autoliquidação de IVA)', 'Subtotal equipamentos c/desconto', 'Valor da proposta (instalação) s/IVA', 'Autoliquidação (art.º 2.º', 'Assinatura de teste', '8 Dias.', '4. Garantia']) assert(tx.includes(t), 'falta: ' + t);
   await semOverflow(page, 'detalhe formato novo');
   await captura(page, 'orcamento-arp-detalhe');
+  // PDF: descarregar e anexado ao email
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnPdf')]);
+  assert(/^Proposta ARP-INS-\d{4}-\d{4}\.pdf$/.test(dl.suggestedFilename()), 'nome do PDF: ' + dl.suggestedFilename());
+  const fs = require('fs'); const pdfCaminho = await dl.path(); const pdfBuf = fs.readFileSync(pdfCaminho);
+  assert(pdfBuf.slice(0, 5).toString() === '%PDF-' && pdfBuf.length > 3000 && pdfBuf.length < 400000, 'PDF válido: ' + pdfBuf.length + ' bytes');
+  fs.copyFileSync(pdfCaminho, __dirname + '/capturas/proposta-arp.pdf');
+  await page.click('#btnEnviar');
+  await page.fill('#eEmail', 'compras@exemplo.pt');
+  await page.click('#eOk');
+  await page.waitForFunction(() => document.querySelector('#detEstado') && document.querySelector('#detEstado').textContent === 'Enviado');
+  const emOrc = Object.values(await fake(page, () => window.__fake.db())).find((x) => x && x.tipo === 'orcamento' && x.para === 'compras@exemplo.pt');
+  assert(emOrc && emOrc.anexos && emOrc.anexos[0].b64.startsWith('JVBERi0') && emOrc.anexos[0].nome.endsWith('.pdf'), 'email com o PDF anexado');
+  assert(emOrc.html.includes('img/logo-arpuro.png'), 'logo no email');
   semErros(page); await ctx.close();
 });
 

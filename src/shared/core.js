@@ -359,7 +359,7 @@ const COR_ARPURO = '#008689';
 function cabecalhoEmail(subtitulo) {
   const e = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:3px solid ${COR_ARPURO}"><tr>
-    <td style="font-family:Arial,Helvetica,sans-serif;padding:14px 18px 10px"><span style="font-size:22px;font-weight:bold;letter-spacing:2px;color:${COR_ARPURO}">ARPURO</span>
+    <td style="font-family:Arial,Helvetica,sans-serif;padding:14px 18px 10px"><img src="${e(new URL('img/logo-arpuro.png', location.href).href)}" alt="ARPURO" width="140" style="height:auto;vertical-align:middle;border:0">
       <span style="font-size:13px;color:#64748b;white-space:nowrap">&nbsp;Climatização e Ventilação</span>
       <div style="font-size:14px;color:#334155;margin-top:4px">${e(subtitulo)}</div></td></tr></table>`;
 }

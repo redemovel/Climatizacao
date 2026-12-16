@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 17:45 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 17:55 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -530,7 +530,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 17:45 UTC';
+const BUILD = '2026-12-16 17:55 UTC';
 const PAGINA = 'orcamentos';
 
 const FIREBASE_CONFIG = {
@@ -876,7 +876,7 @@ const COR_ARPURO = '#008689';
 function cabecalhoEmail(subtitulo) {
   const e = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:3px solid ${COR_ARPURO}"><tr>
-    <td style="font-family:Arial,Helvetica,sans-serif;padding:14px 18px 10px"><span style="font-size:22px;font-weight:bold;letter-spacing:2px;color:${COR_ARPURO}">ARPURO</span>
+    <td style="font-family:Arial,Helvetica,sans-serif;padding:14px 18px 10px"><img src="${e(new URL('img/logo-arpuro.png', location.href).href)}" alt="ARPURO" width="140" style="height:auto;vertical-align:middle;border:0">
       <span style="font-size:13px;color:#64748b;white-space:nowrap">&nbsp;Climatização e Ventilação</span>
       <div style="font-size:14px;color:#334155;margin-top:4px">${e(subtitulo)}</div></td></tr></table>`;
 }
@@ -1484,10 +1484,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 17:45 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 17:55 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 17:45 UTC';
+const VERSAO_APP = '2026-12-16 17:55 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1644,7 +1644,7 @@ function renderArquivo() {
     + (arq.fim ? '' : '<div class="mais"><button class="btn" id="arqMais">Carregar mais</button></div>');
   const porId = (id) => arq.lista.find((o) => o.id === id);
   $$('[data-dup]').forEach((b) => b.onclick = () => duplicar(porId(b.dataset.dup)));
-  $$('[data-pdf]').forEach((b) => b.onclick = () => { atual = porId(b.dataset.pdf); imprimir(); });
+  $$('[data-pdf]').forEach((b) => b.onclick = () => { atual = porId(b.dataset.pdf); if (atual.formato === 'arp') descarregarPdf(b); else imprimir(); });
   $$('[data-est]').forEach((sel) => sel.onchange = () => {
     const o = porId(sel.dataset.est), v = sel.value;
     sel.value = '';
@@ -1779,7 +1779,8 @@ function renderDetalhe() {
         ${['Rascunho', 'Enviado'].includes(o.estado) ? '<button class="btn" id="btnEditar">Editar</button>' : ''}
         ${['Rascunho', 'Enviado'].includes(o.estado) ? `<button class="btn btn-primario" id="btnEnviar">${o.estado === 'Rascunho' ? 'Enviar ao cliente' : 'Reenviar'}</button>` : ''}
         ${o.codigo ? '<button class="btn" id="btnLink">Copiar link</button>' : ''}
-        <button class="btn" id="btnImprimir">Imprimir / PDF</button>
+        ${o.formato === 'arp' ? '<button class="btn" id="btnPdf">Descarregar PDF</button>' : ''}
+        <button class="btn" id="btnImprimir">Imprimir</button>
         ${o.estado === 'Enviado' ? '<button class="btn" id="btnAceiteManual">Aceite (por telefone/email)</button><button class="btn" id="btnRejeitadoManual">Não aceite</button>' : ''}
         ${o.estado === 'Aceite' && !o.folhaId ? '<button class="btn btn-primario" id="btnCriarFolha">Criar folha de obra</button>' : ''}
         ${o.estado === 'Aceite' && o.folhaId ? '<button class="btn btn-primario" id="btnRetomar">Retomar a folha</button>' : ''}
@@ -1798,6 +1799,7 @@ function renderDetalhe() {
   on('btnCriarFolha', () => criarFolhaDoOrcamento());
   on('btnRetomar', (b) => retomarFolha(b));
   on('btnImprimir', () => imprimir());
+  on('btnPdf', (b) => descarregarPdf(b));
   on('btnDuplicar', () => duplicar(atual));
   on('btnAnular', (b) => anular(b));
   window.scrollTo(0, 0);
@@ -2217,7 +2219,7 @@ function enviar() {
   const c = abrirModal((o.estado === 'Rascunho' ? 'Enviar ' : 'Reenviar ') + numOrc(o), `
     <p style="margin-top:0">${esc(o.clienteNome)} · <b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> (${esc(notaIva(o))})</p>
     <label class="campo"><span>Email do cliente *</span><input type="text" id="eEmail" inputmode="email" value="${esc(o.clienteEmail || '')}" placeholder="email@cliente.pt"></label>
-    <p class="muted" style="font-size:.85rem">O cliente recebe um email com o link para ver, guardar em PDF e aceitar ou recusar. Cópia oculta para rbastos@arpuro.pt.</p>
+    <p class="muted" style="font-size:.85rem">O cliente recebe um email com a proposta em PDF e o link para a ver, aceitar ou recusar. Cópia oculta para rbastos@arpuro.pt.</p>
     <div class="msg-erro" id="eErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="eOk">Enviar</button></div>`);
   $('#eOk', c).onclick = () => {
@@ -2229,9 +2231,19 @@ function enviar() {
         const validade = o.estado === 'Rascunho' ? Timestamp.fromDate(addDias(inicioDia(new Date()), o.validadeDias || 30)) : o.validade;
         const oo = { ...o, validade };
         const link = linkProposta(codigo);
+        const em = emailProposta(oo, para, link);
+        // PDF da proposta em anexo (formato novo); se não der, segue só com o link
+        if (oo.formato === 'arp') {
+          try {
+            const pdf = await pdfProposta({ ...dadosProposta(oo), data: Timestamp.now() });
+            const b64 = pdf.output('datauristring').split(',')[1];
+            if (b64.length < 700000) em.anexos = [{ nome: nomePdfProposta(oo), tipo: 'application/pdf', b64 }];
+            else toast('O PDF ficou grande demais para anexar: segue só o link.', 'erro', 6000);
+          } catch (e) { toast('PDF não gerado (' + e.message + '): segue só o link.', 'erro', 6000); }
+        }
         const b = writeBatch(db);
         b.set(doc(db, 'propostas', codigo), dadosProposta(oo));
-        b.set(doc(collection(db, 'emails')), emailProposta(oo, para, link));
+        b.set(doc(collection(db, 'emails')), em);
         b.update(doc(db, 'orcamentos', o.id), { estado: 'Enviado', codigo, validade, clienteEmail: para, enviadoPara: para, enviadoEm: serverTimestamp(), envio: null, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
         await b.commit();
         tocarCampainha();
@@ -2243,6 +2255,11 @@ function enviar() {
   };
 }
 
+async function descarregarPdf(btn) {
+  const o = atual;
+  const fazer = async () => { try { (await pdfProposta({ ...o, data: o.enviadoEm || o.criadoEm })).save(nomePdfProposta(o)); } catch (e) { toast('Não foi possível gerar o PDF: ' + e.message, 'erro'); } };
+  if (btn) await comBotao(btn, fazer); else await fazer();
+}
 function imprimir() {
   const w = window.open('', '_blank');
   if (!w) { toast('O navegador bloqueou a janela. Permita pop-ups para esta página.', 'erro'); return; }
@@ -2498,7 +2515,7 @@ function htmlPropostaARP(p) {
     <div style="display:flex;align-items:flex-start;justify-content:space-between;padding-bottom:14px;border-bottom:2.5px solid ${C};margin-bottom:18px;gap:12px;flex-wrap:wrap">
       <div>${cab.map((l, i) => `<div style="font-size:${i ? 11 : 13}px;color:${i ? '#777' : '#333'};${i ? '' : 'font-weight:600'}">${e(l)}</div>`).join('')}
         <div style="font-size:12px;color:${C};font-weight:700;margin-top:3px">S. João da Madeira, ${e(data)}</div></div>
-      <div style="font-size:22px;letter-spacing:.18em;color:${C};font-weight:700">ARPURO</div>
+      <img src="${e(new URL('img/logo-arpuro.png', location.href).href)}" alt="ARPURO" style="height:46px;width:auto">
     </div>
     <div style="display:flex;gap:20px;margin-bottom:16px;flex-wrap:wrap">
       <div><div style="font-size:10px;color:#999;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px">Referência</div>
@@ -2547,6 +2564,143 @@ function htmlPropostaARP(p) {
     ${p.textoFinal ? `<div style="border-top:2px solid ${C};margin-top:18px;padding-top:14px;font-size:11px;color:#555;line-height:1.9;white-space:pre-line">${e(p.textoFinal)}</div>` : ''}
   </div>`;
 }
+
+// ===== módulo: proposta.pdf.js =====
+// PDF da proposta (formato «arp»), gerado no browser com jsPDF + AutoTable (lib/, MIT), com o mesmo conteúdo da página do cliente.
+// Usado para anexar ao email (Orçamentos › Enviar) e para descarregar (Master e página pública). Letra Helvetica (acentos e € ok).
+let libPdf = null;
+function carregarLibPdf() {
+  if (window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable) return Promise.resolve(window.jspdf.jsPDF);
+  if (!libPdf) {
+    const js = (src) => new Promise((ok, falha) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => falha(new Error('Não foi possível carregar ' + src)); document.head.appendChild(s); });
+    libPdf = js(new URL('lib/jspdf.umd.min.js', location.href).href).then(() => js(new URL('lib/jspdf.plugin.autotable.min.js', location.href).href)).then(() => window.jspdf.jsPDF)
+      .catch((e) => { libPdf = null; throw e; });
+  }
+  return libPdf;
+}
+let logoPdf;
+async function logoDataUrl() {
+  if (logoPdf !== undefined) return logoPdf;
+  try {
+    const r = await fetch(new URL('img/logo-arpuro.png', location.href).href);
+    const b = await r.blob();
+    logoPdf = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => ok(null); f.readAsDataURL(b); });
+  } catch (e) { logoPdf = null; }
+  return logoPdf;
+}
+// → jsPDF (doc.output('blob') / doc.save(nome) / doc.output('datauristring'))
+async function pdfProposta(p) {
+  const JsPDF = await carregarLibPdf();
+  const logo = await logoDataUrl();
+  const d = new JsPDF({ unit: 'mm', format: 'a4', compress: true });
+  const W = 210, H = 297, M = 15, LW = W - 2 * M, TOPO = 15, FUNDO = 285;
+  const T = [0, 134, 137], CINZA = [100, 116, 139], ESC = [30, 41, 59];
+  const eur = (v) => (Number(v) || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const q = (v) => (Number(v) || 0).toLocaleString('pt-PT', { maximumFractionDigits: 3 });
+  const limpa = (t) => String(t ?? '').replace(/[→≥≤−]/g, (c) => ({ '→': '->', '≥': '>=', '≤': '<=', '−': '-' }[c])).replace(/\r/g, '');
+  const tip = TIPOLOGIAS_ORC[p.tipologia] || TIPOLOGIAS_ORC.INS;
+  const autoliq = p.ivaRegime === 'autoliq';
+  const t = totaisARP(p);
+  const eq = (p.linhas || []).filter((l) => !grupoInst(l)), inst = (p.linhas || []).filter(grupoInst);
+  let y = TOPO, n = 0;
+  const precisa = (h) => { if (y + h > FUNDO) { d.addPage(); y = TOPO; } };
+  const texto = (txt, { tam = 9.5, cor = ESC, negrito = false, x = M, larg = LW, entre = 4.4 } = {}) => {
+    d.setFont('helvetica', negrito ? 'bold' : 'normal'); d.setFontSize(tam); d.setTextColor(...cor);
+    for (const par of limpa(txt).split('\n')) {
+      const linhas = par.trim() === '' ? [''] : d.splitTextToSize(par, larg);
+      for (const l of linhas) { precisa(entre); d.text(l, x, y + 3.2); y += entre; }
+    }
+  };
+  const secao = (titulo) => {
+    precisa(16);
+    y += 3;
+    d.setFillColor(...T); d.rect(M, y, LW, 6.5, 'F');
+    d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(255, 255, 255);
+    d.text(`${++n}. ${limpa(titulo).toUpperCase()}`, M + 3, y + 4.4);
+    y += 8.5;
+  };
+  const bloco = (titulo, txt) => { if (!txt) return; secao(titulo); texto(txt, { x: M + 2, larg: LW - 4 }); y += 1; };
+  const tabela = (opts) => {
+    d.autoTable({ startY: y, margin: { left: M, right: M, top: TOPO, bottom: H - FUNDO }, theme: 'plain',
+      styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 1.6, textColor: ESC, lineColor: [226, 232, 240], lineWidth: { bottom: 0.2 } },
+      headStyles: { fontStyle: 'bold', textColor: CINZA, fillColor: [240, 248, 248], fontSize: 8 },
+      footStyles: { fontStyle: 'bold', textColor: T, fillColor: [230, 244, 244] }, ...opts });
+    y = d.lastAutoTable.finalY + 3;
+  };
+  // cabeçalho
+  if (logo) { try { d.addImage(logo, 'PNG', M, y, 48, 48 * 149 / 454); } catch (e) { /* sem logo */ } }
+  else { d.setFont('helvetica', 'bold'); d.setFontSize(18); d.setTextColor(...T); d.text('ARPURO', M, y + 9); }
+  const cab = (p.cabecalho && p.cabecalho.length ? p.cabecalho : ['Arpuro & Redemóvel, Lda', 'Av. Liberdade, 261B — 3700-153 S. João da Madeira', 'Tel: 256 833 111']);
+  d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.setTextColor(...ESC); d.text(limpa(cab[0]), W - M, y + 3, { align: 'right' });
+  d.setFont('helvetica', 'normal'); d.setFontSize(8.5); d.setTextColor(...CINZA);
+  cab.slice(1).forEach((l, i) => d.text(limpa(l), W - M, y + 7.5 + i * 4, { align: 'right' }));
+  d.setFont('helvetica', 'bold'); d.setTextColor(...T); d.text(`S. João da Madeira, ${fmtData(p.data || new Date())}`, W - M, y + 7.5 + (cab.length - 1) * 4 + 1, { align: 'right' });
+  y += 20;
+  d.setDrawColor(...T); d.setLineWidth(0.7); d.line(M, y, W - M, y); y += 6;
+  // referência e cliente
+  const yb = y;
+  d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(150, 150, 150); d.text('REFERÊNCIA', M, y + 2);
+  d.setFont('helvetica', 'bold'); d.setFontSize(11); d.setTextColor(...T); d.text(limpa(p.referencia || p.numero || ''), M, y + 7.5);
+  d.setFont('helvetica', 'normal'); d.setFontSize(8); d.setTextColor(...CINZA); d.text(limpa(tip.label), M, y + 11.5);
+  let yc = y + 2;
+  d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(150, 150, 150); d.text('EXMOS. SENHORES', W - M, yc, { align: 'right' }); yc += 5.5;
+  d.setFontSize(10.5); d.setTextColor(...ESC);
+  for (const l of d.splitTextToSize(limpa(p.clienteNome), 95)) { d.text(l, W - M, yc, { align: 'right' }); yc += 4.6; }
+  d.setFont('helvetica', 'normal'); d.setFontSize(8.5); d.setTextColor(...CINZA);
+  for (const l of [p.morada, [p.codigoPostal, p.localidade].filter(Boolean).join(' '), p.clienteNif ? 'NIF: ' + p.clienteNif : '', p.clienteTelefone ? 'Tel: ' + p.clienteTelefone : '', p.clienteEmail].filter(Boolean)) {
+    d.text(limpa(l), W - M, yc, { align: 'right' }); yc += 4;
+  }
+  y = Math.max(yb + 15, yc) + 3;
+  if (p.assunto) {
+    d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(150, 150, 150); d.text('PROJETO', M, y + 2); y += 4;
+    const y0 = y;
+    texto(p.assunto, { x: M + 4, larg: LW - 6 });
+    d.setFillColor(...T); d.rect(M, y0, 1, y - y0, 'F');
+    y += 2;
+  }
+  // 1. equipamentos
+  if (eq.length) {
+    secao('Equipamentos');
+    const corpo = eq.map((l) => {
+      const ds = Number(l.desconto) || 0, liq = Math.round((Number(l.preco) || 0) * (1 - ds / 100) * 100) / 100, op = !Number(l.qtd);
+      return [op ? 'OPÇÃO' : q(l.qtd) + (l.unidade && l.unidade !== 'un' ? ' ' + l.unidade : 'x'), limpa(l.ref || '—'), limpa(l.descricao), eur(l.preco), ds ? q(ds) + '%' : '—', eur(liq), op ? '—' : eur(totalLinha(l))];
+    });
+    const pe = [];
+    if (t.desconto > 0) { pe.push([{ content: 'PVP total tabela s/IVA', colSpan: 6, styles: { halign: 'right', textColor: CINZA, fontStyle: 'normal' } }, { content: eur(t.pvp), styles: { textColor: CINZA, fontStyle: 'normal', halign: 'right' } }]);
+      pe.push([{ content: 'Desconto s/IVA', colSpan: 6, styles: { halign: 'right', textColor: CINZA, fontStyle: 'normal' } }, { content: '- ' + eur(t.desconto), styles: { textColor: CINZA, fontStyle: 'normal', halign: 'right' } }]); }
+    pe.push([{ content: `Subtotal equipamentos${t.desconto > 0 ? ' c/desconto' : ''}`, colSpan: 6, styles: { halign: 'right' } }, { content: eur(t.equip), styles: { halign: 'right' } }]);
+    tabela({ head: [['Qtd.', 'Referência', 'Descrição', 'PVP/un', 'Desc.', 'Líq./un', 'Total s/IVA']], body: corpo, foot: pe, showFoot: 'lastPage',
+      columnStyles: { 0: { cellWidth: 13 }, 1: { cellWidth: 26, fontStyle: 'bold', textColor: T }, 3: { halign: 'right', cellWidth: 21 }, 4: { halign: 'right', cellWidth: 13 }, 5: { halign: 'right', cellWidth: 21 }, 6: { halign: 'right', cellWidth: 24, fontStyle: 'bold' } } });
+  }
+  // 2. instalação
+  if (p.textoInstalacao || inst.length) {
+    secao(p.tituloInstalacao || 'Instalação');
+    if (p.textoInstalacao) { texto(p.textoInstalacao, { x: M + 2, larg: LW - 4, tam: 9 }); y += 1; }
+    tabela({ body: inst.map((l) => [limpa(l.descricao) + (Number(l.qtd) !== 1 ? ` (${q(l.qtd)} ${l.unidade || ''} x ${eur(l.preco)})` : ''), eur(totalLinha(l))]),
+      foot: [['Valor da proposta (instalação) s/IVA', { content: eur(t.instal), styles: { halign: 'right' } }]], showFoot: 'lastPage', columnStyles: { 1: { halign: 'right', cellWidth: 32, fontStyle: 'bold' } } });
+  }
+  // resumo financeiro
+  secao('Resumo financeiro');
+  const res = [];
+  if (eq.length) res.push([`Total equipamentos${t.desconto > 0 ? ' c/desconto' : ''} s/IVA`, eur(t.equip)]);
+  if (p.textoInstalacao || inst.length) res.push(['Total instalação s/IVA', eur(t.instal)]);
+  res.push([{ content: 'Total s/IVA', styles: { fontStyle: 'bold', textColor: T } }, { content: eur(t.base), styles: { fontStyle: 'bold', textColor: T } }]);
+  res.push([autoliq ? 'IVA (Autoliquidação)' : `IVA ${q(p.ivaTaxa)}%`, eur(t.iva)]);
+  tabela({ body: res, foot: [[autoliq ? 'TOTAL (c/Autoliquidação de IVA)' : 'TOTAL c/IVA', { content: eur(t.total), styles: { halign: 'right' } }]], footStyles: { fillColor: T, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 11 },
+    columnStyles: { 1: { halign: 'right', cellWidth: 40 } } });
+  bloco('Garantia', p.garantia); bloco('Nota — Exclusões', p.exclusoes); bloco('IVA', IVA_TEXTO[autoliq ? 'autoliq' : 'normal']);
+  bloco('Condições de pagamento', p.pagamento); bloco('Validade da proposta', p.validadeTexto || (p.validadeDias ? p.validadeDias + ' Dias.' : '')); bloco('Condições', p.condicoes);
+  if (p.textoFinal) { y += 3; precisa(10); d.setDrawColor(...T); d.setLineWidth(0.5); d.line(M, y, W - M, y); y += 3; texto(p.textoFinal, { tam: 8.5, cor: [70, 70, 70], entre: 4 }); }
+  // rodapé em todas as páginas
+  const np = d.getNumberOfPages();
+  for (let i = 1; i <= np; i++) {
+    d.setPage(i); d.setFont('helvetica', 'normal'); d.setFontSize(7.5); d.setTextColor(...CINZA);
+    d.text(`ARPURO & REDEMÓVEL, LDA · NIF 503198749 · ${limpa(p.referencia || p.numero || '')}`, M, 292);
+    d.text(`Página ${i} de ${np}`, W - M, 292, { align: 'right' });
+  }
+  return d;
+}
+const nomePdfProposta = (p) => `Proposta ${String(p.referencia || p.numero || '').replace(/[^\w.\-]+/g, '_')}.pdf`;
 
 </script>
 </body>

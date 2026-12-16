@@ -125,3 +125,7 @@ MAO DE OBRA COMO NO PHC (16/12/2026, substitui a deslocacao)
   Linhas ST1 (1 pessoa), ST2 (equipa); ST3 / ST4 para 3 / 4 ou mais pessoas se estas referencias existirem no PHC.
   PontePHC.exe /corrigir-mo [aplicar]: agora inclui todas as FO com tempos da plataforma (exceto NE pedida e fechadas).
 EMAILS: a ficha do cliente pode ter varios emails separados por ";" (ate 5): as comunicacoes vao para todos.
+
+PROPOSTAS EM PDF E LOGOTIPO (16/12/2026)
+  Os emails de orcamento levam a proposta em PDF em anexo.
+  Logotipo nos emails: copie logo-arpuro.png para C:\PontePHC (fica embebido no email). Sem o ficheiro, o email usa o link da imagem na internet.
