@@ -4706,11 +4706,13 @@ class Motor
     {
         List<string> o = new List<string>();
         if (fs == null) fs = new Firestore(cfg);
-        string[] estados = { "Em curso", "Pendente", "Concluída", "Revista", "Aguarda NE", "Faturada" };
+        // faturadas não se mexem: nem se leem. Só os campos precisos (as folhas do PHC são muitas e grandes).
+        string[] estados = { "Em curso", "Pendente", "Concluída", "Revista", "Aguarda NE" };
+        string[] campos = { "numero", "clienteNome", "tempos", "phcFechada", "nePedidaEm" };
         List<Documento> marcar = new List<Documento>();
         int nAfet = 0;
         foreach (string est in estados)
-            foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar("folhas", "estado", est, 2000))
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarSel("folhas", Firestore.FiltroIgual("estado", est), campos, 1000))
             {
                 object tv;
                 if (!kv.Value.TryGetValue("tempos", out tv)) continue;
@@ -4727,7 +4729,7 @@ class Motor
                 string num = Firestore.Valor(kv.Value, "numero");
                 object fc; bool fechada = kv.Value.TryGetValue("phcFechada", out fc) && EscritaTeste.FS(fc) is bool && (bool)EscritaTeste.FS(fc);
                 object np; bool nePedida = est == "Aguarda NE" || (kv.Value.TryGetValue("nePedidaEm", out np) && EscritaTeste.FS(np) is DateTime);
-                bool podeEscrever = est != "Faturada" && !fechada && !nePedida;
+                bool podeEscrever = !fechada && !nePedida;
                 o.Add((podeEscrever ? "  corrigir  " : nePedida ? "  NAO MEXE  " : "  A MAO     ") + num + " · " + est + " · " + Firestore.Valor(kv.Value, "clienteNome") + " · dias " + string.Join(", ", dias.ToArray())
                       + (podeEscrever ? "" : nePedida ? " · NE ja pedida ao cliente: fica com os valores enviados" : " · ja faturada/fechada no PHC: nao se mexe"));
                 if (podeEscrever)
