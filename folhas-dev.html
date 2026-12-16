@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 11:15 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 13:40 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -495,7 +495,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 11:15 UTC';
+const BUILD = '2026-12-16 13:40 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1444,10 +1444,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 11:15 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 13:40 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 11:15 UTC';
+const VERSAO_APP = '2026-12-16 13:40 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -3131,7 +3131,8 @@ async function mostrarValorMO() {
     const linhas = mo.dias.map(porDia).join('');
     $('#valorMO').innerHTML = `<h3>Valor da mão de obra <span class="muted" style="font-weight:400">· só o Master vê</span></h3><ul class="hist">${linhas}</ul>
       <p style="text-align:right;margin:8px 0 0"><b id="totalMO">Total: ${esc(eur(total))}</b> <span class="muted">s/IVA</span></p>
-      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Deslocação (uma vez por dia, sobre a equipa): 1.ª hora +${esc(String(tab.primeiraHora ?? 20))}%, 2.ª hora +${esc(String(tab.segundaHora ?? 10))}%; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>`;
+      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Deslocação (uma vez por dia, sobre a equipa): 1.ª hora +${esc(String(tab.primeiraHora ?? 20))}%, 2.ª hora +${esc(String(tab.segundaHora ?? 10))}%; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>
+      ${['Aguarda NE', 'Faturada'].includes(atual.estado) || atual.nePedidaEm ? '<p class="muted" style="margin:4px 0 0"><b>NE já pedida ou faturada:</b> as linhas desta FO no PHC já não são alteradas pela plataforma. Os valores que contam são os do PHC (Ver valores na Faturação).</p>' : ''}`;
   } catch (e) { toast(erroFirebase(e), 'erro'); }
 }
 

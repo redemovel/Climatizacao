@@ -2095,7 +2095,8 @@ partial class EscritaTeste
     // Atualiza uma FO já gravada: cabeçalho e as linhas que a ponte gravou (ousrinis = PONTE, ainda não faturadas);
     // as outras linhas (PHC/NetWorker) ficam como estão. As reservas das linhas substituídas são desfeitas.
     // Devolve null se a FO já não existe ou está fechada (nada é alterado).
-    string AtualizarFO(FOPreparada x, string bostamp, List<string> fora)
+    // manterLinhas: NE já pedida ao cliente (ou faturada): os valores enviados não mudam; só o cabeçalho (estado…) é atualizado
+    string AtualizarFO(FOPreparada x, string bostamp, List<string> fora, bool manterLinhas = false)
     {
         DateTime agora = DateTime.Now;
         using (SqlConnection t = Abrir(true))
@@ -2114,6 +2115,8 @@ partial class EscritaTeste
                     }
                 }
                 if (fechada) { tx.Rollback(); return "fechada"; }
+                if (!manterLinhas)
+                {
                 // linhas da ponte ainda não faturadas: desfazer reservas e apagar (bi, bi2, boma)
                 DataTable ant = new DataTable();
                 using (SqlCommand c = new SqlCommand("SELECT bistamp, ref, armazem, qtt, rescli, stns, obistamp FROM bi WHERE bostamp = @s AND ousrinis = 'PONTE' AND fno = 0", t, tx))
@@ -2138,6 +2141,7 @@ partial class EscritaTeste
                 { c.Parameters.AddWithValue("@s", bostamp); ordem = Convert.ToInt32(c.ExecuteScalar()); }
                 GravarLinhasFO(t, tx, x, bostamp, obrano, boano, agora, fora, ordem);
                 AtualizarLinhasGuia(t, tx, antigasGuia, obrano, boano);   // material que deixou de vir da guia: qtt2 recalculado
+                }
                 // cabeçalho: os campos da plataforma; os totais contam também as linhas que não são da ponte
                 Dictionary<string, object> cab = CabecalhoFO(x, agora);
                 if (x.Id.StartsWith("phc-"))
@@ -2304,7 +2308,10 @@ partial class EscritaTeste
                 FOPreparada x = PrepararFO(fs, kv.Key, f);
                 List<string> fora = new List<string>();
                 string res = null;
-                if (bostamp != "") res = AtualizarFO(x, bostamp, fora);
+                // NE já pedida ao cliente (Aguarda NE, ou nePedidaEm) ou faturada: as linhas (valores) do PHC não se mexem
+                bool manter = S(f, "estado") == "Aguarda NE" || S(f, "estado") == "Faturada" || D(f, "nePedidaEm").HasValue;
+                if (manter && bostamp != "") fora.Add("NE ja pedida ao cliente: as linhas (tempos, material, valores) desta FO no PHC nao foram alteradas; so o estado.");
+                if (bostamp != "") res = AtualizarFO(x, bostamp, fora, manter);
                 if (res == "fechada")
                 {
                     Log.Info("Escrita " + Rotulo + ": " + x.Numero + " ja esta fechada no PHC; nao foi alterada.");
@@ -4719,9 +4726,10 @@ class Motor
                 nAfet++;
                 string num = Firestore.Valor(kv.Value, "numero");
                 object fc; bool fechada = kv.Value.TryGetValue("phcFechada", out fc) && EscritaTeste.FS(fc) is bool && (bool)EscritaTeste.FS(fc);
-                bool podeEscrever = est != "Faturada" && !fechada;
-                o.Add((podeEscrever ? "  corrigir  " : "  A MAO     ") + num + " · " + est + " · " + Firestore.Valor(kv.Value, "clienteNome") + " · dias " + string.Join(", ", dias.ToArray())
-                      + (podeEscrever ? "" : " · ja faturada/fechada no PHC: corrigir a fatura a mao, se for preciso"));
+                object np; bool nePedida = est == "Aguarda NE" || (kv.Value.TryGetValue("nePedidaEm", out np) && EscritaTeste.FS(np) is DateTime);
+                bool podeEscrever = est != "Faturada" && !fechada && !nePedida;
+                o.Add((podeEscrever ? "  corrigir  " : nePedida ? "  NAO MEXE  " : "  A MAO     ") + num + " · " + est + " · " + Firestore.Valor(kv.Value, "clienteNome") + " · dias " + string.Join(", ", dias.ToArray())
+                      + (podeEscrever ? "" : nePedida ? " · NE ja pedida ao cliente: fica com os valores enviados" : " · ja faturada/fechada no PHC: nao se mexe"));
                 if (podeEscrever)
                 {
                     Documento d = new Documento { Id = kv.Key };
@@ -4729,7 +4737,7 @@ class Motor
                     marcar.Add(d);
                 }
             }
-        o.Insert(0, nAfet + " folhas com dias de 2 ou mais registos de tempo (" + marcar.Count + " ainda abertas no PHC):");
+        o.Insert(0, nAfet + " folhas com dias de 2 ou mais registos de tempo (" + marcar.Count + " a corrigir; faturadas e com NE pedida nao se mexem):");
         if (aplicar && marcar.Count > 0)
         {
             for (int i = 0; i < marcar.Count; i += 20) fs.Gravar("folhas", marcar.GetRange(i, Math.Min(20, marcar.Count - i)));

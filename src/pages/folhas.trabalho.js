@@ -601,7 +601,8 @@ async function mostrarValorMO() {
     const linhas = mo.dias.map(porDia).join('');
     $('#valorMO').innerHTML = `<h3>Valor da mão de obra <span class="muted" style="font-weight:400">· só o Master vê</span></h3><ul class="hist">${linhas}</ul>
       <p style="text-align:right;margin:8px 0 0"><b id="totalMO">Total: ${esc(eur(total))}</b> <span class="muted">s/IVA</span></p>
-      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Deslocação (uma vez por dia, sobre a equipa): 1.ª hora +${esc(String(tab.primeiraHora ?? 20))}%, 2.ª hora +${esc(String(tab.segundaHora ?? 10))}%; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>`;
+      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Deslocação (uma vez por dia, sobre a equipa): 1.ª hora +${esc(String(tab.primeiraHora ?? 20))}%, 2.ª hora +${esc(String(tab.segundaHora ?? 10))}%; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>
+      ${['Aguarda NE', 'Faturada'].includes(atual.estado) || atual.nePedidaEm ? '<p class="muted" style="margin:4px 0 0"><b>NE já pedida ou faturada:</b> as linhas desta FO no PHC já não são alteradas pela plataforma. Os valores que contam são os do PHC (Ver valores na Faturação).</p>' : ''}`;
   } catch (e) { toast(erroFirebase(e), 'erro'); }
 }
 
