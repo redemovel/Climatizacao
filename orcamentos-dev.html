@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 17:29 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 17:45 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -449,6 +449,32 @@ body.pagina-proposta #main, body.pagina-encomenda #main { padding-top: 12px; pad
 .ind-leg { display: inline-flex; align-items: center; gap: 5px; }
 .ind-leg i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
+/* Orçamentos › Arquivo */
+.arq-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.arq-tile { background: #edf7f7; border: 1px solid #cfe8e8; border-radius: 10px; padding: 10px 12px; }
+.arq-tile small { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .04em; color: #475569; text-transform: uppercase; }
+.arq-tile b { font-size: 1.25rem; color: var(--azul); }
+.arq-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 10px; padding-bottom: 0; }
+.arq-tab { width: 100%; border-collapse: collapse; font-size: .88rem; background: var(--branco); }
+.arq-tab th { background: var(--azul); color: #fff; text-align: left; padding: 8px 6px; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+.arq-tab td { padding: 7px 6px; border-bottom: 1px solid var(--linha); vertical-align: middle; }
+.arq-tab td.num { text-align: right; white-space: nowrap; }
+.arq-tab .arq-ref { font-family: ui-monospace, monospace; font-weight: 700; color: var(--azul); white-space: nowrap; }
+.arq-tab .arq-proj { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #475569; }
+.arq-tab select { min-height: 32px; padding: 2px 6px; font-size: .82rem; width: auto; }
+.arq-tab .arq-bts { display: flex; gap: 4px; white-space: nowrap; }
+.arq-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; background: #e0f2f1; color: #0f5f61; white-space: nowrap; }
+.arq-chip.t-AT { background: #fde2e2; color: #9b1c1c; } .arq-chip.t-PAC { background: #fef3c7; color: #92400e; } .arq-chip.t-MAN { background: #e0e7ff; color: #3730a3; }
+@media (max-width: 760px) {
+  .arq-tab thead { display: none; }
+  .arq-tab, .arq-tab tbody, .arq-tab tr, .arq-tab td { display: block; width: 100%; }
+  .arq-tab tr { border: 1px solid var(--linha); border-radius: 10px; margin-bottom: 10px; padding: 6px 10px; background: var(--branco); }
+  .arq-tab td { border: 0; padding: 3px 0; display: flex; justify-content: space-between; gap: 10px; text-align: right; }
+  .arq-tab td::before { content: attr(data-l); color: #64748b; font-size: .8rem; text-align: left; flex: 0 0 auto; }
+  .arq-tab td.num { text-align: right; }
+  .arq-tab .arq-proj { max-width: 65vw; white-space: normal; }
+}
+
 </style>
 </head>
 <body class="env-dev pagina-orcamentos">
@@ -461,6 +487,7 @@ body.pagina-proposta #main, body.pagina-encomenda #main { padding-top: 12px; pad
     <div style="display:flex;gap:6px"><button class="btn" id="btnCfg" aria-label="Configuração" title="Configuração">⚙</button><button class="btn btn-primario" id="btnNovo">+ Novo</button></div>
   </div>
   <nav class="separadores" id="sep">
+    <button data-s="arquivo">Arquivo</button>
     <button data-s="pedidos">Pedidos <b id="nPedidos">…</b></button>
     <button data-s="Rascunho">Rascunho</button>
     <button data-s="Enviado" class="ativo">Enviados</button>
@@ -468,6 +495,17 @@ body.pagina-proposta #main, body.pagina-encomenda #main { padding-top: 12px; pad
     <button data-s="Rejeitado">Não aceites</button>
     <button data-s="Anulado">Anulados</button>
   </nav>
+  <div id="arquivo" class="oculto">
+    <div class="arq-tiles" id="arqTiles"></div>
+    <div class="cartao arq-filtros">
+      <label class="campo"><span>Cliente</span><input id="fCli" placeholder="Nome ou NIF" autocomplete="off"></label>
+      <label class="campo"><span>Projeto / referência</span><input id="fProj" placeholder="Pesquisar projeto ou ARP-…" autocomplete="off"></label>
+      <label class="campo"><span>Tipologia</span><select id="fTip"><option value="">Todas</option></select></label>
+      <label class="campo"><span>Estado</span><select id="fEst"><option value="">Todos</option><option>Rascunho</option><option>Enviado</option><option>Expirado</option><option>Aceite</option><option value="Rejeitado">Não aceite</option><option>Anulado</option></select></label>
+      <label class="campo"><span>Ano</span><select id="fAno"></select></label>
+      <div class="acoes" style="align-self:end;margin:0 0 12px"><button class="btn" id="fLimpar">Limpar</button></div>
+    </div>
+  </div>
   <div id="lista"><div class="vazio">A carregar…</div></div>
   <div class="mais oculto" id="maisWrap"><button class="btn" id="btnMais">Carregar mais</button></div>
 </section>
@@ -492,7 +530,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 17:29 UTC';
+const BUILD = '2026-12-16 17:45 UTC';
 const PAGINA = 'orcamentos';
 
 const FIREBASE_CONFIG = {
@@ -1446,10 +1484,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 17:29 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 17:45 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 17:29 UTC';
+const VERSAO_APP = '2026-12-16 17:45 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1516,6 +1554,8 @@ function badgeOrc(o) {
 async function carregarLista(mais = false) {
   $$('#sep button').forEach((b) => b.classList.toggle('ativo', b.dataset.s === sep));
   contarPedidos();
+  $('#arquivo').classList.toggle('oculto', sep !== 'arquivo');
+  if (sep === 'arquivo') { $('#maisWrap').classList.add('oculto'); return carregarArquivo(); }
   if (sep === 'pedidos') { $('#maisWrap').classList.add('oculto'); return listarPedidos(); }
   if (!mais) { lista = []; cursor = null; $('#lista').innerHTML = '<div class="vazio">A carregar…</div>'; }
   try {
@@ -1538,6 +1578,106 @@ async function carregarLista(mais = false) {
       </a>`).join('') : '<div class="vazio">Nada neste estado.</div>';
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
+// ---------- Arquivo: todos os orçamentos do ano, com pesquisa, totais, estado, duplicar e PDF ----------
+let arq = { ano: null, lista: [], fim: true, ult: null };
+const ANO_ATUAL = new Date().getFullYear();
+let arqIniciado = false;
+function iniciarArquivo() {
+  if (arqIniciado) return;
+  arqIniciado = true;
+  const anos = [];
+  for (let a = ANO_ATUAL; a >= 2024; a--) anos.push(a);
+  $('#fAno').innerHTML = anos.map((a) => `<option value="${a}">${a}</option>`).join('');
+  $('#fTip').innerHTML = '<option value="">Todas</option>' + Object.entries(TIPOLOGIAS_ORC).map(([k, t]) => `<option value="${k}">${esc(k === 'PAC' ? 'Autorização de compra' : t.label)}</option>`).join('');
+  ['#fCli', '#fProj'].forEach((k) => $(k).oninput = () => renderArquivo());
+  ['#fTip', '#fEst'].forEach((k) => $(k).onchange = () => renderArquivo());
+  $('#fAno').onchange = () => carregarArquivo();
+  $('#fLimpar').onclick = () => { $('#fCli').value = ''; $('#fProj').value = ''; $('#fTip').value = ''; $('#fEst').value = ''; renderArquivo(); };
+}
+async function carregarArquivo(mais = false) {
+  iniciarArquivo();
+  const ano = Number($('#fAno').value) || ANO_ATUAL;
+  if (!mais || arq.ano !== ano) { arq = { ano, lista: [], fim: false, ult: null }; $('#lista').innerHTML = '<div class="vazio">A carregar…</div>'; }
+  try {
+    const c = [where('criadoEm', '>=', Timestamp.fromDate(new Date(ano, 0, 1))), where('criadoEm', '<', Timestamp.fromDate(new Date(ano + 1, 0, 1))), orderBy('criadoEm', 'desc')];
+    if (arq.ult) c.push(startAfter(arq.ult));
+    c.push(limit(200));
+    const snap = await getDocs(query(collection(db, 'orcamentos'), ...c));
+    arq.lista = arq.lista.concat(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    arq.ult = snap.docs[snap.docs.length - 1] || arq.ult;
+    arq.fim = snap.docs.length < 200;
+    renderArquivo();
+  } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
+}
+function filtrosArquivo() {
+  const cli = normalizar($('#fCli').value), proj = normalizar($('#fProj').value), tip = $('#fTip').value, est = $('#fEst').value;
+  return arq.lista.filter((o) => (!cli || normalizar(`${o.clienteNome} ${o.clienteNif || ''}`).includes(cli))
+    && (!proj || normalizar(`${o.assunto || ''} ${o.referencia || ''} ${o.numero || ''}`).includes(proj))
+    && (!tip || o.tipologia === tip) && (!est || estadoVisivel(o) === est));
+}
+function renderArquivo() {
+  const l = filtrosArquivo();
+  const val = l.filter((o) => o.estado !== 'Anulado');
+  const base = val.reduce((s, o) => s + totaisProposta(o.linhas, o.ivaTaxa).base, 0);
+  $('#arqTiles').innerHTML = `<div class="arq-tile"><small>Orçamentos</small><b id="arqTotal">${l.length}${arq.fim ? '' : '+'}</b></div>
+    <div class="arq-tile"><small>Aceites</small><b>${l.filter((o) => o.estado === 'Aceite').length}</b></div>
+    <div class="arq-tile"><small>Pendentes</small><b>${l.filter((o) => ['Rascunho', 'Enviado'].includes(o.estado)).length}</b></div>
+    <div class="arq-tile"><small>Valor s/IVA (sem anulados)</small><b id="arqValor">${esc(eurP(base))}</b></div>`;
+  const opcoesEstado = (o) => {
+    const e = estadoVisivel(o);
+    const prox = o.estado === 'Rascunho' ? ['Anulado'] : o.estado === 'Enviado' ? ['Aceite', 'Rejeitado', 'Anulado'] : [];
+    const nome = (x) => (x === 'Rejeitado' ? 'Não aceite' : x);
+    return `<select data-est="${esc(o.id)}" ${prox.length ? '' : 'disabled'} aria-label="Estado"><option value="">${esc(nome(e))}</option>${prox.map((x) => `<option value="${x}">→ ${esc(nome(x))}</option>`).join('')}</select>`;
+  };
+  $('#lista').innerHTML = (l.length ? `<div style="overflow-x:auto"><table class="arq-tab"><thead><tr><th>Data</th><th>Referência</th><th>Cliente</th><th>Projeto</th><th>Tipo</th><th class="num">Total s/IVA</th><th class="num">Total c/IVA</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
+    ${l.map((o) => { const t = totaisProposta(o.linhas, o.ivaTaxa); const tp = TIPOLOGIAS_ORC[o.tipologia]; return `<tr data-o="${esc(o.id)}">
+      <td data-l="Data">${esc(fmtData(o.criadoEm))}</td>
+      <td data-l="Referência"><a class="arq-ref" href="${pagina('orcamentos', { id: o.id })}" data-id="${esc(o.id)}">${esc(numOrc(o))}</a></td>
+      <td data-l="Cliente">${esc(o.clienteNome)}${o.clienteNif ? `<br><span class="muted" style="font-size:.78rem">NIF ${esc(o.clienteNif)}</span>` : ''}</td>
+      <td data-l="Projeto"><div class="arq-proj" title="${esc(o.assunto || '')}">${esc(o.assunto || '')}</div></td>
+      <td data-l="Tipo">${tp ? `<span class="arq-chip t-${esc(o.tipologia)}">${esc(o.tipologia === 'PAC' ? 'Autorização de compra' : tp.label)}</span>` : '—'}</td>
+      <td data-l="Total s/IVA" class="num">${esc(eurP(t.base))}</td>
+      <td data-l="Total c/IVA" class="num">${esc(eurP(t.total))}${o.ivaRegime === 'autoliq' ? ' <span class="muted">(autoliq.)</span>' : ''}</td>
+      <td data-l="Estado">${opcoesEstado(o)}</td>
+      <td data-l="Ações"><div class="arq-bts"><button class="btn btn-peq" data-dup="${esc(o.id)}" title="Duplicar" aria-label="Duplicar">⧉</button><button class="btn btn-peq" data-pdf="${esc(o.id)}" title="Imprimir / PDF">PDF</button></div></td>
+    </tr>`; }).join('')}</tbody></table></div>` : '<div class="vazio">Nenhum orçamento com estes filtros.</div>')
+    + (arq.fim ? '' : '<div class="mais"><button class="btn" id="arqMais">Carregar mais</button></div>');
+  const porId = (id) => arq.lista.find((o) => o.id === id);
+  $$('[data-dup]').forEach((b) => b.onclick = () => duplicar(porId(b.dataset.dup)));
+  $$('[data-pdf]').forEach((b) => b.onclick = () => { atual = porId(b.dataset.pdf); imprimir(); });
+  $$('[data-est]').forEach((sel) => sel.onchange = () => {
+    const o = porId(sel.dataset.est), v = sel.value;
+    sel.value = '';
+    if (!v) return;
+    atual = o;
+    const depois = () => carregarArquivo();
+    if (v === 'Aceite') respostaManual(true, depois);
+    else if (v === 'Rejeitado') respostaManual(false, depois);
+    else if (v === 'Anulado') anular(null, depois);
+  });
+  if ($('#arqMais')) $('#arqMais').onclick = () => comBotao($('#arqMais'), () => carregarArquivo(true));
+}
+// Duplicar: para o mesmo cliente (nova versão da referência: …_V1, _V2…) ou para outro cliente (referência nova)
+async function duplicar(o) {
+  const base = (o.referencia || '').replace(/_V\d+$/, '');
+  const c = abrirModal('Duplicar ' + numOrc(o), `
+    <div class="acoes" style="flex-direction:column;align-items:stretch">
+      ${base ? `<button class="btn btn-primario" id="dMesmo">Mesmo cliente — nova versão (${esc(base)}_V…)</button>` : ''}
+      <button class="btn" id="dOutro">Outro cliente — referência nova</button></div>
+    <div class="msg-erro" id="dErro"></div>`);
+  const copia = (extra) => ({ ...o, id: null, numero: '', estado: 'Rascunho', codigo: '', envio: null, enviadoPara: '', vistoEm: null, respostaNome: '', respostaNota: '', respostaNE: '', respondidoEm: null, folhaId: '', folhaNumero: '', ...extra });
+  if ($('#dMesmo', c)) $('#dMesmo', c).onclick = () => comBotao($('#dMesmo', c), async () => {
+    try {
+      const snap = await getDocs(query(collection(db, 'orcamentos'), where('referencia', '>=', base), where('referencia', '<=', base + '_V\uf8ff'), limit(100)));
+      let v = 0;
+      for (const d of snap.docs) { const m = /_V(\d+)$/.exec(d.data().referencia || ''); if (m) v = Math.max(v, Number(m[1])); }
+      fecharModal();
+      abrirEditor(copia({ referencia: `${base}_V${v + 1}`, versaoDe: o.id }));
+    } catch (e) { $('#dErro', c).textContent = erroFirebase(e); }
+  });
+  $('#dOutro', c).onclick = () => { fecharModal(); abrirEditor(copia({ referencia: '', clienteId: '', clienteNome: '', clienteNif: '', clienteEmail: '', clienteTelefone: '', morada: '', codigoPostal: '', localidade: '', folhaId: '', folhaNumero: '' })); };
+}
+
 // a resposta do cliente fica na proposta pública: traz para o orçamento (a PontePHC também o faz e avisa por email)
 async function sincronizarRespostas(l) {
   return Promise.all(l.map(async (o) => {
@@ -1658,7 +1798,7 @@ function renderDetalhe() {
   on('btnCriarFolha', () => criarFolhaDoOrcamento());
   on('btnRetomar', (b) => retomarFolha(b));
   on('btnImprimir', () => imprimir());
-  on('btnDuplicar', () => abrirEditor({ ...atual, id: null, referencia: '', numero: '', estado: 'Rascunho', codigo: '', envio: null, enviadoPara: '', vistoEm: null, respostaNome: '', respostaNota: '', respostaNE: '', folhaId: '', folhaNumero: '' }));
+  on('btnDuplicar', () => duplicar(atual));
   on('btnAnular', (b) => anular(b));
   window.scrollTo(0, 0);
 }
@@ -1724,6 +1864,7 @@ async function abrirEditor(o, folhaPedido = null) {
   const opts = (l, v) => [...new Set([...l, v].filter(Boolean))].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const c = abrirModal(ed ? 'Editar ' + numOrc(o) : 'Novo orçamento', `
     <div class="campo"><span>Tipologia *</span><div class="chips" id="oTip">${Object.entries(TIPOLOGIAS_ORC).map(([k, t]) => `<label><input type="radio" name="tip" value="${k}" ${k === tip ? 'checked' : ''}><span>${esc(k === 'PAC' ? 'Autorização de compra' : t.label)}</span></label>`).join('')}</div></div>
+    ${o && o.referencia ? `<p class="muted" style="margin:-4px 0 10px">Referência <b id="oRef">${esc(o.referencia)}</b>${ed ? '' : ' (nova versão)'}</p>` : ''}
     <div class="campo"><span>Cliente *</span><div id="oCli"></div></div>
     ${folha ? `<p class="muted" style="margin:-4px 0 10px">Ligado à folha <b>${esc(nFO(folha.numero))}</b></p>` : ''}
     <label class="campo"><span>Projeto *</span><textarea id="oAssunto" maxlength="600" rows="2">${esc(projeto)}</textarea></label>
@@ -1747,8 +1888,8 @@ async function abrirEditor(o, folhaPedido = null) {
     <label class="campo"><span>Garantia</span><textarea id="oGar" rows="2">${esc(v0.garantia)}</textarea></label>
     <label class="campo"><span>Nota — Exclusões</span><textarea id="oExc" rows="2">${esc(v0.exclusoes)}</textarea></label>
     <label class="campo"><span>Outras condições (opcional)</span><textarea id="oCond" rows="2">${esc((o && o.formato === 'arp' && o.condicoes) || '')}</textarea></label>
+    <label class="campo"><span>Texto final / assinatura</span><textarea id="oFinal" rows="5">${esc((o && o.formato === 'arp' && o.textoFinal) || cf.textoFinal || '')}</textarea></label>
     <label class="campo"><span>Notas internas (não vão para o cliente)</span><textarea id="oNotas">${esc((o && o.notasInternas) || (folhaPedido && folhaPedido.pendencia && folhaPedido.pendencia.nota ? 'Pedido do técnico: ' + folhaPedido.pendencia.nota : ''))}</textarea></label>
-    ${cf.textoFinal ? '' : '<p class="muted" style="font-size:.85rem">Sem texto final/assinatura: configure em Orçamentos › ⚙.</p>'}
     <div class="msg-erro" id="oErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="oGuardar">Guardar</button></div>`);
   c.closest('.modal').classList.add('modal-largo');
@@ -1835,7 +1976,7 @@ async function abrirEditor(o, folhaPedido = null) {
         qtd: Number(l.qtd) || 0, unidade: l.unidade || '', preco: Number(l.preco) || 0, desconto: Number(l.desconto) || 0, custo: l.custo == null || l.custo === '' ? null : Number(l.custo) })),
       ivaTaxa: ivaRegime === 'autoliq' ? 0 : 23, validadeDias: dias,
       validade: Timestamp.fromDate(addDias(inicioDia(new Date()), dias)), pagamento: $('#oPag', c).value, garantia: $('#oGar', c).value.trim(), exclusoes: $('#oExc', c).value.trim(),
-      condicoes: $('#oCond', c).value.trim(), textoFinal: (o && o.formato === 'arp' && o.textoFinal) || cf.textoFinal || '', notasInternas: $('#oNotas', c).value.trim(),
+      condicoes: $('#oCond', c).value.trim(), textoFinal: $('#oFinal', c).value.trim(), notasInternas: $('#oNotas', c).value.trim(),
       atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid,
     };
     dados.referencia = o && o.referencia ? TIPOLOGIAS_ORC[tip].prefixo + o.referencia.replace(/^ARP-[A-Z]+/, '') : referenciaOrc(tip);
@@ -1847,7 +1988,8 @@ async function abrirEditor(o, folhaPedido = null) {
         for (let i = 1; i <= 5; i++) {
           const ja = await getDocs(query(collection(db, 'orcamentos'), where('referencia', '==', dados.referencia), limit(2)));
           if (!ja.docs.some((d) => d.id !== id)) break;
-          dados.referencia = referenciaOrc(tip, new Date(Date.now() + i * 1000));
+          const mv = /^(.*)_V(\d+)$/.exec(dados.referencia);
+          dados.referencia = mv ? `${mv[1]}_V${Number(mv[2]) + 1}` : referenciaOrc(tip, new Date(Date.now() + i * 1000));
         }
         if (ed) {
           dados.pesquisa = tokensPesquisa(o.numero, dados.referencia, cliente.nome, cliente.nif, assunto).slice(0, 200);
@@ -1958,24 +2100,47 @@ async function escolherCatalogo(cEditor, nova) {
     $('#oMaisCat', cEditor).parentElement.after(box); $('#kFechar', box).onclick = () => box.remove(); return;
   }
   const seps = [...new Set(cat.produtos.map((p) => p.t))];
-  box.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap"><select id="kTab" style="flex:0 0 auto;width:auto">${['', ...seps].map((t) => `<option value="${esc(t)}">${esc(t || 'Todos')}</option>`).join('')}</select>
-    <input id="kQ" placeholder="Referência, modelo ou potência" autocomplete="off" style="flex:1;min-width:140px"><button type="button" class="btn" id="kFechar">✕</button></div><div id="kRes" style="max-height:50vh;overflow:auto"></div>`;
+  const NOMES = { AC: 'Ar condicionado', SKYAIR: 'Sky Air', MULTISPLIT: 'Multi split', AQ: 'Aquecimento', FCU: 'Ventilo-convectores', UTA: 'UTA', VRV: 'VRV / VRF', PURIF: 'Purificadores', ACESS: 'Acessórios' };
+  const esc2 = escaloesCfg(cf);
+  let tab = '';
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>Catálogo de equipamentos</b><button type="button" class="btn btn-peq" id="kFechar">✕</button></div>
+    ${esc2.length ? `<p class="muted" style="font-size:.8rem;margin:4px 0 8px">Desconto por escalão de PVP: ${esc2.map(([l, p]) => (l == null ? `resto → ${p}%` : `&lt;${l} € → ${p}%`)).join(' · ')}</p>` : ''}
+    <div class="chips" id="kTabs" style="gap:6px;margin-bottom:8px">${['', ...seps].map((t) => `<button type="button" class="btn btn-peq${t === '' ? ' btn-primario' : ''}" data-tab="${esc(t)}">${esc(t ? NOMES[t] || t : 'Todos')}</button>`).join('')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="kSub" style="flex:1 1 160px"></select>
+      <input id="kQ" placeholder="Pesquisar referência ou descrição (ex.: 2MXM, FTXJ, 3,5 kW)" autocomplete="off" style="flex:2 1 200px"></div>
+    <div id="kRes" style="max-height:50vh;overflow:auto;margin-top:6px"></div>`;
   $('#oMaisCat', cEditor).parentElement.after(box);
   $('#kFechar', box).onclick = () => box.remove();
+  const subs = () => {
+    const l = [...new Set(cat.produtos.filter((p) => !tab || p.t === tab).map((p) => p.s).filter(Boolean))];
+    $('#kSub', box).innerHTML = '<option value="">Todas as subcategorias</option>' + l.map((x) => `<option>${esc(x)}</option>`).join('');
+  };
   const filtrar = () => {
-    const tab = $('#kTab', box).value;
+    const sub = $('#kSub', box).value;
     const q = normalizar($('#kQ', box).value).split(/\s+/).filter(Boolean);
-    const l = cat.produtos.filter((p) => (!tab || p.t === tab) && q.every((w) => normalizar(`${p.r} ${p.s} ${p.d}`).includes(w))).slice(0, 40);
-    $('#kRes', box).innerHTML = l.map((p, i) => `<button type="button" class="artigo-op" data-k="${i}"><b>${esc(p.r)}</b> ${esc(p.d)}<br><span class="muted">${esc(p.t)} · ${esc(p.s)} · PVP ${esc(eurP(p.p))}</span></button>`).join('') || '<p class="muted">Nenhum equipamento.</p>';
+    // com pesquisa escrita, procura em todos os separadores (como na ferramenta antiga)
+    const l = cat.produtos.filter((p) => (q.length || !tab || p.t === tab) && (!sub || p.s === sub) && q.every((w) => normalizar(`${p.r} ${p.s} ${p.d}`).includes(w))).slice(0, 60);
+    $('#kRes', box).innerHTML = l.map((p, i) => {
+      const d = descontoEscalao(p.p, esc2), liq = Math.round(p.p * (1 - d / 100) * 100) / 100;
+      return `<div class="artigo-op" style="display:flex;gap:8px;align-items:center;cursor:default">
+        <div style="flex:1;min-width:0"><span class="muted" style="font-size:.78rem">${esc(p.r)}</span><br>${esc(p.d)}<br><span class="muted" style="font-size:.78rem">${esc(NOMES[p.t] || p.t)} · ${esc(p.s)}</span></div>
+        <div style="text-align:right;white-space:nowrap"><b>${esc(eurP(p.p))}</b>${d ? `<br><span style="color:#008689;font-size:.8rem">${esc(String(d))}% → ${esc(eurP(liq))}</span>` : ''}</div>
+        <button type="button" class="btn btn-peq btn-primario" data-k="${i}" aria-label="Acrescentar ${esc(p.r)}">+</button></div>`;
+    }).join('') || '<p class="muted">Nenhum equipamento.</p>';
     $$('[data-k]', box).forEach((b) => b.onclick = () => {
       const p = l[+b.dataset.k];
-      nova({ tipo: 'catalogo', ref: p.r, descricao: p.d || p.r, unidade: 'un', preco: p.p, desconto: descontoEscalao(p.p, escaloesCfg(cf)), custo: null });
+      nova({ tipo: 'catalogo', ref: p.r, descricao: p.d || p.r, unidade: 'un', preco: p.p, desconto: descontoEscalao(p.p, esc2), custo: null });
       toast(p.r + ' acrescentado.', 'ok', 1500);
     });
   };
-  $('#kTab', box).onchange = filtrar;
+  $$('[data-tab]', box).forEach((b) => b.onclick = () => {
+    tab = b.dataset.tab;
+    $$('[data-tab]', box).forEach((x) => x.classList.toggle('btn-primario', x === b));
+    subs(); filtrar();
+  });
+  $('#kSub', box).onchange = filtrar;
   $('#kQ', box).oninput = filtrar;
-  filtrar();
+  subs(); filtrar();
   $('#kQ', box).focus();
 }
 
@@ -2088,7 +2253,7 @@ function imprimir() {
 }
 
 // ---------- Resposta registada à mão, folha, anular ----------
-function respostaManual(aceite) {
+function respostaManual(aceite, depois) {
   const c = abrirModal(aceite ? 'Registar aceitação' : 'Registar recusa', `
     <label class="campo"><span>Quem respondeu *</span><input id="rNome" maxlength="120"></label>
     ${aceite ? '<label class="campo"><span>N.º da nota de encomenda</span><input id="rNE" maxlength="60"></label>' : ''}
@@ -2107,7 +2272,7 @@ function respostaManual(aceite) {
         await b.commit();
         fecharModal();
         toast(aceite ? 'Aceitação registada.' : 'Recusa registada.', 'ok');
-        abrirDetalhe(atual.id);
+        if (depois) depois(); else abrirDetalhe(atual.id);
       } catch (e) { $('#rErro', c).textContent = erroFirebase(e); }
     });
   };
@@ -2168,21 +2333,22 @@ async function retomarFolha(btn) {
     } catch (e) { $('#tErro', c).textContent = erroFirebase(e); }
   }));
 }
-async function anular(btn) {
+async function anular(btn, depois) {
   if (!(await confirmar(`Anular ${numOrc(atual)}?${atual.codigo ? ' O cliente deixa de poder aceitar pela página.' : ''}`, { ok: 'Anular', perigo: true }))) return;
-  await comBotao(btn, async () => {
+  const fazer = async () => {
     try {
       const b = writeBatch(db);
       b.update(doc(db, 'orcamentos', atual.id), { estado: 'Anulado', atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
       if (atual.codigo) b.update(doc(db, 'propostas', atual.codigo), { estado: 'Retirada' });
       await b.commit();
       toast('Orçamento anulado.', 'ok');
-      abrirDetalhe(atual.id);
+      if (depois) depois(); else abrirDetalhe(atual.id);
     } catch (e) { toast(erroFirebase(e), 'erro'); }
-  });
+  };
+  if (btn) await comBotao(btn, fazer); else await fazer();
 }
 
-rota();
+setTimeout(rota, 0);   // depois de carregados os módulos partilhados (proposta.doc.js: TIPOLOGIAS_ORC…)
 
 // ===== módulo: proposta.doc.js =====
 // Documento da proposta (orçamento) tal como o cliente o vê. Partilhado pela página pública «proposta» e por «orcamentos».

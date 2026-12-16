@@ -2786,7 +2786,7 @@ teste('orçamentos: importar a tabela de equipamentos (JSON e CSV) e acrescentar
   await page.fill('#kQ', 'mural 3,5');
   await page.waitForFunction(() => document.querySelectorAll('#kRes [data-k]').length === 1);
   await page.click('#kRes [data-k="0"]');
-  await page.selectOption('#kTab', 'VRV');
+  await page.click('#kTabs [data-tab="VRV"]');
   await page.fill('#kQ', '');
   await page.waitForFunction(() => document.querySelectorAll('#kRes [data-k]').length === 1);
   await page.click('#kRes [data-k="0"]');
@@ -2815,6 +2815,50 @@ teste('proposta pública no formato novo (autoliquidação; opção com qtd 0), 
     }
     semErros(page); await ctx.close();
   }
+});
+
+teste('orçamentos › arquivo: totais, filtros, estado na lista, duplicar como nova versão (_V2)', async () => {
+  const { ctx, page } = await contexto({ viewport: { width: 1280, height: 900 } });
+  await entrar(page, 'master');
+  await fake(page, () => {
+    const d = window.__fake.db(), o = d['orcamentos/o1'];
+    window.__fake.set('orcamentos/o9', { ...o, estado: 'Rascunho', codigo: '', formato: 'arp', tipologia: 'INS', referencia: 'ARP-INS-0710-2925', assunto: 'Climatização de 1 quarto (exemplo)', textoFinal: 'Atentamente' });
+    window.__fake.set('orcamentos/o10', { ...o, estado: 'Rascunho', codigo: '', formato: 'arp', tipologia: 'INS', referencia: 'ARP-INS-0710-2925_V1', assunto: 'Climatização de 1 quarto (exemplo)' });
+  });
+  await page.goto(BASE + '/orcamentos.html?s=arquivo');
+  await page.waitForSelector('#arqTotal');
+  assert(Number((await page.textContent('#arqTotal')).replace('+', '')) >= 3, 'total: ' + await page.textContent('#arqTotal'));
+  await page.fill('#fProj', '0710-2925');
+  await page.waitForFunction(() => document.querySelectorAll('.arq-tab tbody tr').length === 2);
+  await captura(page, 'orcamentos-arquivo-desktop');
+  // estado na lista: Enviado → Aceite
+  await page.fill('#fProj', '');
+  await page.selectOption('[data-est="o1"]', 'Aceite');
+  await page.fill('#rNome', 'Cliente ao telefone');
+  await page.click('#rOk');
+  await page.waitForFunction(() => { const x = document.querySelector('[data-est="o1"]'); return x && x.disabled; });
+  igual((await fake(page, () => window.__fake.doc('orcamentos/o1'))).estado, 'Aceite', 'aceite pela lista');
+  // duplicar para o mesmo cliente: próxima versão
+  await page.click('[data-dup="o9"]');
+  await page.click('#dMesmo');
+  await page.waitForSelector('#oRef');
+  igual(await page.textContent('#oRef'), 'ARP-INS-0710-2925_V2', 'próxima versão');
+  await page.click('#oGuardar');
+  await page.waitForSelector('#detNumero');
+  igual((await page.textContent('#detNumero')).trim(), 'ARP-INS-0710-2925_V2', 'gravado com _V2');
+  // outro cliente: pede o cliente
+  await page.goto(BASE + '/orcamentos.html?s=arquivo');
+  await page.waitForSelector('[data-dup="o9"]');
+  await page.click('[data-dup="o9"]');
+  await page.click('#dOutro');
+  await page.waitForSelector('#oCliQ');
+  await page.click('.modal [data-fechar]');
+  await page.setViewportSize(MOVEIS[0]);
+  await page.goto(BASE + '/orcamentos.html?s=arquivo');
+  await page.waitForSelector('#arqTotal');
+  await semOverflow(page, 'arquivo 375');
+  await captura(page, 'orcamentos-arquivo-375');
+  semErros(page); await ctx.close();
 });
 
 teste('orçamentos: só o Master (backoffice e técnico não leem; a proposta não se lista)', async () => {

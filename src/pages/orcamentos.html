@@ -5,6 +5,7 @@
     <div style="display:flex;gap:6px"><button class="btn" id="btnCfg" aria-label="Configuração" title="Configuração">⚙</button><button class="btn btn-primario" id="btnNovo">+ Novo</button></div>
   </div>
   <nav class="separadores" id="sep">
+    <button data-s="arquivo">Arquivo</button>
     <button data-s="pedidos">Pedidos <b id="nPedidos">…</b></button>
     <button data-s="Rascunho">Rascunho</button>
     <button data-s="Enviado" class="ativo">Enviados</button>
@@ -12,6 +13,17 @@
     <button data-s="Rejeitado">Não aceites</button>
     <button data-s="Anulado">Anulados</button>
   </nav>
+  <div id="arquivo" class="oculto">
+    <div class="arq-tiles" id="arqTiles"></div>
+    <div class="cartao arq-filtros">
+      <label class="campo"><span>Cliente</span><input id="fCli" placeholder="Nome ou NIF" autocomplete="off"></label>
+      <label class="campo"><span>Projeto / referência</span><input id="fProj" placeholder="Pesquisar projeto ou ARP-…" autocomplete="off"></label>
+      <label class="campo"><span>Tipologia</span><select id="fTip"><option value="">Todas</option></select></label>
+      <label class="campo"><span>Estado</span><select id="fEst"><option value="">Todos</option><option>Rascunho</option><option>Enviado</option><option>Expirado</option><option>Aceite</option><option value="Rejeitado">Não aceite</option><option>Anulado</option></select></label>
+      <label class="campo"><span>Ano</span><select id="fAno"></select></label>
+      <div class="acoes" style="align-self:end;margin:0 0 12px"><button class="btn" id="fLimpar">Limpar</button></div>
+    </div>
+  </div>
   <div id="lista"><div class="vazio">A carregar…</div></div>
   <div class="mais oculto" id="maisWrap"><button class="btn" id="btnMais">Carregar mais</button></div>
 </section>
