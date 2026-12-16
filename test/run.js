@@ -537,8 +537,8 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   await page.goto(BASE + '/folhas.html?id=fo006');
   await page.waitForSelector('#totalMO');   // automático, sem botão
   assert((await page.textContent('#valorMO')).includes('Técnico-Técnico-Ajudante'), 'linha da tabela usada');
-  // 51 × (1×1,2 + 1×1,1 + 0,5) = 142,80
-  assert((await page.textContent('#totalMO')).includes('142,80'), 'total MO: ' + await page.textContent('#totalMO'));
+  // 2,5 h no dia (mais de 2 h): tudo ao preço/hora sem agravamento: 2,5 × 51 = 127,50
+  assert((await page.textContent('#totalMO')).includes('127,50'), 'total MO: ' + await page.textContent('#totalMO'));
   await captura(page, 'valor-mo-375');
   // manhã + tarde no mesmo dia: a deslocação (acréscimo da 1.ª/2.ª hora) conta só uma vez
   const temposOrig = await fake(page, () => window.__fake.db()['folhas/fo006'].tempos);
@@ -548,8 +548,8 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   });
   await page.goto(BASE + '/folhas.html?id=fo006&r=2');
   await page.waitForSelector('#totalMO');
-  // 51 × (7,5 + 0,2 + 0,1) = 397,80 (antes contava duas vezes: 412,08)
-  assert((await page.textContent('#totalMO')).includes('397,80'), 'deslocação uma vez por dia: ' + await page.textContent('#totalMO'));
+  // manhã + tarde = 7,5 h no dia: 7,5 × 51 = 382,50
+  assert((await page.textContent('#totalMO')).includes('382,50'), 'horas do dia somadas: ' + await page.textContent('#totalMO'));
   // 3 técnicos registam cada um o seu tempo, no mesmo horário: é UMA equipa (Técnico-Técnico-Técnico) e a deslocação é sobre a equipa
   const tabOrig = await fake(page, () => window.__fake.db()['config/precosHora']);
   await fake(page, () => {
@@ -561,9 +561,14 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   await page.goto(BASE + '/folhas.html?id=fo006&r=3');
   await page.waitForSelector('#totalMO');
   const vmo = await page.textContent('#valorMO');
-  // como no PHC: 1 h × 82,08 (1.ª hora) + 1 h × 75,24 (2.ª hora) = 157,32; sem linha de deslocação
-  assert(vmo.includes('Técnico-Técnico-Técnico') && vmo.includes('82,08') && vmo.includes('75,24') && vmo.includes('1.ª hora') && !vmo.includes('Deslocação'), 'equipa, 1.ª e 2.ª hora: ' + vmo);
-  assert((await page.textContent('#totalMO')).includes('157,32'), 'total equipa: ' + await page.textContent('#totalMO'));
+  // 2 h no dia (a equipa conta uma vez): as 2 h ao preço da 2.ª hora da equipa: 2 × 75,24 = 150,48
+  assert(vmo.includes('Técnico-Técnico-Técnico') && vmo.includes('75,24') && vmo.includes('2.ª hora') && !vmo.includes('Deslocação'), 'equipa, preço da 2.ª hora: ' + vmo);
+  assert((await page.textContent('#totalMO')).includes('150,48'), 'total equipa: ' + await page.textContent('#totalMO'));
+  // 1 h só: preço da 1.ª hora (82,08)
+  await fake(page, () => { const f = window.__fake.db()['folhas/fo006']; window.__fake.set('folhas/fo006', { ...f, tempos: f.tempos.map((t) => ({ ...t, fim: '10:00', horas: 1 })) }); });
+  await page.goto(BASE + '/folhas.html?id=fo006&r=4');
+  await page.waitForSelector('#totalMO');
+  assert((await page.textContent('#totalMO')).includes('82,08'), '1 h: preço da 1.ª hora: ' + await page.textContent('#totalMO'));
   await captura(page, 'valor-mo-equipa-375');
   await fake(page, (tb) => window.__fake.set('config/precosHora', tb), tabOrig);
   await fake(page, (t) => window.__fake.set('folhas/fo006', { ...window.__fake.db()['folhas/fo006'], tempos: t }), temposOrig);
@@ -585,8 +590,8 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   });
   await page.goto(BASE + '/folhas.html?id=fo006');
   await page.waitForSelector('#rentMargem');
-  // venda 142,80 + 60 = 202,80; custo 2,5×(15+14+10)=97,50 + 27,70 = 125,20; margem 77,60 (38%)
-  assert((await page.textContent('#rentMargem')).includes('77,60'), 'margem: ' + await page.textContent('#cartaoRent'));
+  // venda 127,50 + 60 = 187,50; custo 2,5×(15+14+10)=97,50 + 27,70 = 125,20; margem 62,30 (33%)
+  assert((await page.textContent('#rentMargem')).includes('62,30'), 'margem: ' + await page.textContent('#cartaoRent'));
   assert((await page.textContent('#detPhcTeste')).includes('FO n.º 7/2026'), 'n.º na base de testes (master)');
   await semOverflow(page, 'rentabilidade 375');
   await captura(page, 'rentabilidade-375');

@@ -1731,10 +1731,10 @@ partial class EscritaTeste
     }
 
     // linhas de serviço a partir dos tempos e da tabela de preço/hora (igual ao calcularMO da plataforma), como no PHC:
-    // tempos do mesmo dia com o mesmo horário (das/às) são UMA equipa (os registos de cada pessoa juntam-se; preço da composição);
-    // em cada dia, a 1.ª hora (a contar da 1.ª hora de início do dia) ao preço A_hora da equipa, a 2.ª ao A_hora1 e o resto ao
-    // Preco_hora, cada parte numa linha (ST1 uma pessoa, ST2 equipa; ST3/ST4 para 3/4+ pessoas se existirem no PHC); sem linha de
-    // deslocação; fim de semana numa linha STFDS.
+    // tempos do mesmo dia com o mesmo horário (das/às) são UMA equipa (os registos de cada pessoa juntam-se; preço da composição).
+    // Total de horas da FO no dia (horas de relógio; equipas em simultâneo contam uma vez): até 1 h → todas ao A_hora (+20 %);
+    // até 2 h → todas ao A_hora1 (+10 %); mais de 2 h → todas ao Preco_hora. Uma linha por equipa (ST1 uma pessoa, ST2 equipa;
+    // ST3/ST4 para 3/4+ pessoas se existirem no PHC); sem linha de deslocação; fim de semana numa linha STFDS (+100 % do dia).
     static decimal Sobrepor(decimal a, decimal b, decimal c, decimal d) { return Math.Max(0, Math.Min(b, d) - Math.Max(a, c)); }
     static decimal? Minutos(string x)
     {
@@ -1787,6 +1787,25 @@ partial class EscritaTeste
         return r;
     }
 
+    static decimal HorasDoDia(List<GrupoTempo> gs)
+    {
+        List<decimal[]> com = new List<decimal[]>();
+        decimal sem = 0;
+        foreach (GrupoTempo x in gs)
+        {
+            if (x.Ini.HasValue && x.Fim.HasValue) com.Add(new[] { x.Ini.Value, x.Fim.Value > x.Ini.Value ? x.Fim.Value : x.Ini.Value + x.Horas * 60 });
+            else sem += x.Horas;
+        }
+        com.Sort((a, b) => a[0].CompareTo(b[0]));
+        decimal min = 0, ate = -1;
+        foreach (decimal[] iv in com)
+        {
+            if (iv[0] > ate) { min += iv[1] - iv[0]; ate = iv[1]; }
+            else if (iv[1] > ate) { min += iv[1] - ate; ate = iv[1]; }
+        }
+        return min / 60m + sem;
+    }
+
     List<LinhaNova> LinhasServico(SqlConnection p, Dictionary<string, object> folha, Dictionary<string, object> tabela, List<string> avisos)
     {
         List<LinhaNova> r = new List<LinhaNova>();
@@ -1801,58 +1820,35 @@ partial class EscritaTeste
         Artigo st1 = LerArtigo(p, r1), st2 = LerArtigo(p, r2), st3 = LerArtigo(p, r3), st4 = LerArtigo(p, r4), sf = LerArtigo(p, rf), sd = LerArtigo(p, rd);
         List<GrupoTempo> grupos = GruposTempos(L(folha, "tempos"));
         List<DateTime> dias = new List<DateTime>();
-        Dictionary<DateTime, decimal> inicioDia = new Dictionary<DateTime, decimal>(), seqDia = new Dictionary<DateTime, decimal>(), valorDia = new Dictionary<DateTime, decimal>();
-        Dictionary<GrupoTempo, decimal[]> precos = new Dictionary<GrupoTempo, decimal[]>();
-        foreach (GrupoTempo x in grupos)
-        {
-            Dictionary<string, object> lp = null;
-            foreach (string tp in tipos)
-            {
-                lp = linhas.Find(l => S(l, "tipo") == tp && N(l, "tecnicos") == x.Tec && N(l, "ajudantes") == x.Aj && N(l, "aprendizes") == x.Ap);
-                if (lp != null) break;
-            }
-            if (lp == null) { x.SemPreco = true; avisos.Add("Tempo de " + x.Dia.ToString("dd-MM-yyyy") + " (" + x.Tec + " tec., " + x.Aj + " aj., " + x.Ap + " apr.): sem preco na tabela — linha sem valor."); }
-            x.Preco = lp == null ? 0m : N(lp, "preco");
-            decimal h1 = lp != null && N(lp, "hora1") > 0 ? N(lp, "hora1") : Math.Round(x.Preco * (1 + a1 / 100m), 2);
-            decimal h2 = lp != null && N(lp, "hora2") > 0 ? N(lp, "hora2") : Math.Round(x.Preco * (1 + a2 / 100m), 2);
-            precos[x] = new[] { h1, h2, x.Preco };
-            if (!valorDia.ContainsKey(x.Dia)) { dias.Add(x.Dia); valorDia[x.Dia] = 0; seqDia[x.Dia] = 0; }
-            if (x.Ini.HasValue && !inicioDia.ContainsKey(x.Dia)) inicioDia[x.Dia] = x.Ini.Value;   // grupos por ordem: o 1.º com hora marca o início
-        }
-        foreach (GrupoTempo x in grupos)
-        {
-            decimal o1 = 0, o2 = 0;
-            if (x.Ini.HasValue && x.Fim.HasValue && inicioDia.ContainsKey(x.Dia))
-            {
-                decimal s0 = inicioDia[x.Dia], ini = x.Ini.Value, fim = x.Fim.Value > ini ? x.Fim.Value : ini + x.Horas * 60;
-                o1 = Sobrepor(ini, fim, s0, s0 + 60) / 60m; o2 = Sobrepor(ini, fim, s0 + 60, s0 + 120) / 60m;
-            }
-            else if (!inicioDia.ContainsKey(x.Dia))
-            {
-                decimal q = seqDia[x.Dia];
-                o1 = Sobrepor(q, q + x.Horas, 0, 1); o2 = Sobrepor(q, q + x.Horas, 1, 2); seqDia[x.Dia] = q + x.Horas;
-            }
-            o1 = Math.Min(o1, x.Horas); o2 = Math.Min(o2, x.Horas - o1);
-            decimal resto = Math.Round(x.Horas - o1 - o2, 2);
-            int pessoas = (int)(x.Tec + x.Aj + x.Ap);
-            Artigo a = pessoas <= 1 ? st1 : pessoas == 2 ? st2 : pessoas == 3 ? (st3.Existe ? st3 : st2) : (st4.Existe ? st4 : st2);
-            if (!a.Existe) throw new Exception("A referencia " + a.Ref + " nao existe no PHC.");
-            decimal[] pr = precos[x];
-            decimal[] hs = { Math.Round(o1, 2), Math.Round(o2, 2), resto };
-            string[] rot = { " - 1.ª hora", " - 2.ª hora", "" };
-            for (int i = 0; i < 3; i++)
-            {
-                if (hs[i] <= 0.001m) continue;
-                string des = (a.Design + rot[i]).Trim(); if (des.Length > 60) des = des.Substring(0, 60);
-                r.Add(new LinhaNova { Ref = a.Ref, Design = des, Unidade = a.Unidade != "" ? a.Unidade : "h", Qtd = hs[i], Preco = x.SemPreco ? 0m : pr[i], Servico = true, Armazem = 1, Quando = x.Dia });
-                if (!x.SemPreco) valorDia[x.Dia] += Math.Round(hs[i] * pr[i], 2);
-            }
-        }
+        Dictionary<DateTime, List<GrupoTempo>> porDia = new Dictionary<DateTime, List<GrupoTempo>>();
+        foreach (GrupoTempo x in grupos) { if (!porDia.ContainsKey(x.Dia)) { porDia[x.Dia] = new List<GrupoTempo>(); dias.Add(x.Dia); } porDia[x.Dia].Add(x); }
         foreach (DateTime k in dias)
         {
+            decimal h = Math.Round(HorasDoDia(porDia[k]), 2);
+            int escalao = h <= 1.001m ? 1 : h <= 2.001m ? 2 : 0;
+            decimal valorDia = 0;
+            foreach (GrupoTempo x in porDia[k])
+            {
+                Dictionary<string, object> lp = null;
+                foreach (string tp in tipos)
+                {
+                    lp = linhas.Find(l => S(l, "tipo") == tp && N(l, "tecnicos") == x.Tec && N(l, "ajudantes") == x.Aj && N(l, "aprendizes") == x.Ap);
+                    if (lp != null) break;
+                }
+                if (lp == null) { x.SemPreco = true; avisos.Add("Tempo de " + x.Dia.ToString("dd-MM-yyyy") + " (" + x.Tec + " tec., " + x.Aj + " aj., " + x.Ap + " apr.): sem preco na tabela — linha sem valor."); }
+                decimal pb = lp == null ? 0m : N(lp, "preco");
+                decimal preco = lp == null ? 0m
+                    : escalao == 1 ? (N(lp, "hora1") > 0 ? N(lp, "hora1") : Math.Round(pb * (1 + a1 / 100m), 2))
+                    : escalao == 2 ? (N(lp, "hora2") > 0 ? N(lp, "hora2") : Math.Round(pb * (1 + a2 / 100m), 2)) : pb;
+                int pessoas = (int)(x.Tec + x.Aj + x.Ap);
+                Artigo a = pessoas <= 1 ? st1 : pessoas == 2 ? st2 : pessoas == 3 ? (st3.Existe ? st3 : st2) : (st4.Existe ? st4 : st2);
+                if (!a.Existe) throw new Exception("A referencia " + a.Ref + " nao existe no PHC.");
+                r.Add(new LinhaNova { Ref = a.Ref, Design = a.Design, Unidade = a.Unidade != "" ? a.Unidade : "h", Qtd = Math.Round(x.Horas, 2), Preco = preco, Servico = true, Armazem = 1, Quando = x.Dia });
+                valorDia += Math.Round(x.Horas * preco, 2);
+            }
             if (k.DayOfWeek == DayOfWeek.Saturday || k.DayOfWeek == DayOfWeek.Sunday)
             {
-                decimal v = Math.Round(valorDia[k] * fds / 100m, 2);
+                decimal v = Math.Round(valorDia * fds / 100m, 2);
                 Artigo af = sf.Existe ? sf : sd;
                 if (!af.Existe) avisos.Add("Sem referencia para o acrescimo de fim de semana (" + v + " €).");
                 else r.Add(new LinhaNova { Ref = af.Ref, Design = sf.Existe ? sf.Design : "Suplemento de fim de semana", Unidade = "un", Qtd = 1, Preco = v, Servico = true, Armazem = 1, Quando = k });
@@ -4718,8 +4714,8 @@ class Motor
     // FO gravada pela PontePHC (produção): encontra a folha da plataforma (campo phc.bostamp) e devolve-lhe o estado do PHC.
     // Fechada/faturada no PHC -> «Faturada» na plataforma, e o material deixa de estar reservado na plataforma (resFolhas).
     // /fo N [ANO] [enviar]: mostra o que a ponte lê do PHC para uma FO e o que está na plataforma; com «enviar», atualiza já.
-    // Correção da mão de obra (16/12/2026): equipa pelo horário e preços como no PHC (1.ª hora A_hora, 2.ª A_hora1, resto Preco_hora,
-    // sem linha de deslocação). Lista as folhas com tempos da plataforma e, com «aplicar», marca as que
+    // Correção da mão de obra (16/12/2026): equipa pelo horário e preços como no PHC (horas da FO no dia: até 1 h A_hora, até 2 h
+    // A_hora1, mais Preco_hora; sem linha de deslocação). Lista as folhas com tempos da plataforma e, com «aplicar», marca as que
     // ainda estão abertas no PHC para a ponte voltar a escrever as linhas de serviço (no ciclo normal de escrita).
     public List<string> CorrigirMO(bool aplicar)
     {

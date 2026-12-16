@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 15:39 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 15:55 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -495,7 +495,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 15:39 UTC';
+const BUILD = '2026-12-16 15:55 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1449,10 +1449,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 15:39 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 15:55 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 15:39 UTC';
+const VERSAO_APP = '2026-12-16 15:55 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -3080,51 +3080,45 @@ function gruposTempos(tempos) {
   }
   return [...g.values()].sort((a, b) => a.dia.localeCompare(b.dia) || (a.ini ?? 9999) - (b.ini ?? 9999));
 }
-// Como no PHC: em cada dia, a 1.ª hora (a contar da 1.ª hora de início do dia) ao preço A_hora da equipa, a 2.ª ao A_hora1 e o resto
-// ao Preco_hora; sem linha de deslocação. Fim de semana: +% sobre o dia.
-// → { grupos: [{dia, data, horas, equipa, composicao, preco, partes:[{horas, preco, valor, rotulo}], valor}], dias: [{dia, data, fds, fdsValor}], total, falta }
+// Como no PHC (regra do Ricardo, 16/12/2026): conta-se o total de horas da FO em cada dia (horas de relógio; equipas em simultâneo
+// contam uma vez). Até 1 h → todas ao preço da 1.ª hora (A_hora, +20 %); até 2 h → todas ao preço da 2.ª hora (A_hora1, +10 %);
+// mais de 2 h → todas ao preço/hora sem agravamento. Sempre ao preço da equipa (composição). Fim de semana: +100 % sobre o dia.
+// → { grupos: [{dia, data, horas, equipa, composicao, preco, precoAplicado, escalao, valor}], dias: [{dia, data, horas, fds, fdsValor}], total, falta }
+function horasDoDia(grupos) {
+  const com = grupos.filter((x) => x.ini != null && x.fim != null).map((x) => [x.ini, x.fim > x.ini ? x.fim : x.ini + x.horas * 60]).sort((a, b) => a[0] - b[0]);
+  let min = 0, ate = -1;
+  for (const [i, f] of com) { if (i > ate) { min += f - i; ate = f; } else if (f > ate) { min += f - ate; ate = f; } }
+  return min / 60 + grupos.filter((x) => x.ini == null || x.fim == null).reduce((s, x) => s + x.horas, 0);
+}
 function calcularMO(tempos, tipoFolha, tabela) {
   const a1 = (tabela.primeiraHora ?? 20) / 100, a2 = (tabela.segundaHora ?? 10) / 100, pf = (tabela.fimDeSemana ?? 100) / 100;
-  const grupos = gruposTempos(tempos), dias = new Map();
-  let falta = false;
-  const ov = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));
   const r2 = (x) => Math.round(x * 100) / 100;
-  for (const x of grupos) {
-    const l = linhaTabela(tabela, tipoFolha, x.equipa);
-    x.preco = l ? l.preco : null;
-    x.p1 = l ? (l.hora1 || r2(l.preco * (1 + a1))) : null;
-    x.p2 = l ? (l.hora2 || r2(l.preco * (1 + a2))) : null;
-    x.composicao = l ? l.composicao || '' : `${x.equipa.tecnicos} téc.${x.equipa.ajudantes ? ' + ' + x.equipa.ajudantes + ' aj.' : ''}${x.equipa.aprendizes ? ' + ' + x.equipa.aprendizes + ' apr.' : ''}`;
-    if (!l) falta = true;
-    if (!dias.has(x.dia)) dias.set(x.dia, { dia: x.dia, data: x.data, inicio: null, seq: 0, base: 0 });
-    const d = dias.get(x.dia);
-    if (x.ini != null && d.inicio == null) d.inicio = x.ini;   // grupos ordenados: o 1.º com hora marca o início do dia
-  }
-  for (const x of grupos) {
-    const d = dias.get(x.dia);
-    let o1, o2;
-    if (x.ini != null && x.fim != null && d.inicio != null) {
-      const ini = x.ini, fim = x.fim > x.ini ? x.fim : x.ini + x.horas * 60;
-      o1 = ov(ini, fim, d.inicio, d.inicio + 60) / 60; o2 = ov(ini, fim, d.inicio + 60, d.inicio + 120) / 60;
-    } else if (d.inicio == null) {   // dia sem horas: os registos seguem-se uns aos outros
-      o1 = ov(d.seq, d.seq + x.horas, 0, 1); o2 = ov(d.seq, d.seq + x.horas, 1, 2); d.seq += x.horas;
-    } else { o1 = 0; o2 = 0; }
-    o1 = Math.min(o1, x.horas); o2 = Math.min(o2, x.horas - o1);
-    const resto = Math.round((x.horas - o1 - o2) * 100) / 100;
-    x.partes = x.preco == null ? [] : [[o1, x.p1, '1.ª hora'], [o2, x.p2, '2.ª hora'], [resto, x.preco, '']]
-      .filter(([h]) => h > 0.001).map(([h, p, rotulo]) => ({ horas: Math.round(h * 100) / 100, preco: p, valor: r2(h * p), rotulo }));
-    x.valor = r2(x.partes.reduce((s, q) => s + q.valor, 0));
-    d.base += x.valor;
-  }
-  let total = 0;
-  const ld = [...dias.values()].map((d) => {
-    const dow = new Date(d.dia + 'T12:00:00').getDay();
+  const grupos = gruposTempos(tempos);
+  let falta = false, total = 0;
+  const porDia = new Map();
+  for (const x of grupos) { if (!porDia.has(x.dia)) porDia.set(x.dia, []); porDia.get(x.dia).push(x); }
+  const dias = [];
+  for (const [dia, gs] of porDia) {
+    const h = Math.round(horasDoDia(gs) * 100) / 100;
+    const escalao = h <= 1.001 ? 1 : h <= 2.001 ? 2 : 0;
+    let base = 0;
+    for (const x of gs) {
+      const l = linhaTabela(tabela, tipoFolha, x.equipa);
+      x.preco = l ? l.preco : null;
+      x.composicao = l ? l.composicao || '' : `${x.equipa.tecnicos} téc.${x.equipa.ajudantes ? ' + ' + x.equipa.ajudantes + ' aj.' : ''}${x.equipa.aprendizes ? ' + ' + x.equipa.aprendizes + ' apr.' : ''}`;
+      if (!l) { falta = true; x.precoAplicado = null; x.valor = 0; continue; }
+      x.escalao = escalao;
+      x.precoAplicado = escalao === 1 ? (l.hora1 || r2(l.preco * (1 + a1))) : escalao === 2 ? (l.hora2 || r2(l.preco * (1 + a2))) : l.preco;
+      x.valor = r2(x.horas * x.precoAplicado);
+      base += x.valor;
+    }
+    const dow = new Date(dia + 'T12:00:00').getDay();
     const fds = dow === 0 || dow === 6;
-    return { dia: d.dia, data: d.data, fds, fdsValor: fds ? r2(d.base * pf) : 0 };
-  });
-  for (const x of grupos) total += x.valor;
-  for (const d of ld) total += d.fdsValor;
-  return { grupos, dias: ld, total: r2(total), falta };
+    dias.push({ dia, data: gs[0].data, horas: h, fds, fdsValor: fds ? r2(base * pf) : 0 });
+  }
+  for (const x of grupos) total += x.valor || 0;
+  for (const d of dias) total += d.fdsValor;
+  return { grupos, dias, total: r2(total), falta };
 }
 let tabelaPrecosCache = null;
 async function mostrarValorMO() {
@@ -3138,12 +3132,12 @@ async function mostrarValorMO() {
     const total = mo.total, falta = mo.falta;
     const porDia = (d) => mo.grupos.filter((x) => x.dia === d.dia).map((x) => x.preco == null
         ? `<li><span>${esc(fmtData(x.data))}</span><span>${esc(fmtHoras(x.horas))} · ${esc(x.composicao)}</span><b class="muted">sem preço</b></li>`
-        : x.partes.map((q) => `<li><span>${esc(fmtData(x.data))}</span><span>${esc(fmtHoras(q.horas))} · ${esc(x.composicao)} · ${esc(eur(q.preco))}/h${q.rotulo ? ' (' + esc(q.rotulo) + ')' : ''}</span><b>${esc(eur(q.valor))}</b></li>`).join('')).join('')
+        : `<li><span>${esc(fmtData(x.data))}</span><span>${esc(fmtHoras(x.horas))} · ${esc(x.composicao)} · ${esc(eur(x.precoAplicado))}/h${x.escalao ? ' (preço da ' + x.escalao + '.ª hora: ' + esc(fmtHoras(d.horas)) + ' no dia)' : ''}</span><b>${esc(eur(x.valor))}</b></li>`).join('')
       + (d.fdsValor ? `<li><span>${esc(fmtData(d.data))}</span><span>Fim de semana</span><b>${esc(eur(d.fdsValor))}</b></li>` : '');
     const linhas = mo.dias.map(porDia).join('');
     $('#valorMO').innerHTML = `<h3>Valor da mão de obra <span class="muted" style="font-weight:400">· só o Master vê</span></h3><ul class="hist">${linhas}</ul>
       <p style="text-align:right;margin:8px 0 0"><b id="totalMO">Total: ${esc(eur(total))}</b> <span class="muted">s/IVA</span></p>
-      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Como no PHC: 1.ª hora do dia ao preço A_hora, 2.ª ao A_hora1, o resto ao preço/hora; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>
+      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Horas da FO no dia: até 1 h ao preço da 1.ª hora (A_hora), até 2 h ao da 2.ª hora (A_hora1), mais de 2 h ao preço/hora; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>
       ${['Aguarda NE', 'Faturada'].includes(atual.estado) || atual.nePedidaEm ? '<p class="muted" style="margin:4px 0 0"><b>NE já pedida ou faturada:</b> as linhas desta FO no PHC já não são alteradas pela plataforma. Os valores que contam são os do PHC (Ver valores na Faturação).</p>' : ''}`;
   } catch (e) { toast(erroFirebase(e), 'erro'); }
 }

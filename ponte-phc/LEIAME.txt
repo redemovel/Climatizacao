@@ -120,7 +120,8 @@ PEDIDOS DE NE (travao, 16/12/2026)
   Senao o pedido fica "Recusado" com o motivo (e os valores do PHC sao regravados na plataforma).
 
 MAO DE OBRA COMO NO PHC (16/12/2026, substitui a deslocacao)
-  Por dia: 1.a hora ao A_hora da equipa, 2.a ao A_hora1, o resto ao Preco_hora (sem linha STDESL).
+  Total de horas da FO no dia: ate 1 h todas ao A_hora (+20%), ate 2 h todas ao A_hora1 (+10%), mais de 2 h todas ao Preco_hora
+  (sem linha STDESL); sempre ao preco da equipa. Sabado e domingo: +100% sobre o dia (linha STFDS).
   Linhas ST1 (1 pessoa), ST2 (equipa); ST3 / ST4 para 3 / 4 ou mais pessoas se estas referencias existirem no PHC.
   PontePHC.exe /corrigir-mo [aplicar]: agora inclui todas as FO com tempos da plataforma (exceto NE pedida e fechadas).
 EMAILS: a ficha do cliente pode ter varios emails separados por ";" (ate 5): as comunicacoes vao para todos.
