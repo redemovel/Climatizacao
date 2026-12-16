@@ -1,12 +1,11 @@
 // Aviso de agendamento/reagendamento ao cliente (email pela PontePHC). Partilhado pelas páginas Folhas e Agenda.
-function emailValido(e) { return /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(String(e || '').trim()); }
 function emailDoCliente(f) { return (f.emailContacto || f.clienteEmail || '').trim(); }
 function pedirAvisoAgendamento(f, reagendar = false) {
   return new Promise((resolve) => {
     const em = emailDoCliente(f);
     const c = abrirModal(reagendar ? 'Reagendar' : 'Agendar', `
       <p style="margin-top:0">${esc(TIPO_NOME[f.tipo] || f.tipo)} · ${f.dataPrevista ? `<b>${esc(fmtDiaSemana(paraData(f.dataPrevista)))}, ${esc(fmtHora(f.dataPrevista))}</b>` : ''} · ${esc(f.tecnicoNome || '')}</p>
-      <label class="campo"><span>Enviar aviso ao cliente para</span><input id="aEmail" type="email" inputmode="email" autocomplete="off" value="${esc(em)}" placeholder="email@cliente.pt"></label>
+      <label class="campo"><span>Enviar aviso ao cliente para</span><input id="aEmail" type="text" inputmode="email" autocomplete="off" value="${esc(em)}" placeholder="email@cliente.pt"></label>
       <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="aSem" style="width:auto;min-height:0"><span style="margin:0">Não enviar aviso desta vez</span></label>
       <div class="msg-erro" id="aErro"></div>
       <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="aOk">${reagendar ? 'Reagendar' : 'Agendar'}</button></div>`,

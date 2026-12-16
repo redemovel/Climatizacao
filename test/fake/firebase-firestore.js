@@ -419,7 +419,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
       return;
     }
     if (['orcamento', 'pedidoNE'].includes(depois.tipo) && s.perfil !== 'master') negar('email de orçamento/pedido de NE só master');
-    if (!['relatorio', 'agendamento', 'orcamento', 'pedidoNE'].includes(depois.tipo) || depois.estado !== 'Pendente' || !/^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$/.test(depois.para || '') || depois.criadoPor !== s.uid) negar('email inválido');
+    if (!['relatorio', 'agendamento', 'orcamento', 'pedidoNE'].includes(depois.tipo) || depois.estado !== 'Pendente' || !/^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+( *[;,] *[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+){0,4}$/.test(depois.para || '') || depois.criadoPor !== s.uid) negar('email inválido');
     if (staff) return;
     const fo = dbRaw['folhas/' + depois.folhaId];
     if (s.perfil === 'tecnico' && depois.tipo === 'relatorio' && fo) return;

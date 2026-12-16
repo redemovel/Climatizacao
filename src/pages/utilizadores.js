@@ -110,14 +110,16 @@ function abrirForm(u) {
 }
 
 // ---------- Tabela de preço/hora da mão de obra (só Master; config/precosHora) ----------
-// Uma linha por equipa: «Tipo;Composição;Preço», p. ex. «Manutenção;Técnico-Técnico-Ajudante;51,00».
+// Uma linha por equipa: «Tipo;Composição;Preço[;1.ª hora;2.ª hora]», ou a tabela do PHC colada tal como está
+// (Tipo_inter, Tipo_tecni, Preco_hora, A_hora, A_hora1, …). Sem 1.ª/2.ª hora: preço + percentagem.
 function lerTabelaPrecos(txt) {
   const linhas = [], ignoradas = [];
   for (const bruta of txt.split(/\r?\n/)) {
     const l = bruta.trim();
     if (!l) continue;
     const p = l.split(/[;\t]/).map((x) => x.trim());
-    const preco = Number((p[2] || '').replace(/[€\s]/g, '').replace(',', '.'));
+    const num = (x) => Number((x || '').replace(/[€\s]/g, '').replace(',', '.'));
+    const preco = num(p[2]), h1 = num(p[3]), h2 = num(p[4]);
     const partes = (p[1] || '').split('-').map((x) => x.trim().toLowerCase()).filter(Boolean);
     const tecnicos = partes.filter((x) => x.startsWith('técnico') || x.startsWith('tecnico')).length;
     const ajudantes = partes.filter((x) => x.startsWith('ajudante')).length;
@@ -128,7 +130,8 @@ function lerTabelaPrecos(txt) {
       : /at\s*\/\s*instal/.test(t0) ? 'AT/Instalação'
       : /instal/.test(t0) ? 'Instalação' : 'Assistência Técnica';
     const i = linhas.findIndex((x) => x.tipo === tipo && x.tecnicos === tecnicos && x.ajudantes === ajudantes && x.aprendizes === aprendizes);
-    const nova = { tipo, composicao: p[1], tecnicos, ajudantes, aprendizes, preco: Math.round(preco * 100) / 100 };
+    const r2 = (x) => Math.round(x * 100) / 100;
+    const nova = { tipo, composicao: p[1], tecnicos, ajudantes, aprendizes, preco: r2(preco), ...(h1 > 0 && h2 > 0 ? { hora1: r2(h1), hora2: r2(h2) } : {}) };
     if (i >= 0) linhas[i] = nova; else linhas.push(nova);
   }
   return { linhas, ignoradas };
@@ -137,14 +140,14 @@ function lerTabelaPrecos(txt) {
 async function abrirPrecos() {
   let atualP = {};
   try { const s = await getDoc(doc(db, 'config', 'precosHora')); if (s.exists()) atualP = s.data(); } catch (e) { toast(erroFirebase(e), 'erro'); return; }
-  const txt = (atualP.linhas || []).map((l) => `${l.tipo};${l.composicao};${String(l.preco).replace('.', ',')}`).join('\n');
+  const txt = (atualP.linhas || []).map((l) => `${l.tipo};${l.composicao};${String(l.preco).replace('.', ',')}${l.hora1 ? ';' + String(l.hora1).replace('.', ',') + ';' + String(l.hora2).replace('.', ',') : ''}`).join('\n');
   const c = abrirModal('Preço/hora da mão de obra', `
     <p class="muted" style="margin-top:0">Só o Master vê esta tabela. Uma linha por equipa: <b>Tipo;Composição;Preço</b><br>
       Tipos: Manutenção, Assistência Técnica, Instalação (ou AT/Instalação para as duas).<br>Ex.: <code>Manutenção;Técnico-Técnico-Ajudante;55,20</code> · <code>Assistência Técnica;Técnico;22,80</code></p>
     <label class="campo"><span>Tabela</span><textarea id="pTab" rows="10" style="font-family:monospace">${esc(txt)}</textarea></label>
     <div class="grelha-2">
-      <label class="campo"><span>1.ª hora (+%)</span><input id="p1" type="number" min="0" value="${esc(String(atualP.primeiraHora ?? 20))}"></label>
-      <label class="campo"><span>2.ª hora (+%)</span><input id="p2" type="number" min="0" value="${esc(String(atualP.segundaHora ?? 10))}"></label>
+      <label class="campo"><span>1.ª hora (+%, se a linha não tiver A_hora)</span><input id="p1" type="number" min="0" value="${esc(String(atualP.primeiraHora ?? 20))}"></label>
+      <label class="campo"><span>2.ª hora (+%, se a linha não tiver A_hora1)</span><input id="p2" type="number" min="0" value="${esc(String(atualP.segundaHora ?? 10))}"></label>
     </div>
     <label class="campo"><span>Sábado, domingo (+%)</span><input id="pFds" type="number" min="0" value="${esc(String(atualP.fimDeSemana ?? 100))}"></label>
     <div class="msg-erro" id="pErro"></div>

@@ -1730,10 +1730,11 @@ partial class EscritaTeste
         public decimal Total { get { return Math.Round(Qtd * Preco, 2); } }
     }
 
-    // linhas de serviço a partir dos tempos e da tabela de preço/hora (igual ao calcularMO da plataforma):
-    // tempos do mesmo dia com o mesmo horário (das/às) são UMA equipa (os registos de cada pessoa juntam-se; preço/hora da composição);
-    // uma linha ST1 (uma pessoa) ou ST2 (equipa) por equipa, com qtd = horas; a deslocação (acréscimo da 1.ª/2.ª hora, sobre a equipa
-    // que lá está nessas horas, a contar da 1.ª hora de início do dia) numa linha STDESL por dia; o fim de semana numa linha STFDS.
+    // linhas de serviço a partir dos tempos e da tabela de preço/hora (igual ao calcularMO da plataforma), como no PHC:
+    // tempos do mesmo dia com o mesmo horário (das/às) são UMA equipa (os registos de cada pessoa juntam-se; preço da composição);
+    // em cada dia, a 1.ª hora (a contar da 1.ª hora de início do dia) ao preço A_hora da equipa, a 2.ª ao A_hora1 e o resto ao
+    // Preco_hora, cada parte numa linha (ST1 uma pessoa, ST2 equipa; ST3/ST4 para 3/4+ pessoas se existirem no PHC); sem linha de
+    // deslocação; fim de semana numa linha STFDS.
     static decimal Sobrepor(decimal a, decimal b, decimal c, decimal d) { return Math.Max(0, Math.Min(b, d) - Math.Max(a, c)); }
     static decimal? Minutos(string x)
     {
@@ -1796,11 +1797,12 @@ partial class EscritaTeste
         decimal a1 = tabela != null && tabela.ContainsKey("primeiraHora") ? N(tabela, "primeiraHora") : 20m;
         decimal a2 = tabela != null && tabela.ContainsKey("segundaHora") ? N(tabela, "segundaHora") : 10m;
         decimal fds = tabela != null && tabela.ContainsKey("fimDeSemana") ? N(tabela, "fimDeSemana") : 100m;
-        string r1 = cfg.Get("RefServico1", "ST1"), r2 = cfg.Get("RefServicoEquipa", "ST2"), rd = cfg.Get("RefSuplemento", "STDESL"), rf = cfg.Get("RefFimDeSemana", "STFDS");
-        Artigo st1 = LerArtigo(p, r1), st2 = LerArtigo(p, r2), sd = LerArtigo(p, rd), sf = LerArtigo(p, rf);
+        string r1 = cfg.Get("RefServico1", "ST1"), r2 = cfg.Get("RefServicoEquipa", "ST2"), r3 = cfg.Get("RefServico3", "ST3"), r4 = cfg.Get("RefServico4", "ST4"), rf = cfg.Get("RefFimDeSemana", "STFDS"), rd = cfg.Get("RefSuplemento", "STDESL");
+        Artigo st1 = LerArtigo(p, r1), st2 = LerArtigo(p, r2), st3 = LerArtigo(p, r3), st4 = LerArtigo(p, r4), sf = LerArtigo(p, rf), sd = LerArtigo(p, rd);
         List<GrupoTempo> grupos = GruposTempos(L(folha, "tempos"));
         List<DateTime> dias = new List<DateTime>();
-        Dictionary<DateTime, decimal> inicioDia = new Dictionary<DateTime, decimal>(), seqDia = new Dictionary<DateTime, decimal>(), supDia = new Dictionary<DateTime, decimal>(), valorDia = new Dictionary<DateTime, decimal>();
+        Dictionary<DateTime, decimal> inicioDia = new Dictionary<DateTime, decimal>(), seqDia = new Dictionary<DateTime, decimal>(), valorDia = new Dictionary<DateTime, decimal>();
+        Dictionary<GrupoTempo, decimal[]> precos = new Dictionary<GrupoTempo, decimal[]>();
         foreach (GrupoTempo x in grupos)
         {
             Dictionary<string, object> lp = null;
@@ -1811,10 +1813,10 @@ partial class EscritaTeste
             }
             if (lp == null) { x.SemPreco = true; avisos.Add("Tempo de " + x.Dia.ToString("dd-MM-yyyy") + " (" + x.Tec + " tec., " + x.Aj + " aj., " + x.Ap + " apr.): sem preco na tabela — linha sem valor."); }
             x.Preco = lp == null ? 0m : N(lp, "preco");
-            Artigo a = x.Tec + x.Aj + x.Ap > 1 ? st2 : st1;
-            if (!a.Existe) throw new Exception("A referencia " + a.Ref + " nao existe no PHC.");
-            r.Add(new LinhaNova { Ref = a.Ref, Design = a.Design, Unidade = a.Unidade != "" ? a.Unidade : "h", Qtd = Math.Round(x.Horas, 2), Preco = x.Preco, Servico = true, Armazem = 1, Quando = x.Dia });
-            if (!supDia.ContainsKey(x.Dia)) { dias.Add(x.Dia); supDia[x.Dia] = 0; valorDia[x.Dia] = 0; seqDia[x.Dia] = 0; }
+            decimal h1 = lp != null && N(lp, "hora1") > 0 ? N(lp, "hora1") : Math.Round(x.Preco * (1 + a1 / 100m), 2);
+            decimal h2 = lp != null && N(lp, "hora2") > 0 ? N(lp, "hora2") : Math.Round(x.Preco * (1 + a2 / 100m), 2);
+            precos[x] = new[] { h1, h2, x.Preco };
+            if (!valorDia.ContainsKey(x.Dia)) { dias.Add(x.Dia); valorDia[x.Dia] = 0; seqDia[x.Dia] = 0; }
             if (x.Ini.HasValue && !inicioDia.ContainsKey(x.Dia)) inicioDia[x.Dia] = x.Ini.Value;   // grupos por ordem: o 1.º com hora marca o início
         }
         foreach (GrupoTempo x in grupos)
@@ -1830,19 +1832,27 @@ partial class EscritaTeste
                 decimal q = seqDia[x.Dia];
                 o1 = Sobrepor(q, q + x.Horas, 0, 1); o2 = Sobrepor(q, q + x.Horas, 1, 2); seqDia[x.Dia] = q + x.Horas;
             }
-            if (!x.SemPreco) { supDia[x.Dia] += x.Preco * (o1 * a1 / 100m + o2 * a2 / 100m); valorDia[x.Dia] += Math.Round(x.Preco * x.Horas, 2); }
+            o1 = Math.Min(o1, x.Horas); o2 = Math.Min(o2, x.Horas - o1);
+            decimal resto = Math.Round(x.Horas - o1 - o2, 2);
+            int pessoas = (int)(x.Tec + x.Aj + x.Ap);
+            Artigo a = pessoas <= 1 ? st1 : pessoas == 2 ? st2 : pessoas == 3 ? (st3.Existe ? st3 : st2) : (st4.Existe ? st4 : st2);
+            if (!a.Existe) throw new Exception("A referencia " + a.Ref + " nao existe no PHC.");
+            decimal[] pr = precos[x];
+            decimal[] hs = { Math.Round(o1, 2), Math.Round(o2, 2), resto };
+            string[] rot = { " - 1.ª hora", " - 2.ª hora", "" };
+            for (int i = 0; i < 3; i++)
+            {
+                if (hs[i] <= 0.001m) continue;
+                string des = (a.Design + rot[i]).Trim(); if (des.Length > 60) des = des.Substring(0, 60);
+                r.Add(new LinhaNova { Ref = a.Ref, Design = des, Unidade = a.Unidade != "" ? a.Unidade : "h", Qtd = hs[i], Preco = x.SemPreco ? 0m : pr[i], Servico = true, Armazem = 1, Quando = x.Dia });
+                if (!x.SemPreco) valorDia[x.Dia] += Math.Round(hs[i] * pr[i], 2);
+            }
         }
         foreach (DateTime k in dias)
         {
-            decimal sup = Math.Round(supDia[k], 2);
-            if (sup > 0)
-            {
-                if (!sd.Existe) avisos.Add("A referencia " + rd + " nao existe no PHC: deslocacao (" + sup + " €) nao foi lancada.");
-                else r.Add(new LinhaNova { Ref = sd.Ref, Design = sd.Design, Unidade = "un", Qtd = 1, Preco = sup, Servico = true, Armazem = 1, Quando = k });
-            }
             if (k.DayOfWeek == DayOfWeek.Saturday || k.DayOfWeek == DayOfWeek.Sunday)
             {
-                decimal v = Math.Round((valorDia[k] + supDia[k]) * fds / 100m, 2);
+                decimal v = Math.Round(valorDia[k] * fds / 100m, 2);
                 Artigo af = sf.Existe ? sf : sd;
                 if (!af.Existe) avisos.Add("Sem referencia para o acrescimo de fim de semana (" + v + " €).");
                 else r.Add(new LinhaNova { Ref = af.Ref, Design = sf.Existe ? sf.Design : "Suplemento de fim de semana", Unidade = "un", Qtd = 1, Preco = v, Servico = true, Armazem = 1, Quando = k });
@@ -3890,19 +3900,28 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
         x.Nome = S(r, "nome"); x.Ncont = S(r, "ncont");
         x.Morada = S(r, "morada"); x.Local = S(r, "local"); x.CodPost = S(r, "codpost");
         x.Telefone = S(r, "telefone"); if (x.Telefone == "") x.Telefone = S(r, "tlmvl");
-        x.Email = S(r, "email"); x.Contacto = S(r, "contacto");
+        x.Email = Emails(S(r, "email")); x.Contacto = S(r, "contacto");
         // «Contacto Climatização» da ficha (3.º contacto: c3tacto / c3tele / c3email) tem prioridade quando preenchido
         if (S(r, "c3tacto") != "")
         {
             x.Contacto = S(r, "c3tacto");
             if (S(r, "c3tele") != "") x.Telefone = S(r, "c3tele");
-            foreach (string e3 in S(r, "c3email").Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
-                if (e3.Contains("@")) { x.Email = e3.Trim(); break; }
+            string e3 = Emails(S(r, "c3email"));
+            if (e3 != "") x.Email = e3;   // todos os emails do contacto (até 5), separados por «; »
         }
         x.Inativo = r["inactivo"] != DBNull.Value && Convert.ToBoolean(r["inactivo"]);
         x.Data = r["usrdata"] == DBNull.Value ? new DateTime(1900, 1, 1) : Convert.ToDateTime(r["usrdata"]).Date;
         x.Hora = S(r, "usrhora");
         return x;
+    }
+
+    // «a@x.pt; b@y.pt» (até 5 endereços válidos, pela ordem da ficha)
+    public static string Emails(string t)
+    {
+        List<string> l = new List<string>();
+        foreach (string e in (t ?? "").Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            if (Regex.IsMatch(e.Trim(), @"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$") && !l.Contains(e.Trim()) && l.Count < 5) l.Add(e.Trim());
+        return string.Join("; ", l.ToArray());
     }
 
     public List<ClientePHC> Seguintes(Marca m, int max)
@@ -4699,8 +4718,8 @@ class Motor
     // FO gravada pela PontePHC (produção): encontra a folha da plataforma (campo phc.bostamp) e devolve-lhe o estado do PHC.
     // Fechada/faturada no PHC -> «Faturada» na plataforma, e o material deixa de estar reservado na plataforma (resFolhas).
     // /fo N [ANO] [enviar]: mostra o que a ponte lê do PHC para uma FO e o que está na plataforma; com «enviar», atualiza já.
-    // Correção da mão de obra (16/12/2026): tempos do mesmo dia registados em separado por cada pessoa passaram a contar como equipa,
-    // com a deslocação sobre a equipa. Lista as folhas afetadas (dias com 2 ou mais registos de tempo) e, com «aplicar», marca as que
+    // Correção da mão de obra (16/12/2026): equipa pelo horário e preços como no PHC (1.ª hora A_hora, 2.ª A_hora1, resto Preco_hora,
+    // sem linha de deslocação). Lista as folhas com tempos da plataforma e, com «aplicar», marca as que
     // ainda estão abertas no PHC para a ponte voltar a escrever as linhas de serviço (no ciclo normal de escrita).
     public List<string> CorrigirMO(bool aplicar)
     {
@@ -4717,13 +4736,13 @@ class Motor
                 object tv;
                 if (!kv.Value.TryGetValue("tempos", out tv)) continue;
                 List<object> lt = EscritaTeste.FS(tv) as List<object>;
-                if (lt == null || lt.Count < 2) continue;
+                if (lt == null || lt.Count < 1) continue;
                 List<Dictionary<string, object>> tempos = new List<Dictionary<string, object>>();
                 foreach (object x in lt) { Dictionary<string, object> m = x as Dictionary<string, object>; if (m != null) tempos.Add(m); }
                 Dictionary<DateTime, int> porDia = new Dictionary<DateTime, int>();
                 foreach (EscritaTeste.GrupoTempo g in EscritaTeste.GruposTempos(tempos)) { int c; porDia.TryGetValue(g.Dia, out c); porDia[g.Dia] = c + g.Registos; }
                 List<string> dias = new List<string>();
-                foreach (KeyValuePair<DateTime, int> d in porDia) if (d.Value >= 2) dias.Add(d.Key.ToString("dd-MM"));
+                foreach (KeyValuePair<DateTime, int> d in porDia) if (d.Value >= 1) dias.Add(d.Key.ToString("dd-MM"));
                 if (dias.Count == 0) continue;
                 nAfet++;
                 string num = Firestore.Valor(kv.Value, "numero");
@@ -4739,7 +4758,7 @@ class Motor
                     marcar.Add(d);
                 }
             }
-        o.Insert(0, nAfet + " folhas com dias de 2 ou mais registos de tempo (" + marcar.Count + " a corrigir; faturadas e com NE pedida nao se mexem):");
+        o.Insert(0, nAfet + " folhas com tempos registados na plataforma (" + marcar.Count + " a corrigir; faturadas e com NE pedida nao se mexem):");
         if (aplicar && marcar.Count > 0)
         {
             for (int i = 0; i < marcar.Count; i += 20) fs.Gravar("folhas", marcar.GetRange(i, Math.Min(20, marcar.Count - i)));
@@ -5222,7 +5241,9 @@ class Motor
                 string estado = "Enviado", erro = "";
                 try
                 {
-                    if (!Regex.IsMatch(para, @"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")) throw new Exception("endereco invalido: " + para);
+                    foreach (string d1 in para.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries))
+                        if (!Regex.IsMatch(d1.Trim(), @"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")) throw new Exception("endereco invalido: " + d1.Trim());
+                    if (para.Trim() == "") throw new Exception("sem endereco");
                     Dictionary<string, byte[]> imgs = new Dictionary<string, byte[]>();
                     string ass = Firestore.Valor(c, "assinaturaPng");
                     int k = ass.IndexOf("base64,");

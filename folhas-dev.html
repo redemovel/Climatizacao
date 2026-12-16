@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 14:33 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 15:30 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -495,7 +495,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 14:33 UTC';
+const BUILD = '2026-12-16 15:30 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -547,6 +547,11 @@ const TRANSICOES_TECNICO = {
 const PAGINA_TAM = 20;
 
 const ehStaff = (p) => p === 'master' || p === 'backoffice';
+
+// Um ou vários emails (até 5) separados por «;» ou «,» — ex.: o campo de email da ficha do cliente no PHC.
+const RE_EMAIL_1 = '[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+';
+function emailValido(e) { return new RegExp(`^${RE_EMAIL_1}(\\s*[;,]\\s*${RE_EMAIL_1}){0,4}$`).test(String(e || '').trim()); }
+function normalizarEmails(e) { return String(e || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean).join('; '); }
 
 // Estados para onde o perfil pode mudar a folha (o servidor valida o mesmo nas regras).
 function transicoesPermitidas(perfil, estado) {
@@ -1444,10 +1449,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 14:33 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 15:30 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 14:33 UTC';
+const VERSAO_APP = '2026-12-16 15:30 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -2016,7 +2021,7 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
         <label class="campo"><span>Contacto no local</span><input id="ffContacto" value="${esc(folha?.contacto || '')}"></label>
         <label class="campo"><span>Telefone</span><input id="ffTel" type="tel" value="${esc(folha?.telefone || '')}"></label>
       </div>
-      <label class="campo"><span>Email do cliente (avisos e relatório)</span><input id="ffEmail" type="email" inputmode="email" autocomplete="off" value="${esc(folha ? emailDoCliente(folha) : '')}"></label>
+      <label class="campo"><span>Email do cliente (avisos e relatório)</span><input id="ffEmail" type="text" inputmode="email" autocomplete="off" value="${esc(folha ? emailDoCliente(folha) : '')}"></label>
       <label class="campo"><span>Descrição do trabalho</span><textarea id="ffDesc">${esc(folha?.descricao || '')}</textarea></label>
       <div class="msg-erro" id="ffErro"></div>
       <div class="acoes"><button type="button" class="btn" data-fechar>Cancelar</button>
@@ -2164,14 +2169,13 @@ rota();
 
 // ===== módulo: folhas.aviso.js =====
 // Aviso de agendamento/reagendamento ao cliente (email pela PontePHC). Partilhado pelas páginas Folhas e Agenda.
-function emailValido(e) { return /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(String(e || '').trim()); }
 function emailDoCliente(f) { return (f.emailContacto || f.clienteEmail || '').trim(); }
 function pedirAvisoAgendamento(f, reagendar = false) {
   return new Promise((resolve) => {
     const em = emailDoCliente(f);
     const c = abrirModal(reagendar ? 'Reagendar' : 'Agendar', `
       <p style="margin-top:0">${esc(TIPO_NOME[f.tipo] || f.tipo)} · ${f.dataPrevista ? `<b>${esc(fmtDiaSemana(paraData(f.dataPrevista)))}, ${esc(fmtHora(f.dataPrevista))}</b>` : ''} · ${esc(f.tecnicoNome || '')}</p>
-      <label class="campo"><span>Enviar aviso ao cliente para</span><input id="aEmail" type="email" inputmode="email" autocomplete="off" value="${esc(em)}" placeholder="email@cliente.pt"></label>
+      <label class="campo"><span>Enviar aviso ao cliente para</span><input id="aEmail" type="text" inputmode="email" autocomplete="off" value="${esc(em)}" placeholder="email@cliente.pt"></label>
       <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="aSem" style="width:auto;min-height:0"><span style="margin:0">Não enviar aviso desta vez</span></label>
       <div class="msg-erro" id="aErro"></div>
       <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="aOk">${reagendar ? 'Reagendar' : 'Agendar'}</button></div>`,
@@ -2994,7 +2998,7 @@ function pedirConclusao(f) {
         <canvas id="cAss" class="quadro-ass" width="600" height="240"></canvas>
         <button type="button" class="btn btn-peq" id="cLimpar" style="margin-top:6px">Limpar</button></div>
       <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cAusente" style="width:auto;min-height:0"><span style="margin:0">Cliente ausente (sem assinatura)</span></label>
-      <label class="campo"><span>Email do cliente (recebe o relatório) *</span><input id="cEmail" type="email" inputmode="email" autocomplete="off" value="${esc(emailDoCliente(f))}" placeholder="email@cliente.pt"></label>
+      <label class="campo"><span>Email do cliente (recebe o relatório) *</span><input id="cEmail" type="text" inputmode="email" autocomplete="off" value="${esc(emailDoCliente(f))}" placeholder="email@cliente.pt"></label>
       <p class="muted" style="margin:-6px 0 10px">O relatório é sempre enviado, com cópia para a Arpuro.</p>
       <div class="msg-erro" id="cErro"></div>
       <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="cOk">Concluir</button></div>`,
@@ -3076,19 +3080,23 @@ function gruposTempos(tempos) {
   }
   return [...g.values()].sort((a, b) => a.dia.localeCompare(b.dia) || (a.ini ?? 9999) - (b.ini ?? 9999));
 }
-// → { grupos: [{dia, data, horas, equipa, composicao, preco, valor, tempos[]}], dias: [{dia, data, deslocacao, fds, fdsValor}], total, falta }
+// Como no PHC: em cada dia, a 1.ª hora (a contar da 1.ª hora de início do dia) ao preço A_hora da equipa, a 2.ª ao A_hora1 e o resto
+// ao Preco_hora; sem linha de deslocação. Fim de semana: +% sobre o dia.
+// → { grupos: [{dia, data, horas, equipa, composicao, preco, partes:[{horas, preco, valor, rotulo}], valor}], dias: [{dia, data, fds, fdsValor}], total, falta }
 function calcularMO(tempos, tipoFolha, tabela) {
   const a1 = (tabela.primeiraHora ?? 20) / 100, a2 = (tabela.segundaHora ?? 10) / 100, pf = (tabela.fimDeSemana ?? 100) / 100;
   const grupos = gruposTempos(tempos), dias = new Map();
   let falta = false;
   const ov = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+  const r2 = (x) => Math.round(x * 100) / 100;
   for (const x of grupos) {
     const l = linhaTabela(tabela, tipoFolha, x.equipa);
     x.preco = l ? l.preco : null;
+    x.p1 = l ? (l.hora1 || r2(l.preco * (1 + a1))) : null;
+    x.p2 = l ? (l.hora2 || r2(l.preco * (1 + a2))) : null;
     x.composicao = l ? l.composicao || '' : `${x.equipa.tecnicos} téc.${x.equipa.ajudantes ? ' + ' + x.equipa.ajudantes + ' aj.' : ''}${x.equipa.aprendizes ? ' + ' + x.equipa.aprendizes + ' apr.' : ''}`;
     if (!l) falta = true;
-    x.valor = l ? Math.round(l.preco * x.horas * 100) / 100 : 0;
-    if (!dias.has(x.dia)) dias.set(x.dia, { dia: x.dia, data: x.data, inicio: null, seq: 0, desl: 0, base: 0 });
+    if (!dias.has(x.dia)) dias.set(x.dia, { dia: x.dia, data: x.data, inicio: null, seq: 0, base: 0 });
     const d = dias.get(x.dia);
     if (x.ini != null && d.inicio == null) d.inicio = x.ini;   // grupos ordenados: o 1.º com hora marca o início do dia
   }
@@ -3101,19 +3109,22 @@ function calcularMO(tempos, tipoFolha, tabela) {
     } else if (d.inicio == null) {   // dia sem horas: os registos seguem-se uns aos outros
       o1 = ov(d.seq, d.seq + x.horas, 0, 1); o2 = ov(d.seq, d.seq + x.horas, 1, 2); d.seq += x.horas;
     } else { o1 = 0; o2 = 0; }
-    if (x.preco != null) { d.desl += x.preco * (o1 * a1 + o2 * a2); d.base += x.valor; }
+    o1 = Math.min(o1, x.horas); o2 = Math.min(o2, x.horas - o1);
+    const resto = Math.round((x.horas - o1 - o2) * 100) / 100;
+    x.partes = x.preco == null ? [] : [[o1, x.p1, '1.ª hora'], [o2, x.p2, '2.ª hora'], [resto, x.preco, '']]
+      .filter(([h]) => h > 0.001).map(([h, p, rotulo]) => ({ horas: Math.round(h * 100) / 100, preco: p, valor: r2(h * p), rotulo }));
+    x.valor = r2(x.partes.reduce((s, q) => s + q.valor, 0));
+    d.base += x.valor;
   }
   let total = 0;
   const ld = [...dias.values()].map((d) => {
-    const deslocacao = Math.round(d.desl * 100) / 100;
     const dow = new Date(d.dia + 'T12:00:00').getDay();
     const fds = dow === 0 || dow === 6;
-    const fdsValor = fds ? Math.round((d.base + d.desl) * pf * 100) / 100 : 0;
-    return { dia: d.dia, data: d.data, deslocacao, fds, fdsValor };
+    return { dia: d.dia, data: d.data, fds, fdsValor: fds ? r2(d.base * pf) : 0 };
   });
   for (const x of grupos) total += x.valor;
-  for (const d of ld) total += d.deslocacao + d.fdsValor;
-  return { grupos, dias: ld, total: Math.round(total * 100) / 100, falta };
+  for (const d of ld) total += d.fdsValor;
+  return { grupos, dias: ld, total: r2(total), falta };
 }
 let tabelaPrecosCache = null;
 async function mostrarValorMO() {
@@ -3125,13 +3136,14 @@ async function mostrarValorMO() {
     if (!(tab.linhas || []).length) { $('#valorMO').innerHTML = '<p class="muted" style="margin:0">Falta a tabela de preço/hora (Utilizadores › Preço/hora).</p>'; return; }
     const mo = calcularMO(atual.tempos, atual.tipo, tab);
     const total = mo.total, falta = mo.falta;
-    const porDia = (d) => mo.grupos.filter((x) => x.dia === d.dia).map((x) => `<li><span>${esc(fmtData(x.data))}</span><span>${esc(fmtHoras(x.horas))} · ${esc(x.composicao)}${x.preco != null ? ' · ' + esc(eur(x.preco)) + '/h' : ''}</span>${x.preco != null ? `<b>${esc(eur(x.valor))}</b>` : '<b class="muted">sem preço</b>'}</li>`).join('')
-      + (d.deslocacao ? `<li><span>${esc(fmtData(d.data))}</span><span>Deslocação (1.ª e 2.ª hora)</span><b>${esc(eur(d.deslocacao))}</b></li>` : '')
+    const porDia = (d) => mo.grupos.filter((x) => x.dia === d.dia).map((x) => x.preco == null
+        ? `<li><span>${esc(fmtData(x.data))}</span><span>${esc(fmtHoras(x.horas))} · ${esc(x.composicao)}</span><b class="muted">sem preço</b></li>`
+        : x.partes.map((q) => `<li><span>${esc(fmtData(x.data))}</span><span>${esc(fmtHoras(q.horas))} · ${esc(x.composicao)} · ${esc(eur(q.preco))}/h${q.rotulo ? ' (' + esc(q.rotulo) + ')' : ''}</span><b>${esc(eur(q.valor))}</b></li>`).join('')).join('')
       + (d.fdsValor ? `<li><span>${esc(fmtData(d.data))}</span><span>Fim de semana</span><b>${esc(eur(d.fdsValor))}</b></li>` : '');
     const linhas = mo.dias.map(porDia).join('');
     $('#valorMO').innerHTML = `<h3>Valor da mão de obra <span class="muted" style="font-weight:400">· só o Master vê</span></h3><ul class="hist">${linhas}</ul>
       <p style="text-align:right;margin:8px 0 0"><b id="totalMO">Total: ${esc(eur(total))}</b> <span class="muted">s/IVA</span></p>
-      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Deslocação (uma vez por dia, sobre a equipa): 1.ª hora +${esc(String(tab.primeiraHora ?? 20))}%, 2.ª hora +${esc(String(tab.segundaHora ?? 10))}%; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>
+      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Como no PHC: 1.ª hora do dia ao preço A_hora, 2.ª ao A_hora1, o resto ao preço/hora; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>
       ${['Aguarda NE', 'Faturada'].includes(atual.estado) || atual.nePedidaEm ? '<p class="muted" style="margin:4px 0 0"><b>NE já pedida ou faturada:</b> as linhas desta FO no PHC já não são alteradas pela plataforma. Os valores que contam são os do PHC (Ver valores na Faturação).</p>' : ''}`;
   } catch (e) { toast(erroFirebase(e), 'erro'); }
 }
@@ -3178,7 +3190,7 @@ async function mostrarRentabilidade() {
       <table class="tab-rent"><tr><th></th><th class="num">Venda</th><th class="num">Custo</th><th class="num">Margem</th></tr>
         ${lin('Mão de obra', vMO, cMO)}${lin('Material', vMat, cMat)}
         <tr class="tot"><td>Total</td><td class="num">${esc(eur(venda))}</td><td class="num">${esc(eur(custo))}</td><td class="num" id="rentMargem">${esc(eur(margem))} <span class="${margem < 0 ? 'txt-erro' : ''}">(${esc(pct.toFixed(0))}%)</span></td></tr></table>
-      <p class="muted" style="margin:6px 0 0;font-size:.82rem">Valores s/IVA. Mão de obra com deslocação.${avisos.length ? ' Incompleto: ' + esc([...new Set(avisos)].slice(0, 6).join('; ')) + '.' : ''}</p>`;
+      <p class="muted" style="margin:6px 0 0;font-size:.82rem">Valores s/IVA.${avisos.length ? ' Incompleto: ' + esc([...new Set(avisos)].slice(0, 6).join('; ')) + '.' : ''}</p>`;
   } catch (e) { box.innerHTML = `<p class="msg-erro">${esc(erroFirebase(e))}</p>`; }
 }
 
@@ -3265,7 +3277,7 @@ function ligarRelatorioCliente() {
   if ($('#btnVerRelatorio')) $('#btnVerRelatorio').onclick = () => mostrarRelatorio(atual);
   if ($('#btnEnviarRelatorio')) $('#btnEnviarRelatorio').onclick = async () => {
     const c = abrirModal('Enviar relatório ao cliente', `
-      <label class="campo"><span>Email do cliente *</span><input id="eRel" type="email" inputmode="email" value="${esc(emailDoCliente(atual))}" autocomplete="off"></label>
+      <label class="campo"><span>Email do cliente *</span><input id="eRel" type="text" inputmode="email" value="${esc(emailDoCliente(atual))}" autocomplete="off"></label>
       <p class="muted" style="margin-top:0">Enviado de noreply@arpuro.pt; as respostas vão para rbastos@arpuro.pt.</p>
       <div class="msg-erro" id="eErro"></div>
       <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="eOk">Enviar</button></div>`);
@@ -3415,7 +3427,7 @@ async function pedirPorEmail(lista, cli, depois) {
   ok.sort((a, b) => String(a.numero).localeCompare(String(b.numero)));
   const p = { clienteId: lista[0].clienteId, clienteNome: lista[0].clienteNome, clienteNif: lista[0].clienteNif || cli.nif || '', folhas: ok, total: arred2(ok.reduce((s, f) => s + f.total, 0)), data: new Date() };
   c.innerHTML = `${erros.length ? `<div class="msg-erro" id="pnErros" style="margin-bottom:10px">Ficam de fora:<br>${erros.map(esc).join('<br>')}</div>` : ''}
-    ${ok.length ? `<label class="campo"><span>Email do cliente *</span><input type="email" id="pnEmail" inputmode="email" value="${esc(cli.email || lista[0].clienteEmail || '')}" placeholder="email@cliente.pt"></label>
+    ${ok.length ? `<label class="campo"><span>Email do cliente *</span><input type="text" id="pnEmail" inputmode="email" value="${esc(cli.email || lista[0].clienteEmail || '')}" placeholder="email@cliente.pt"></label>
       <p class="muted" style="font-size:.85rem;margin-top:0">Valores tal como estão nas FO do PHC (última leitura da PontePHC). Se alterou alguma FO no PHC há minutos, feche, carregue em ↻ PHC e volte a abrir. Cópia oculta para si.</p>
       <div style="border:1px solid var(--linha);border-radius:8px;max-height:50vh;overflow:auto" id="pnPrev">${htmlPedidoNE(p)}</div>` : ''}
     <div class="msg-erro" id="pnErro"></div>
@@ -3423,7 +3435,7 @@ async function pedirPorEmail(lista, cli, depois) {
   if (!ok.length) return;
   $('#pnOk', c).onclick = () => {
     const para = $('#pnEmail', c).value.trim();
-    if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(para)) { $('#pnErro', c).textContent = 'Indique um email válido.'; return; }
+    if (!emailValido(para)) { $('#pnErro', c).textContent = 'Indique um email válido (vários: separe com «;»).'; return; }
     comBotao($('#pnOk', c), async () => {
       try {
         // nenhuma destas FO pode estar já noutro pedido à espera de confirmação

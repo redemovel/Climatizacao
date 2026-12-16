@@ -66,6 +66,11 @@ const PAGINA_TAM = 20;
 
 const ehStaff = (p) => p === 'master' || p === 'backoffice';
 
+// Um ou vários emails (até 5) separados por «;» ou «,» — ex.: o campo de email da ficha do cliente no PHC.
+const RE_EMAIL_1 = '[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+';
+function emailValido(e) { return new RegExp(`^${RE_EMAIL_1}(\\s*[;,]\\s*${RE_EMAIL_1}){0,4}$`).test(String(e || '').trim()); }
+function normalizarEmails(e) { return String(e || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean).join('; '); }
+
 // Estados para onde o perfil pode mudar a folha (o servidor valida o mesmo nas regras).
 function transicoesPermitidas(perfil, estado) {
   if (perfil === 'tecnico') return TRANSICOES_TECNICO[estado] || [];

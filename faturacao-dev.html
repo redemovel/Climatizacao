@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 14:33 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 15:30 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -489,7 +489,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 14:33 UTC';
+const BUILD = '2026-12-16 15:30 UTC';
 const PAGINA = 'faturacao';
 
 const FIREBASE_CONFIG = {
@@ -541,6 +541,11 @@ const TRANSICOES_TECNICO = {
 const PAGINA_TAM = 20;
 
 const ehStaff = (p) => p === 'master' || p === 'backoffice';
+
+// Um ou vários emails (até 5) separados por «;» ou «,» — ex.: o campo de email da ficha do cliente no PHC.
+const RE_EMAIL_1 = '[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+';
+function emailValido(e) { return new RegExp(`^${RE_EMAIL_1}(\\s*[;,]\\s*${RE_EMAIL_1}){0,4}$`).test(String(e || '').trim()); }
+function normalizarEmails(e) { return String(e || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean).join('; '); }
 
 // Estados para onde o perfil pode mudar a folha (o servidor valida o mesmo nas regras).
 function transicoesPermitidas(perfil, estado) {
@@ -1438,10 +1443,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 14:33 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 15:30 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 14:33 UTC';
+const VERSAO_APP = '2026-12-16 15:30 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1785,7 +1790,7 @@ async function pedirPorEmail(lista, cli, depois) {
   ok.sort((a, b) => String(a.numero).localeCompare(String(b.numero)));
   const p = { clienteId: lista[0].clienteId, clienteNome: lista[0].clienteNome, clienteNif: lista[0].clienteNif || cli.nif || '', folhas: ok, total: arred2(ok.reduce((s, f) => s + f.total, 0)), data: new Date() };
   c.innerHTML = `${erros.length ? `<div class="msg-erro" id="pnErros" style="margin-bottom:10px">Ficam de fora:<br>${erros.map(esc).join('<br>')}</div>` : ''}
-    ${ok.length ? `<label class="campo"><span>Email do cliente *</span><input type="email" id="pnEmail" inputmode="email" value="${esc(cli.email || lista[0].clienteEmail || '')}" placeholder="email@cliente.pt"></label>
+    ${ok.length ? `<label class="campo"><span>Email do cliente *</span><input type="text" id="pnEmail" inputmode="email" value="${esc(cli.email || lista[0].clienteEmail || '')}" placeholder="email@cliente.pt"></label>
       <p class="muted" style="font-size:.85rem;margin-top:0">Valores tal como estão nas FO do PHC (última leitura da PontePHC). Se alterou alguma FO no PHC há minutos, feche, carregue em ↻ PHC e volte a abrir. Cópia oculta para si.</p>
       <div style="border:1px solid var(--linha);border-radius:8px;max-height:50vh;overflow:auto" id="pnPrev">${htmlPedidoNE(p)}</div>` : ''}
     <div class="msg-erro" id="pnErro"></div>
@@ -1793,7 +1798,7 @@ async function pedirPorEmail(lista, cli, depois) {
   if (!ok.length) return;
   $('#pnOk', c).onclick = () => {
     const para = $('#pnEmail', c).value.trim();
-    if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(para)) { $('#pnErro', c).textContent = 'Indique um email válido.'; return; }
+    if (!emailValido(para)) { $('#pnErro', c).textContent = 'Indique um email válido (vários: separe com «;»).'; return; }
     comBotao($('#pnOk', c), async () => {
       try {
         // nenhuma destas FO pode estar já noutro pedido à espera de confirmação

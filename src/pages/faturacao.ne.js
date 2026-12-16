@@ -45,7 +45,7 @@ async function pedirPorEmail(lista, cli, depois) {
   ok.sort((a, b) => String(a.numero).localeCompare(String(b.numero)));
   const p = { clienteId: lista[0].clienteId, clienteNome: lista[0].clienteNome, clienteNif: lista[0].clienteNif || cli.nif || '', folhas: ok, total: arred2(ok.reduce((s, f) => s + f.total, 0)), data: new Date() };
   c.innerHTML = `${erros.length ? `<div class="msg-erro" id="pnErros" style="margin-bottom:10px">Ficam de fora:<br>${erros.map(esc).join('<br>')}</div>` : ''}
-    ${ok.length ? `<label class="campo"><span>Email do cliente *</span><input type="email" id="pnEmail" inputmode="email" value="${esc(cli.email || lista[0].clienteEmail || '')}" placeholder="email@cliente.pt"></label>
+    ${ok.length ? `<label class="campo"><span>Email do cliente *</span><input type="text" id="pnEmail" inputmode="email" value="${esc(cli.email || lista[0].clienteEmail || '')}" placeholder="email@cliente.pt"></label>
       <p class="muted" style="font-size:.85rem;margin-top:0">Valores tal como estão nas FO do PHC (última leitura da PontePHC). Se alterou alguma FO no PHC há minutos, feche, carregue em ↻ PHC e volte a abrir. Cópia oculta para si.</p>
       <div style="border:1px solid var(--linha);border-radius:8px;max-height:50vh;overflow:auto" id="pnPrev">${htmlPedidoNE(p)}</div>` : ''}
     <div class="msg-erro" id="pnErro"></div>
@@ -53,7 +53,7 @@ async function pedirPorEmail(lista, cli, depois) {
   if (!ok.length) return;
   $('#pnOk', c).onclick = () => {
     const para = $('#pnEmail', c).value.trim();
-    if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(para)) { $('#pnErro', c).textContent = 'Indique um email válido.'; return; }
+    if (!emailValido(para)) { $('#pnErro', c).textContent = 'Indique um email válido (vários: separe com «;»).'; return; }
     comBotao($('#pnOk', c), async () => {
       try {
         // nenhuma destas FO pode estar já noutro pedido à espera de confirmação

@@ -213,7 +213,7 @@ async function abrirForm(ct, clienteIdInicial) {
     </div>
     ${ed ? '' : `<label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cAtivar" style="width:auto;min-height:0"><span style="margin:0">Ativar já (gera as folhas das visitas). Sem esta opção fica <b>Suspenso</b> até o reativar.</span></label>`}
     <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cRen" style="width:auto;min-height:0" ${ct?.renovacaoAutomatica !== false ? 'checked' : ''}><span style="margin:0">Renova automaticamente por mais um ano</span></label>
-    <label class="campo"><span>Email do cliente (avisos e relatórios)</span><input type="email" id="cEmail" inputmode="email" autocomplete="off" value="${esc(ct?.clienteEmail || cliente?.email || '')}"></label>
+    <label class="campo"><span>Email do cliente (avisos e relatórios)</span><input type="text" id="cEmail" inputmode="email" autocomplete="off" value="${esc(ct?.clienteEmail || cliente?.email || '')}"></label>
     <label class="campo"><span>Âmbito do contrato</span><textarea id="cAmb" placeholder="Ex.: limpeza de filtros, verificação de pressões e drenagens, relatório">${esc(ct?.ambito || '')}</textarea></label>
     <div class="campo"><span>Equipamentos</span><div id="cEquip"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn btn-peq" id="cMaisEq">+ Equipamento</button><button type="button" class="btn btn-peq" id="cMaqCli">+ Máquinas do cliente</button></div><div id="cMaqPainel"></div></div>
     <label class="campo"><span>Tarefas de cada visita (uma por linha)</span><textarea id="cTar" placeholder="Limpeza de filtros\nVerificação de pressões\nLimpeza de condensadores">${esc((ct?.tarefas || []).join('\n'))}</textarea></label>
@@ -300,7 +300,7 @@ async function abrirForm(ct, clienteIdInicial) {
     if (fim && fim < ini) return erro('O fim do contrato não pode ser antes do início.');
     if (prox < ini) return erro('A próxima visita não pode ser antes do início do contrato.');
     const email = $('#cEmail', c).value.trim();
-    if (email && !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(email)) return erro('Email inválido.');
+    if (email && !emailValido(email)) return erro('Email inválido (vários: separe com «;»).');
     const eqs = equip.filter((e) => e.descricao || e.marca || e.serie);
     if (eqs.some((e) => !e.descricao)) return erro('Indique a descrição de cada equipamento.');
     const ant = Math.max(0, Math.min(120, Math.round(Number($('#cAnt', c).value) || 0)));

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 14:33 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 15:30 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -495,7 +495,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 14:33 UTC';
+const BUILD = '2026-12-16 15:30 UTC';
 const PAGINA = 'agenda';
 
 const FIREBASE_CONFIG = {
@@ -547,6 +547,11 @@ const TRANSICOES_TECNICO = {
 const PAGINA_TAM = 20;
 
 const ehStaff = (p) => p === 'master' || p === 'backoffice';
+
+// Um ou vários emails (até 5) separados por «;» ou «,» — ex.: o campo de email da ficha do cliente no PHC.
+const RE_EMAIL_1 = '[^@\\s,;]+@[^@\\s,;]+\\.[^@\\s,;]+';
+function emailValido(e) { return new RegExp(`^${RE_EMAIL_1}(\\s*[;,]\\s*${RE_EMAIL_1}){0,4}$`).test(String(e || '').trim()); }
+function normalizarEmails(e) { return String(e || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean).join('; '); }
 
 // Estados para onde o perfil pode mudar a folha (o servidor valida o mesmo nas regras).
 function transicoesPermitidas(perfil, estado) {
@@ -1444,10 +1449,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 14:33 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 15:30 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 14:33 UTC';
+const VERSAO_APP = '2026-12-16 15:30 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1776,7 +1781,7 @@ async function moverFolha(f, { tecUid, quando }) {
     </div>
     <label class="campo"><span>Duração prevista (h)</span><input type="number" id="mDur" min="0.5" max="200" step="0.5" inputmode="decimal" value="${esc(String(dur))}">
       <small class="muted">${esc(sug.fonte === 'cliente' ? `Real neste cliente: ${fmtHorasD(sug.h)} (${sug.n} intervenções)` : sug.fonte === 'tipo' ? `Real deste tipo: ${fmtHorasD(sug.h)} (${sug.n} intervenções)` : `Habitual: ${fmtHorasD(sug.h)}`)}</small></label>
-    <label class="campo"><span>Avisar o cliente por email</span><input type="email" id="mEmail" inputmode="email" autocomplete="off" value="${esc(emailDoCliente(f))}" placeholder="email@cliente.pt"></label>
+    <label class="campo"><span>Avisar o cliente por email</span><input type="text" id="mEmail" inputmode="email" autocomplete="off" value="${esc(emailDoCliente(f))}" placeholder="email@cliente.pt"></label>
     <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="mSem" style="width:auto;min-height:0"><span style="margin:0">Não enviar aviso desta vez</span></label>
     <div class="msg-erro" id="mErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="mOk">${agendar ? 'Agendar' : 'Mover'}</button></div>`);
@@ -1829,14 +1834,13 @@ async function gravarMovimento(f, { uid, nome, quando, duracao, avisoPara }) {
 
 // ===== módulo: folhas.aviso.js =====
 // Aviso de agendamento/reagendamento ao cliente (email pela PontePHC). Partilhado pelas páginas Folhas e Agenda.
-function emailValido(e) { return /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(String(e || '').trim()); }
 function emailDoCliente(f) { return (f.emailContacto || f.clienteEmail || '').trim(); }
 function pedirAvisoAgendamento(f, reagendar = false) {
   return new Promise((resolve) => {
     const em = emailDoCliente(f);
     const c = abrirModal(reagendar ? 'Reagendar' : 'Agendar', `
       <p style="margin-top:0">${esc(TIPO_NOME[f.tipo] || f.tipo)} · ${f.dataPrevista ? `<b>${esc(fmtDiaSemana(paraData(f.dataPrevista)))}, ${esc(fmtHora(f.dataPrevista))}</b>` : ''} · ${esc(f.tecnicoNome || '')}</p>
-      <label class="campo"><span>Enviar aviso ao cliente para</span><input id="aEmail" type="email" inputmode="email" autocomplete="off" value="${esc(em)}" placeholder="email@cliente.pt"></label>
+      <label class="campo"><span>Enviar aviso ao cliente para</span><input id="aEmail" type="text" inputmode="email" autocomplete="off" value="${esc(em)}" placeholder="email@cliente.pt"></label>
       <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="aSem" style="width:auto;min-height:0"><span style="margin:0">Não enviar aviso desta vez</span></label>
       <div class="msg-erro" id="aErro"></div>
       <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="aOk">${reagendar ? 'Reagendar' : 'Agendar'}</button></div>`,

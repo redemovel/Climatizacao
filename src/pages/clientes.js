@@ -176,7 +176,7 @@ function abrirForm(c) {
         <label class="campo"><span>Telefone</span><input id="cTel" type="tel" value="${esc(c?.telefone || '')}"></label>
         <label class="campo"><span>Contacto (pessoa)</span><input id="cContacto" value="${esc(c?.contacto || '')}"></label>
       </div>
-      <label class="campo"><span>Email</span><input id="cEmail" type="email" inputmode="email" value="${esc(c?.email || '')}"></label>
+      <label class="campo"><span>Email</span><input id="cEmail" type="text" inputmode="email" value="${esc(c?.email || '')}"></label>
       <label class="campo"><span>Observações</span><textarea id="cObs">${esc(c?.observacoes || '')}</textarea></label>
       <div class="msg-erro" id="cErro"></div>
       <div class="acoes"><button type="button" class="btn" data-fechar>Cancelar</button>
@@ -199,7 +199,7 @@ function abrirForm(c) {
     const cp = $('#cCP', corpo).value.trim();
     if (cp && n.pais === 'PT' && !/^\d{4}-\d{3}$/.test(cp)) return erro('Código postal no formato 0000-000.');
     const email = $('#cEmail', corpo).value.trim();
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return erro('Email inválido.');
+    if (email && !emailValido(email)) return erro('Email inválido (vários: separe com «;»).');
     const loc = $('#cLoc', corpo).value.trim();
     const dados = {
       nome, nomePesquisa: normalizar(nome), pesquisa: tokensPesquisa(nome, loc),

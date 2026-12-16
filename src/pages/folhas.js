@@ -536,7 +536,7 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
         <label class="campo"><span>Contacto no local</span><input id="ffContacto" value="${esc(folha?.contacto || '')}"></label>
         <label class="campo"><span>Telefone</span><input id="ffTel" type="tel" value="${esc(folha?.telefone || '')}"></label>
       </div>
-      <label class="campo"><span>Email do cliente (avisos e relatório)</span><input id="ffEmail" type="email" inputmode="email" autocomplete="off" value="${esc(folha ? emailDoCliente(folha) : '')}"></label>
+      <label class="campo"><span>Email do cliente (avisos e relatório)</span><input id="ffEmail" type="text" inputmode="email" autocomplete="off" value="${esc(folha ? emailDoCliente(folha) : '')}"></label>
       <label class="campo"><span>Descrição do trabalho</span><textarea id="ffDesc">${esc(folha?.descricao || '')}</textarea></label>
       <div class="msg-erro" id="ffErro"></div>
       <div class="acoes"><button type="button" class="btn" data-fechar>Cancelar</button>

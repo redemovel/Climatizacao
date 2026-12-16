@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-15 — pedidos de nota de encomenda (pedidosNE: link para o cliente enviar a NE); emails de orçamento e de pedido de NE só o Master lê
+// Atualizado: 2026-12-16 — emails para vários endereços (até 5, separados por «;» ou «,»), como na ficha do cliente no PHC
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -461,7 +461,7 @@ service cloud.firestore {
     // ---------- Emails a enviar (relatório ao cliente): a PontePHC envia pelo Exchange e marca o estado ----------
     function emailValido(d) {
       return d.tipo in ['relatorio', 'agendamento', 'orcamento', 'pedidoNE', 'mensagem', 'fecho'] && d.estado == 'Pendente'
-        && d.para is string && d.para.matches('^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+$')
+        && d.para is string && d.para.matches('^[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+( *[;,] *[^@ ,;]+@[^@ ,;]+[.][^@ ,;]+){0,4}$')
         && d.assunto is string && d.assunto.size() <= 200
         && d.html is string && d.html.size() <= 300000
         && d.texto is string && d.texto.size() <= 50000

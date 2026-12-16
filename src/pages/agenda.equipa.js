@@ -117,7 +117,7 @@ async function moverFolha(f, { tecUid, quando }) {
     </div>
     <label class="campo"><span>Duração prevista (h)</span><input type="number" id="mDur" min="0.5" max="200" step="0.5" inputmode="decimal" value="${esc(String(dur))}">
       <small class="muted">${esc(sug.fonte === 'cliente' ? `Real neste cliente: ${fmtHorasD(sug.h)} (${sug.n} intervenções)` : sug.fonte === 'tipo' ? `Real deste tipo: ${fmtHorasD(sug.h)} (${sug.n} intervenções)` : `Habitual: ${fmtHorasD(sug.h)}`)}</small></label>
-    <label class="campo"><span>Avisar o cliente por email</span><input type="email" id="mEmail" inputmode="email" autocomplete="off" value="${esc(emailDoCliente(f))}" placeholder="email@cliente.pt"></label>
+    <label class="campo"><span>Avisar o cliente por email</span><input type="text" id="mEmail" inputmode="email" autocomplete="off" value="${esc(emailDoCliente(f))}" placeholder="email@cliente.pt"></label>
     <label class="campo" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="mSem" style="width:auto;min-height:0"><span style="margin:0">Não enviar aviso desta vez</span></label>
     <div class="msg-erro" id="mErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="mOk">${agendar ? 'Agendar' : 'Mover'}</button></div>`);

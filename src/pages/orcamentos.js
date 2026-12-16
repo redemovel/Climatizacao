@@ -560,13 +560,13 @@ function enviar() {
   const o = atual;
   const c = abrirModal((o.estado === 'Rascunho' ? 'Enviar ' : 'Reenviar ') + o.numero, `
     <p style="margin-top:0">${esc(o.clienteNome)} · <b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> (${esc(notaIva(o))})</p>
-    <label class="campo"><span>Email do cliente *</span><input type="email" id="eEmail" inputmode="email" value="${esc(o.clienteEmail || '')}" placeholder="email@cliente.pt"></label>
+    <label class="campo"><span>Email do cliente *</span><input type="text" id="eEmail" inputmode="email" value="${esc(o.clienteEmail || '')}" placeholder="email@cliente.pt"></label>
     <p class="muted" style="font-size:.85rem">O cliente recebe um email com o link para ver, guardar em PDF e aceitar ou recusar. Cópia oculta para rbastos@arpuro.pt.</p>
     <div class="msg-erro" id="eErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="eOk">Enviar</button></div>`);
   $('#eOk', c).onclick = () => {
     const para = $('#eEmail', c).value.trim();
-    if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(para)) { $('#eErro', c).textContent = 'Indique um email válido.'; return; }
+    if (!emailValido(para)) { $('#eErro', c).textContent = 'Indique um email válido (vários: separe com «;»).'; return; }
     comBotao($('#eOk', c), async () => {
       try {
         const codigo = o.codigo || codigoAleatorio();

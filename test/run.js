@@ -515,13 +515,14 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   await entrar(page, 'master');
   await page.goto(BASE + '/utilizadores.html');
   await page.click('#btnPrecos');
-  await page.fill('#pTab', 'Manutenção;Técnico;20,40\nManutenção;Técnico-Técnico-Ajudante;51,00\nAT/Instalação;Técnico-Aprendiz;30,00\nlinha errada');
+  await page.fill('#pTab', 'Tipo_inter\tTipo_tecni\tPreco_hora\tA_hora\tA_hora1\nManutenção;Técnico;20,40\nManutenção;Técnico-Técnico-Ajudante;51,00\nAT/Instalação;Técnico-Aprendiz;30,00\nlinha errada\nAssistência Técnica   \tTécnico   \t   22,800000\t   27,360000\t   25,080000\t 50,000000\t 100,000000');
   await semOverflow(page, 'preço/hora');
   await captura(page, 'precos-hora-375');
   await page.click('#pGuardar');
-  await page.waitForSelector('.toast >> text=3 linhas');
+  await page.waitForSelector('.toast >> text=4 linhas');
   const t = await fake(page, () => window.__fake.doc('config/precosHora'));
-  igual(t.linhas.length, 3, 'linhas');
+  igual(t.linhas.length, 4, 'linhas');
+  igual(JSON.stringify(t.linhas[3]), JSON.stringify({ tipo: 'Assistência Técnica', composicao: 'Técnico', tecnicos: 1, ajudantes: 0, aprendizes: 0, preco: 22.8, hora1: 27.36, hora2: 25.08 }), 'linha colada do PHC com A_hora e A_hora1');
   igual(JSON.stringify(t.linhas[1]), JSON.stringify({ tipo: 'Manutenção', composicao: 'Técnico-Técnico-Ajudante', tecnicos: 2, ajudantes: 1, aprendizes: 0, preco: 51 }), 'linha equipa');
   igual(t.linhas[2].aprendizes, 1, 'aprendiz contado');
   // folha de manutenção com 2,5 h de 2 técnicos + 1 ajudante num dia útil
@@ -553,16 +554,16 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   const tabOrig = await fake(page, () => window.__fake.db()['config/precosHora']);
   await fake(page, () => {
     const db = window.__fake.db(), tab = db['config/precosHora'], f = db['folhas/fo006'], t = f.tempos[0];
-    window.__fake.set('config/precosHora', { ...tab, linhas: [...tab.linhas, { tipo: 'Manutenção', composicao: 'Técnico-Técnico-Técnico', tecnicos: 3, ajudantes: 0, aprendizes: 0, preco: 67.5 }] });
+    window.__fake.set('config/precosHora', { ...tab, linhas: [...tab.linhas, { tipo: 'Manutenção', composicao: 'Técnico-Técnico-Técnico', tecnicos: 3, ajudantes: 0, aprendizes: 0, preco: 68.4, hora1: 82.08, hora2: 75.24 }] });
     const p = (id, nome) => ({ ...t, id: 'e' + id, inicio: '09:00', fim: '11:00', horas: 2, tecnicos: 1, ajudantes: 0, aprendizes: 0, equipa: [{ id, nome, funcao: 'Técnico' }] });
     window.__fake.set('folhas/fo006', { ...f, tempos: [p('col1', 'João Silva'), p('col2', 'Pedro Costa'), p('col3', 'Rui Alves')] });
   });
   await page.goto(BASE + '/folhas.html?id=fo006&r=3');
   await page.waitForSelector('#totalMO');
   const vmo = await page.textContent('#valorMO');
-  // 2 h × 67,50 = 135,00 + deslocação 67,50 × (0,2 + 0,1) = 20,25 → 155,25
-  assert(vmo.includes('Técnico-Técnico-Técnico') && vmo.includes('135,00') && vmo.includes('Deslocação') && vmo.includes('20,25'), 'equipa e deslocação: ' + vmo);
-  assert((await page.textContent('#totalMO')).includes('155,25'), 'total equipa: ' + await page.textContent('#totalMO'));
+  // como no PHC: 1 h × 82,08 (1.ª hora) + 1 h × 75,24 (2.ª hora) = 157,32; sem linha de deslocação
+  assert(vmo.includes('Técnico-Técnico-Técnico') && vmo.includes('82,08') && vmo.includes('75,24') && vmo.includes('1.ª hora') && !vmo.includes('Deslocação'), 'equipa, 1.ª e 2.ª hora: ' + vmo);
+  assert((await page.textContent('#totalMO')).includes('157,32'), 'total equipa: ' + await page.textContent('#totalMO'));
   await captura(page, 'valor-mo-equipa-375');
   await fake(page, (tb) => window.__fake.set('config/precosHora', tb), tabOrig);
   await fake(page, (t) => window.__fake.set('folhas/fo006', { ...window.__fake.db()['folhas/fo006'], tempos: t }), temposOrig);
@@ -2918,10 +2919,11 @@ teste('pedido de NE por email: escolher folhas, valores do PHC, link; o cliente 
   await page.uncheck('[data-sel="fr4"]');
   await page.click('[data-acao="pediremail"]');
   await page.waitForSelector('#pnOk');
-  await page.fill('#pnEmail', 'compras@exemplo.pt');
+  await page.fill('#pnEmail', 'compras@exemplo.pt;  contabilidade@exemplo.pt');
   await page.click('#pnOk');
   await page.waitForSelector('#pnEspera');
   const [cod] = await codPed();
+  igual((await fake(page, (k) => window.__fake.doc('pedidosNE/' + k), cod)).para, 'compras@exemplo.pt;  contabilidade@exemplo.pt', 'dois emails');
   const ped = await fake(page, (k) => window.__fake.doc('pedidosNE/' + k), cod);
   igual(ped.folhaIds.join(), 'fr1', 'só a escolhida com valores'); igual(ped.total, 81.25, 'total do PHC');
   assert(ped.email.html.includes('encomenda.html?c=' + cod) && ped.email.html.includes('81,25'), 'email (para a ponte) com link e valores');
