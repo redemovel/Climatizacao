@@ -111,7 +111,7 @@ function abrirForm(u) {
 
 // ---------- Tabela de preço/hora da mão de obra (só Master; config/precosHora) ----------
 // Uma linha por equipa: «Tipo;Composição;Preço[;1.ª hora;2.ª hora]», ou a tabela do PHC colada tal como está
-// (Tipo_inter, Tipo_tecni, Preco_hora, A_hora, A_hora1, …). Sem 1.ª/2.ª hora: preço + percentagem.
+// (Tipo_inter, Tipo_tecni, Preco_hora, A_hora, A_hora1, …; o cabeçalho é saltado). Sem 1.ª/2.ª hora: preço + percentagem.
 function lerTabelaPrecos(txt) {
   const linhas = [], ignoradas = [];
   for (const bruta of txt.split(/\r?\n/)) {
@@ -124,7 +124,9 @@ function lerTabelaPrecos(txt) {
     const tecnicos = partes.filter((x) => x.startsWith('técnico') || x.startsWith('tecnico')).length;
     const ajudantes = partes.filter((x) => x.startsWith('ajudante')).length;
     const aprendizes = partes.filter((x) => x.startsWith('aprendiz')).length;
-    if (p.length < 3 || !(preco > 0) || !tecnicos || tecnicos + ajudantes + aprendizes !== partes.length) { ignoradas.push(l); continue; }
+    if (/^tipo_inter\b/i.test(l)) continue;   // cabeçalho da tabela copiada do PHC
+    // equipas só de ajudantes/aprendizes também contam (ex.: um ajudante que regista sozinho)
+    if (p.length < 3 || !(preco > 0) || !partes.length || tecnicos + ajudantes + aprendizes !== partes.length) { ignoradas.push(l); continue; }
     const t0 = p[0].toLowerCase();
     const tipo = /manuten/.test(t0) ? 'Manutenção'
       : /at\s*\/\s*instal/.test(t0) ? 'AT/Instalação'

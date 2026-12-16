@@ -515,13 +515,13 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   await entrar(page, 'master');
   await page.goto(BASE + '/utilizadores.html');
   await page.click('#btnPrecos');
-  await page.fill('#pTab', 'Tipo_inter\tTipo_tecni\tPreco_hora\tA_hora\tA_hora1\nManutenção;Técnico;20,40\nManutenção;Técnico-Técnico-Ajudante;51,00\nAT/Instalação;Técnico-Aprendiz;30,00\nlinha errada\nAssistência Técnica   \tTécnico   \t   22,800000\t   27,360000\t   25,080000\t 50,000000\t 100,000000');
+  await page.fill('#pTab', 'Tipo_inter\tTipo_tecni\tPreco_hora\tA_hora\tA_hora1\nManutenção;Técnico;20,40\nManutenção;Técnico-Técnico-Ajudante;51,00\nAT/Instalação;Técnico-Aprendiz;30,00\nlinha errada\nAssistência Técnica   \tTécnico   \t   22,800000\t   27,360000\t   25,080000\t 50,000000\t 100,000000\nManutenção\tAjudante\t14,400000\t17,280000\t15,840000\t50\t100');
   await semOverflow(page, 'preço/hora');
   await captura(page, 'precos-hora-375');
   await page.click('#pGuardar');
-  await page.waitForSelector('.toast >> text=4 linhas');
+  await page.waitForSelector('.toast >> text=5 linhas, 1 ignoradas');
   const t = await fake(page, () => window.__fake.doc('config/precosHora'));
-  igual(t.linhas.length, 4, 'linhas');
+  igual(t.linhas.length, 5, 'linhas (cabeçalho saltado; equipa só de ajudante aceite)');
   igual(JSON.stringify(t.linhas[3]), JSON.stringify({ tipo: 'Assistência Técnica', composicao: 'Técnico', tecnicos: 1, ajudantes: 0, aprendizes: 0, preco: 22.8, hora1: 27.36, hora2: 25.08 }), 'linha colada do PHC com A_hora e A_hora1');
   igual(JSON.stringify(t.linhas[1]), JSON.stringify({ tipo: 'Manutenção', composicao: 'Técnico-Técnico-Ajudante', tecnicos: 2, ajudantes: 1, aprendizes: 0, preco: 51 }), 'linha equipa');
   igual(t.linhas[2].aprendizes, 1, 'aprendiz contado');
