@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 15:55 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 17:29 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -492,7 +492,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 15:55 UTC';
+const BUILD = '2026-12-16 17:29 UTC';
 const PAGINA = 'orcamentos';
 
 const FIREBASE_CONFIG = {
@@ -1446,10 +1446,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 15:55 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 17:29 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 15:55 UTC';
+const VERSAO_APP = '2026-12-16 17:29 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1494,6 +1494,9 @@ $$('#sep button').forEach((b) => b.onclick = () => { sep = b.dataset.s; history.
 $('#btnNovo').onclick = () => abrirEditor(null);
 $('#btnCfg').onclick = () => configurarOrc();
 $('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregarLista(true));
+
+// número a mostrar: a referência no formato da ferramenta Arpuro Orçamentos (ARP-PAC-ssMM-DDmm); ORC-AAAA-NNNN fica só interno
+const numOrc = (o) => (o && (o.referencia || o.numero)) || '';
 
 function codigoAleatorio() {
   const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -1618,7 +1621,7 @@ function renderDetalhe() {
   v.innerHTML = `
     <button class="voltar" id="btnVoltar">‹ Orçamentos</button>
     <div class="cartao">
-      <div class="det-cab"><div><h1 id="detNumero">${esc(o.numero)}</h1>${o.referencia ? `<span class="muted" id="detRef">${esc(o.referencia)}</span> · ` : ''}<span class="muted">${esc(o.assunto || '')}</span></div><div>${badgeOrc(o)}</div></div>
+      <div class="det-cab"><div><h1 id="detNumero">${esc(numOrc(o))}</h1>${o.referencia ? `<span class="muted" id="detRef">${esc(o.numero)}</span> · ` : ''}<span class="muted">${esc(o.assunto || '')}</span></div><div>${badgeOrc(o)}</div></div>
       <dl class="dl">
         <div><dt>Cliente</dt><dd>${esc(o.clienteNome)}${o.clienteNif ? `<br><span class="muted">NIF ${esc(o.clienteNif)}</span>` : ''}</dd></div>
         <div><dt>Total</dt><dd><b>${esc(eurP(t.total))}</b> <span class="muted">(${esc(eurP(t.base))} s/IVA · ${esc(notaIva(o))})</span>
@@ -1719,7 +1722,7 @@ async function abrirEditor(o, folhaPedido = null) {
   };
   const projeto = (o && o.assunto) || (folhaPedido ? `${nFO(folhaPedido.numero)} — ${(folhaPedido.descricao || '').split('\n')[0].slice(0, 150)}` : '');
   const opts = (l, v) => [...new Set([...l, v].filter(Boolean))].map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
-  const c = abrirModal(ed ? 'Editar ' + o.numero : 'Novo orçamento', `
+  const c = abrirModal(ed ? 'Editar ' + numOrc(o) : 'Novo orçamento', `
     <div class="campo"><span>Tipologia *</span><div class="chips" id="oTip">${Object.entries(TIPOLOGIAS_ORC).map(([k, t]) => `<label><input type="radio" name="tip" value="${k}" ${k === tip ? 'checked' : ''}><span>${esc(k === 'PAC' ? 'Autorização de compra' : t.label)}</span></label>`).join('')}</div></div>
     <div class="campo"><span>Cliente *</span><div id="oCli"></div></div>
     ${folha ? `<p class="muted" style="margin:-4px 0 10px">Ligado à folha <b>${esc(nFO(folha.numero))}</b></p>` : ''}
@@ -1840,6 +1843,12 @@ async function abrirEditor(o, folhaPedido = null) {
     comBotao($('#oGuardar', c), async () => {
       try {
         let id = o && o.id;
+        // referência única (o formato ssMM-DDmm repete-se raramente): se já existir, tenta com os segundos seguintes
+        for (let i = 1; i <= 5; i++) {
+          const ja = await getDocs(query(collection(db, 'orcamentos'), where('referencia', '==', dados.referencia), limit(2)));
+          if (!ja.docs.some((d) => d.id !== id)) break;
+          dados.referencia = referenciaOrc(tip, new Date(Date.now() + i * 1000));
+        }
         if (ed) {
           dados.pesquisa = tokensPesquisa(o.numero, dados.referencia, cliente.nome, cliente.nif, assunto).slice(0, 200);
           await updateDoc(doc(db, 'orcamentos', id), dados);
@@ -1858,7 +1867,7 @@ async function abrirEditor(o, folhaPedido = null) {
             tx.set(cRef, { valor: n });
             tx.set(ref, { ...dados, numero, estado: 'Rascunho', codigo: '', folhaId: folha ? folha.id : '', folhaNumero: folha ? folha.numero : '',
               pesquisa: tokensPesquisa(numero, dados.referencia, cliente.nome, cliente.nif, assunto).slice(0, 200), criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
-            if (fRef) tx.update(fRef, { orcamentoId: id, orcamentoNumero: numero, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+            if (fRef) tx.update(fRef, { orcamentoId: id, orcamentoNumero: dados.referencia || numero, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
           });
           pedidos = null;
         }
@@ -2014,7 +2023,7 @@ async function escolherMO(cEditor, nova) {
 // ---------- Enviar ----------
 function dadosProposta(o) {
   return {
-    orcamentoId: o.id, numero: o.numero, estado: 'Enviado', clienteNome: o.clienteNome, clienteNif: o.clienteNif || '', morada: o.morada || '', codigoPostal: o.codigoPostal || '', localidade: o.localidade || '',
+    orcamentoId: o.id, numero: numOrc(o), estado: 'Enviado', clienteNome: o.clienteNome, clienteNif: o.clienteNif || '', morada: o.morada || '', codigoPostal: o.codigoPostal || '', localidade: o.localidade || '',
     assunto: o.assunto || '', introducao: o.introducao || '', condicoes: o.condicoes || '', ivaTaxa: o.ivaTaxa,
     linhas: (o.linhas || []).map((l) => ({ ...(o.formato === 'arp' ? { grupo: l.grupo === 'inst' ? 'inst' : 'eq' } : {}), ref: l.tipo === 'mo' ? '' : (l.ref || ''), descricao: l.descricao, qtd: l.qtd, unidade: l.unidade || '', preco: l.preco, desconto: l.desconto || 0 })),
     validade: o.validade, data: Timestamp.now(), notificar: 'nao',
@@ -2025,22 +2034,22 @@ function dadosProposta(o) {
 function emailProposta(o, para, link) {
   const t = totaisProposta(o.linhas, o.ivaTaxa);
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:680px;margin:0 auto">
-    ${cabecalhoEmail('Proposta ' + o.numero)}
+    ${cabecalhoEmail('Proposta ' + numOrc(o))}
     <div style="padding:16px 18px;font-size:14px">
       <p style="margin:0 0 12px">Exmos. Senhores,</p>
-      <p style="margin:0 0 12px">Enviamos a nossa proposta <b>${esc(o.numero)}</b>${o.assunto ? ` — ${esc(o.assunto)}` : ''}, no valor de <b>${esc(eurP(t.total))}</b> (${esc(notaIva(o))}), válida até ${esc(fmtData(o.validade))}.</p>
+      <p style="margin:0 0 12px">Enviamos a nossa proposta <b>${esc(numOrc(o))}</b>${o.assunto ? ` — ${esc(o.assunto)}` : ''}, no valor de <b>${esc(eurP(t.total))}</b> (${esc(notaIva(o))}), válida até ${esc(fmtData(o.validade))}.</p>
       <p style="margin:18px 0"><a href="${esc(link)}" style="background:${COR_ARPURO};color:#fff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold;display:inline-block">Ver a proposta e responder</a></p>
       <p style="margin:0 0 12px;font-size:13px;color:#475569">Na página pode consultar o detalhe, guardar em PDF e aceitar ou recusar a proposta. Se o botão não funcionar, copie este endereço para o navegador:<br><span style="word-break:break-all">${esc(link)}</span></p>
       <p style="margin:0">Com os melhores cumprimentos,<br>Arpuro Climatização</p>
       <p style="margin:18px 0 0;font-size:12px;color:#64748b">ARPURO &amp; REDEMÓVEL, LDA · NIF 503198749 · São João da Madeira<br>Para qualquer questão, responda a este email.</p>
     </div></div>`;
-  const texto = `Arpuro Climatização — proposta ${o.numero}\n\n${o.assunto || ''}\nValor: ${eurP(t.total)} (${notaIva(o)}), válida até ${fmtData(o.validade)}.\n\nVer a proposta e responder: ${link}\n\nPara qualquer questão, responda a este email.`;
-  return { tipo: 'orcamento', estado: 'Pendente', para, assunto: `Proposta ${o.numero} — ${o.assunto || o.clienteNome} — Arpuro Climatização`, html, texto, assinaturaPng: '',
-    folhaId: '', orcamentoId: o.id, folhaNumero: o.numero, criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp() };
+  const texto = `Arpuro Climatização — proposta ${numOrc(o)}\n\n${o.assunto || ''}\nValor: ${eurP(t.total)} (${notaIva(o)}), válida até ${fmtData(o.validade)}.\n\nVer a proposta e responder: ${link}\n\nPara qualquer questão, responda a este email.`;
+  return { tipo: 'orcamento', estado: 'Pendente', para, assunto: `Proposta ${numOrc(o)} — ${o.assunto || o.clienteNome} — Arpuro Climatização`, html, texto, assinaturaPng: '',
+    folhaId: '', orcamentoId: o.id, folhaNumero: numOrc(o), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp() };
 }
 function enviar() {
   const o = atual;
-  const c = abrirModal((o.estado === 'Rascunho' ? 'Enviar ' : 'Reenviar ') + o.numero, `
+  const c = abrirModal((o.estado === 'Rascunho' ? 'Enviar ' : 'Reenviar ') + numOrc(o), `
     <p style="margin-top:0">${esc(o.clienteNome)} · <b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> (${esc(notaIva(o))})</p>
     <label class="campo"><span>Email do cliente *</span><input type="text" id="eEmail" inputmode="email" value="${esc(o.clienteEmail || '')}" placeholder="email@cliente.pt"></label>
     <p class="muted" style="font-size:.85rem">O cliente recebe um email com o link para ver, guardar em PDF e aceitar ou recusar. Cópia oculta para rbastos@arpuro.pt.</p>
@@ -2105,7 +2114,7 @@ function respostaManual(aceite) {
 }
 function criarFolhaDoOrcamento() {
   const o = atual;
-  const c = abrirModal('Folha de obra para ' + o.numero, `
+  const c = abrirModal('Folha de obra para ' + numOrc(o), `
     <div class="campo"><span>Tipo *</span><div class="chips">${TIPOS.map((t) => `<label><input type="radio" name="tipo" value="${esc(t)}" ${t === 'Instalação' ? 'checked' : ''}><span>${esc(TIPO_NOME[t])}</span></label>`).join('')}</div></div>
     <p class="muted">A folha nasce «Por agendar», com a descrição do orçamento. Agende-a na Agenda › Equipa.</p>
     <div class="msg-erro" id="cErro"></div>
@@ -2115,12 +2124,12 @@ function criarFolhaDoOrcamento() {
       const sc = await getDoc(doc(db, 'clientes', o.clienteId));
       const cliente = sc.exists() ? { id: sc.id, ...sc.data() } : { id: o.clienteId, nome: o.clienteNome, nif: o.clienteNif };
       const tipo = $('input[name=tipo]:checked', c).value;
-      const descricao = `${o.assunto} (orçamento ${o.numero}${o.respostaNE ? ', NE ' + o.respostaNE : ''})\n` + o.linhas.map((l) => `- ${fmtQtd(l.qtd)} ${l.unidade || ''} ${l.descricao}`).join('\n');
+      const descricao = `${o.assunto} (orçamento ${numOrc(o)}${o.respostaNE ? ', NE ' + o.respostaNE : ''})\n` + o.linhas.map((l) => `- ${fmtQtd(l.qtd)} ${l.unidade || ''} ${l.descricao}`).join('\n');
       const oRef = doc(db, 'orcamentos', o.id);
       const id = await criarFolhaNova(cliente, {
         tipo, tecnicoUid: '', tecnicoNome: '', dataPrevista: null, morada: cliente.morada || o.morada || '', codigoPostal: cliente.codigoPostal || '', localidade: cliente.localidade || '',
         contacto: cliente.contacto || '', telefone: cliente.telefone || '', clienteEmail: o.clienteEmail || cliente.email || '', descricao: descricao.slice(0, 4900),
-        duracaoPrevista: (o.linhas.filter((l) => l.tipo === 'mo').reduce((s, l) => s + (Number(l.qtd) || 0), 0)) || 0, orcamentoId: o.id, orcamentoNumero: o.numero,
+        duracaoPrevista: (o.linhas.filter((l) => l.tipo === 'mo').reduce((s, l) => s + (Number(l.qtd) || 0), 0)) || 0, orcamentoId: o.id, orcamentoNumero: numOrc(o),
       });
       const sf = await getDoc(doc(db, 'folhas', id));
       await updateDoc(oRef, { folhaId: id, folhaNumero: sf.data().numero, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
@@ -2144,7 +2153,7 @@ async function retomarFolha(btn) {
       await runTransaction(db, async (tx) => {
         const s = await tx.get(ref);
         const d = s.data();
-        const nota = `Orçamento ${atual.numero} aceite${atual.respostaNE ? ' (NE ' + atual.respostaNE + ')' : ''}`;
+        const nota = `Orçamento ${numOrc(atual)} aceite${atual.respostaNE ? ' (NE ' + atual.respostaNE + ')' : ''}`;
         let alt;
         if (b.dataset.r === 'pecas') {
           if (d.estado !== 'Pendente') throw new Error(`A folha está «${d.estado}».`);
@@ -2160,7 +2169,7 @@ async function retomarFolha(btn) {
   }));
 }
 async function anular(btn) {
-  if (!(await confirmar(`Anular ${atual.numero}?${atual.codigo ? ' O cliente deixa de poder aceitar pela página.' : ''}`, { ok: 'Anular', perigo: true }))) return;
+  if (!(await confirmar(`Anular ${numOrc(atual)}?${atual.codigo ? ' O cliente deixa de poder aceitar pela página.' : ''}`, { ok: 'Anular', perigo: true }))) return;
   await comBotao(btn, async () => {
     try {
       const b = writeBatch(db);

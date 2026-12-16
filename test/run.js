@@ -2642,7 +2642,8 @@ teste('orçamentos: do pedido da folha ao envio (artigo, mão de obra, linha liv
     await page.click('#oGuardar');
     await page.waitForSelector('#detNumero');
     const num = (await page.textContent('#detNumero')).trim();
-    assert(/^ORC-\d{4}-000[45]$/.test(num), 'numeração ' + num);
+    assert(/^ARP-PAC-\d{4}-\d{4}$/.test(num), 'numeração como na ferramenta Arpuro Orçamentos: ' + num);
+    assert(/^ORC-\d{4}-000[45]$/.test((await page.textContent('#detRef')).trim()), 'n.º interno ao lado');
     assert((await page.textContent('#detMargem')).includes('margem'), 'margem para o Master');
     const id = new URLSearchParams(new URL(page.url()).search).get('id');
     igual((await fake(page, () => window.__fake.doc('folhas/fo027'))).orcamentoNumero, num, 'folha ligada ao orçamento');
