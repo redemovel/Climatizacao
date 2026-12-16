@@ -404,7 +404,7 @@ teste('folhas técnico: vê todas; «As minhas folhas» filtra; muda estados pel
   await page.click('#mGuardar');
   igual(await page.textContent('#mErro'), 'Indique a descrição do material.', 'valida material');
   await page.fill('#mDesc', 'Tubo de cobre 1/4"');
-  await page.fill('#mRef', 'TC14');
+  assert(!(await page.isVisible('#mRef')), 'sem referência livre fora do stock');
   await page.fill('#mQtd', '3,5'.replace(',', '.'));
   await page.selectOption('#mUn', 'm');
   await page.click('#mGuardar');

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 10:19 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 10:30 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -495,7 +495,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 10:19 UTC';
+const BUILD = '2026-12-16 10:30 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1444,10 +1444,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 10:19 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 10:30 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 10:19 UTC';
+const VERSAO_APP = '2026-12-16 10:30 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -2790,7 +2790,8 @@ function formMaterial() {
     <div id="mRes"></div>
     <div id="mEscolhido"></div>
     <label class="campo"><span>Descrição *</span><input id="mDesc" maxlength="200" placeholder="Ou escreva, se não for material do stock"></label>
-    <label class="campo"><span>Referência</span><input id="mRef" maxlength="60" placeholder="Opcional" autocomplete="off"></label>
+    <p class="muted" id="mDicaLivre" style="font-size:.85rem;margin:-6px 0 10px">Fora do stock: escreva tudo na descrição (ex.: «Ficha de intervenção 218095»). A referência só vem de artigos do stock.</p>
+    <label class="campo oculto" id="mRefCampo"><span>Referência</span><input id="mRef" maxlength="60" disabled autocomplete="off"></label>
     <div class="grelha-2">
       <label class="campo"><span>Quantidade *</span><input id="mQtd" type="number" inputmode="decimal" min="0" step="any"></label>
       <label class="campo"><span>Unidade</span><select id="mUn">${unidadesMaterial().map((u) => `<option>${u}</option>`).join('')}</select></label>
@@ -2835,14 +2836,14 @@ function formMaterial() {
     seriesIniciais = serie ? [serie] : [];
     $('#mRes', c).innerHTML = '';
     $('#mDesc', c).value = a.design; $('#mRef', c).value = a.ref;
-    $('#mDesc', c).disabled = true; $('#mRef', c).disabled = true;
+    $('#mDesc', c).disabled = true; $('#mRefCampo', c).classList.remove('oculto'); $('#mDicaLivre', c).classList.add('oculto');
     const un = $('#mUn', c);
     if (a.unidade && ![...un.options].some((o) => o.value === a.unidade)) un.insertAdjacentHTML('beforeend', `<option>${esc(a.unidade)}</option>`);
     if (a.unidade) un.value = a.unidade;
     un.disabled = true;
     $('#mEscolhido', c).innerHTML = `<p class="stock-info" id="mDisp">Stock ${esc(fmtQtd(a.stock))} · disponível <b>${esc(fmtQtd(disponivel(a)))} ${esc(a.unidade || '')}</b>${a.comSerie ? ' · <b>com n.º de série</b>' : ''}
       <button type="button" class="btn btn-peq" id="mOutro">Outro</button></p>`;
-    $('#mOutro', c).onclick = () => { artigo = null; $('#mEscolhido', c).innerHTML = ''; ['#mDesc', '#mRef', '#mUn'].forEach((k) => { $(k, c).disabled = false; }); $('#mDesc', c).value = ''; $('#mRef', c).value = ''; desenharSeries(); };
+    $('#mOutro', c).onclick = () => { artigo = null; $('#mEscolhido', c).innerHTML = ''; ['#mDesc', '#mUn'].forEach((k) => { $(k, c).disabled = false; }); $('#mDesc', c).value = ''; $('#mRef', c).value = ''; $('#mRefCampo', c).classList.add('oculto'); $('#mDicaLivre', c).classList.remove('oculto'); desenharSeries(); };
     if (serie) $('#mQtd', c).value = 1;
     desenharSeries();
     $('#mQtd', c).focus();
@@ -2888,7 +2889,8 @@ function formMaterial() {
       if (series.length !== qtd || series.some((x) => x.length < 3)) return erro('Indique o n.º de série de cada unidade.');
       if (new Set(series.map(idSerie)).size !== series.length) return erro('Há números de série repetidos.');
     }
-    const base = { descricao, ref: $('#mRef', c).value.trim(), unidade: $('#mUn', c).value, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
+    // referência só de artigos do stock: material fora do stock leva tudo na descrição (no PHC vai sem referência)
+    const base = { descricao, ref: artigo ? artigo.ref : '', unidade: $('#mUn', c).value, uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() };
     if (artigo) base.artigoId = artigo.id;
     // equipamentos: uma linha por n.º de série (o PHC só aceita um n.º de série por linha na fatura); sem n.º de série: uma linha com o total
     const novos = series.length ? series.map((sr) => ({ id: novoIdItem(), ...base, qtd: 1, series: [sr] })) : [{ id: novoIdItem(), ...base, qtd }];
