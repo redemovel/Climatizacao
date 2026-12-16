@@ -56,20 +56,62 @@ async function pedirPorEmail(lista, cli, depois) {
     if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(para)) { $('#pnErro', c).textContent = 'Indique um email válido.'; return; }
     comBotao($('#pnOk', c), async () => {
       try {
+        // nenhuma destas FO pode estar já noutro pedido à espera de confirmação
+        const ab = (await getDocs(query(collection(db, 'pedidosNE'), where('estado', '==', 'A validar'), limit(50)))).docs.map((d) => d.data());
+        const dup = ok.filter((f) => ab.some((x) => (x.folhaIds || []).includes(f.id)));
+        if (dup.length) { $('#pnErro', c).textContent = `${dup.map((f) => nFO(f.numero)).join(', ')} já estão num pedido à espera de confirmação do PHC.`; return; }
         const codigo = novoCodigoLink();
         const link = linkEncomenda(codigo);
-        const b = writeBatch(db);
-        b.set(doc(db, 'pedidosNE', codigo), { ...p, data: Timestamp.now(), folhaIds: ok.map((f) => f.id), para, estado: 'Enviado', notificar: 'nao', criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
-        b.set(doc(collection(db, 'emails')), emailPedidoNE(p, para, link, codigo));
-        await b.commit();
+        const em = emailPedidoNE(p, para, link, codigo);
+        // Travão: o pedido fica «A validar»; a PontePHC grava primeiro no PHC o que mudou na plataforma, volta a ler cada FO do PHC
+        // e só envia o email se os valores forem iguais aos desta pré-visualização (senão: «Recusado», com o motivo).
+        await setDoc(doc(db, 'pedidosNE', codigo), { ...p, data: Timestamp.now(), folhaIds: ok.map((f) => f.id), para, estado: 'A validar', notificar: 'nao',
+          email: { assunto: em.assunto, html: em.html, texto: em.texto }, criadoEm: serverTimestamp(), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email });
         tocarCampainha();
-        fecharModal();
-        const env = lista.filter((f) => ok.some((x) => x.id === f.id));
-        await mudarFolhas(env, 'Aguarda NE', { nePedidaEm: Timestamp.now(), nePedidaPor: 'email', nePedidaPara: para }, `Pedido de NE enviado para ${para} (${env.length} FO).`);
-        if (depois) await depois();
+        await esperarValidacaoNE(c, codigo, lista.filter((f) => ok.some((x) => x.id === f.id)), para, depois);
       } catch (e) { $('#pnErro', c).textContent = erroFirebase(e); }
     });
   };
+}
+// Espera pela PontePHC (até 3 min). Enviado → folhas «Aguarda NE»; Recusado → motivo; sem resposta → fica a aguardar
+// (a Faturação passa as folhas a «Aguarda NE» quando o pedido aparecer como enviado).
+function esperarValidacaoNE(c, codigo, env, para, depois) {
+  c.innerHTML = `<div class="vazio" id="pnEspera"><b>A confirmar os valores com o PHC…</b><br><span class="muted">A PontePHC grava no PHC as últimas alterações, volta a ler as FO e só envia o email se os valores forem iguais aos da pré-visualização. Normalmente demora menos de 1 minuto.</span></div>
+    <div class="acoes"><button class="btn" data-fechar>Fechar</button></div>`;
+  return new Promise((resolve) => {
+    let feito = false;
+    const fim = async (html) => { if (feito) return; feito = true; clearTimeout(tm); par(); if (html && c.isConnected) c.innerHTML = html; resolve(); };
+    const tm = setTimeout(() => fim(`<div class="aviso-concl" id="pnSemResposta"><b>A PontePHC ainda não respondeu.</b> O pedido fica à espera: é enviado quando a ponte confirmar os valores
+      (as folhas passam a «Aguarda NE» quando abrir a Faturação). Se os valores tiverem mudado, aparece em Faturação › Pedir NE como recusado.</div><div class="acoes"><button class="btn" data-fechar>Fechar</button></div>`), 180000);
+    const par = onSnapshot(doc(db, 'pedidosNE', codigo), async (s) => {
+      const d = s.data() || {};
+      if (d.estado === 'Enviado') {
+        await fim();
+        if (c.isConnected) fecharModal();
+        await mudarFolhas(env, 'Aguarda NE', { nePedidaEm: Timestamp.now(), nePedidaPor: 'email', nePedidaPara: para }, `Valores confirmados com o PHC: pedido de NE enviado para ${para} (${env.length} FO).`);
+        if (depois) await depois();
+      } else if (d.estado === 'Recusado') {
+        if (feito) return;
+        try { await deleteDoc(doc(db, 'pedidosNE', codigo)); } catch (e) { /* fica na lista para dispensar */ }
+        await fim(`<div class="msg-erro" id="pnRecusado"><b>Não foi enviado:</b> os valores no PHC não são os da pré-visualização.<br>${esc(d.validacao || '').replace(/\n/g, '<br>')}</div>
+          <p class="muted">Os valores da plataforma já foram atualizados com os do PHC. Abra de novo «Pedir NE por email», confira e envie.</p>
+          <div class="acoes"><button class="btn" data-fechar>Fechar</button></div>`);
+        if (depois) await depois();
+      }
+    }, () => {});
+  });
+}
+// Pedidos que a ponte confirmou enquanto a página estava fechada: folhas ainda «Revista» → «Aguarda NE»
+async function acertarPedidosEnviados(pedidos, folhasRevistas) {
+  let n = 0;
+  for (const p of pedidos) {
+    if (p.estado !== 'Enviado') continue;
+    const l = folhasRevistas.filter((f) => (p.folhaIds || []).includes(f.id));
+    if (!l.length) continue;
+    await mudarFolhas(l, 'Aguarda NE', { nePedidaEm: p.enviadoEm || Timestamp.now(), nePedidaPor: 'email', nePedidaPara: p.para || '' }, '');
+    n += l.length;
+  }
+  return n;
 }
 function emailPedidoNE(p, para, link, codigo) {
   const nums = p.folhas.map((f) => nFO(f.numero)).join(', ');

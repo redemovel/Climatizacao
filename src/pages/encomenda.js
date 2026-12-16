@@ -12,6 +12,7 @@ async function carregarPedido() {
     const s = await getDoc(doc(db, 'pedidosNE', codigo));
     if (!s.exists()) { box.innerHTML = '<div class="vazio">Este pedido não existe ou foi retirado.</div>'; return; }
     ped = s.data();
+    if (['A validar', 'Recusado'].includes(ped.estado)) { box.innerHTML = '<div class="vazio">Este pedido ainda não está disponível. Tente de novo daqui a alguns minutos.</div>'; return; }
     render();
     if (!ped.vistoEm) updateDoc(doc(db, 'pedidosNE', codigo), { vistoEm: serverTimestamp() }).catch(() => {});
   } catch (e) { box.innerHTML = `<div class="vazio">Não foi possível abrir o pedido (${esc(erroFirebase(e))}).</div>`; }

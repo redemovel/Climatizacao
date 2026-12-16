@@ -5354,6 +5354,7 @@ class Motor
         CicloPropostas();
         CicloPedidosNE();
         CicloEscritaTeste(false);
+        CicloValidarNE();
         CicloDuracoes(false);
     }
 
@@ -5836,6 +5837,108 @@ class Motor
     }
 
     // ---- respostas dos clientes às propostas (página pública): passa a resposta para o orçamento e avisa por email
+    // ---- Travão dos pedidos de NE (pedidosNE estado «A validar», criados pelo Master na plataforma):
+    // 1) grava já no PHC as alterações pendentes da plataforma; 2) volta a ler cada FO do PHC; 3) só se as linhas e o total forem iguais
+    // aos da pré-visualização é que o email segue (emails/ne-<código>) e o pedido passa a «Enviado»; senão «Recusado» com o motivo.
+    // Em qualquer caso os valores do PHC são regravados em folhas/{id}/privado/phc, para a próxima pré-visualização já estar certa.
+    static string Txt(object o) { return o == null ? "" : Convert.ToString(o, CultureInfo.InvariantCulture).Trim(); }
+    static decimal Dec(object o) { if (o is decimal) return (decimal)o; decimal d; return decimal.TryParse(Txt(o), NumberStyles.Any, CultureInfo.InvariantCulture, out d) ? d : 0m; }
+    public int CicloValidarNE()
+    {
+        if (cfg.Simular) return 0;
+        int n = 0;
+        try
+        {
+            if (fs == null) fs = new Firestore(cfg);
+            List<KeyValuePair<string, Dictionary<string, object>>> l = fs.Consultar("pedidosNE", "estado", "A validar", 10);
+            if (l.Count == 0) return 0;
+            PhcSql sql = FonteFolhas as PhcSql;
+            if (sql == null) { Log.Erro("Pedidos de NE: so funciona com o SQL do PHC."); return 0; }
+            proxEscritaTeste = DateTime.MinValue;
+            CicloEscritaTeste(false);   // alterações da plataforma ainda por gravar no PHC: já
+            bool prod = cfg.Get("EscreverProducao", "0") == "1";
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in l)
+            {
+                Dictionary<string, object> c = new Dictionary<string, object>();
+                foreach (KeyValuePair<string, object> x in kv.Value) c[x.Key] = EscritaTeste.FS(x.Value);
+                List<string> erros = new List<string>();
+                List<Documento> priv = new List<Documento>();
+                List<object> fl = (c.ContainsKey("folhas") ? c["folhas"] : null) as List<object> ?? new List<object>();
+                List<string> ids = new List<string>();
+                foreach (object o in fl) { Dictionary<string, object> fm = o as Dictionary<string, object>; if (fm != null) ids.Add(Txt(fm.ContainsKey("id") ? fm["id"] : null)); }
+                Dictionary<string, Dictionary<string, object>> folhas = ids.Count > 0 ? fs.LerVarios("folhas", ids) : new Dictionary<string, Dictionary<string, object>>();
+                foreach (object o in fl)
+                {
+                    Dictionary<string, object> fm = o as Dictionary<string, object>;
+                    if (fm == null) continue;
+                    string id = Txt(fm.ContainsKey("id") ? fm["id"] : null), num = Txt(fm.ContainsKey("numero") ? fm["numero"] : null);
+                    string rot = "FO " + Regex.Replace(num, @"^FO-\d{4}-0*", "");
+                    // alterações da plataforma ainda não gravadas no PHC
+                    Dictionary<string, object> fr;
+                    if (folhas.TryGetValue(id, out fr))
+                    {
+                        Dictionary<string, object> f = new Dictionary<string, object>();
+                        foreach (KeyValuePair<string, object> x in fr) f[x.Key] = EscritaTeste.FS(x.Value);
+                        DateTime? at = f.ContainsKey("atualizadoEm") ? f["atualizadoEm"] as DateTime? : null;
+                        Dictionary<string, object> mp = f.ContainsKey(prod ? "phc" : "phcTeste") ? f[prod ? "phc" : "phcTeste"] as Dictionary<string, object> : null;
+                        DateTime? em = mp != null && mp.ContainsKey("em") ? mp["em"] as DateTime? : null;
+                        string por = f.ContainsKey("atualizadoPor") ? Txt(f["atualizadoPor"]) : "";
+                        if (por != "phc" && at.HasValue && (!em.HasValue || at.Value > em.Value.AddSeconds(5)) && (mp != null || !id.StartsWith("phc-")))
+                            erros.Add(rot + ": tem alteracoes na plataforma ainda nao gravadas no PHC. Tente daqui a 1 minuto.");
+                    }
+                    Match m = Regex.Match(num, @"(\d{4})-0*(\d+)$");
+                    if (!m.Success) { erros.Add(rot + ": numero invalido."); continue; }
+                    List<FolhaPHC> r;
+                    sql.SoNumero = long.Parse(m.Groups[2].Value); sql.SoAno = int.Parse(m.Groups[1].Value);
+                    try { r = sql.FolhasSeguintes(new Marca(), 1); } finally { sql.SoNumero = 0; }
+                    if (r.Count == 0) { erros.Add(rot + ": nao encontrada no PHC."); continue; }
+                    FolhaPHC fp = r[0];
+                    Documento pv = Privado(fp); pv.Id = id + "/privado/phc"; priv.Add(pv);
+                    if (fp.Fechada) erros.Add(rot + ": ja esta fechada (faturada) no PHC.");
+                    decimal tot = Dec(fm.ContainsKey("total") ? fm["total"] : null);
+                    List<object> lin = (fm.ContainsKey("linhas") ? fm["linhas"] : null) as List<object> ?? new List<object>();
+                    bool igual = Math.Round(fp.TotalVenda, 2) == Math.Round(tot, 2) && fp.Linhas.Count == lin.Count;
+                    for (int i = 0; igual && i < lin.Count; i++)
+                    {
+                        Dictionary<string, object> a = lin[i] as Dictionary<string, object> ?? new Dictionary<string, object>();
+                        LinhaPHC b = fp.Linhas[i];
+                        igual = Txt(a.ContainsKey("ref") ? a["ref"] : null) == (b.Ref ?? "").Trim()
+                             && Math.Round(Dec(a.ContainsKey("qtd") ? a["qtd"] : null), 3) == Math.Round(b.Qtd, 3)
+                             && Math.Round(Dec(a.ContainsKey("total") ? a["total"] : null), 2) == Math.Round(b.Total, 2);
+                    }
+                    if (!igual) erros.Add(rot + ": no PHC o total e " + fp.TotalVenda.ToString("0.00", CultureInfo.GetCultureInfo("pt-PT")) + " EUR com " + fp.Linhas.Count + " linhas (na pre-visualizacao era "
+                        + tot.ToString("0.00", CultureInfo.GetCultureInfo("pt-PT")) + " EUR com " + lin.Count + " linhas).");
+                }
+                if (priv.Count > 0) fs.Gravar("folhas", priv);
+                Documento p = new Documento { Id = kv.Key };
+                if (erros.Count == 0)
+                {
+                    Dictionary<string, object> em = (c.ContainsKey("email") ? c["email"] : null) as Dictionary<string, object> ?? new Dictionary<string, object>();
+                    Documento e = new Documento { Id = "ne-" + kv.Key };
+                    e.Texto("tipo", "pedidoNE"); e.Texto("estado", "Pendente"); e.Texto("para", Txt(c.ContainsKey("para") ? c["para"] : null));
+                    e.Texto("assunto", Txt(em.ContainsKey("assunto") ? em["assunto"] : null)); e.Texto("html", Txt(em.ContainsKey("html") ? em["html"] : null));
+                    e.Texto("texto", Txt(em.ContainsKey("texto") ? em["texto"] : null)); e.Texto("assinaturaPng", ""); e.Texto("folhaId", ""); e.Texto("pedidoNE", kv.Key);
+                    e.Texto("criadoPor", Txt(c.ContainsKey("criadoPor") ? c["criadoPor"] : null)); e.Data("criadoEm", DateTime.Now);
+                    fs.Gravar("emails", new List<Documento> { e });
+                    p.Texto("estado", "Enviado"); p.Data("enviadoEm", DateTime.Now); p.Texto("validacao", "");
+                    Log.Info("Pedido de NE " + kv.Key.Substring(0, 6) + "...: valores confirmados com o PHC; email para " + Txt(c.ContainsKey("para") ? c["para"] : null) + ".");
+                }
+                else
+                {
+                    p.Texto("estado", "Recusado"); p.Texto("validacao", string.Join("\n", erros.ToArray()));
+                    Log.Info("Pedido de NE " + kv.Key.Substring(0, 6) + "... recusado: " + string.Join(" | ", erros.ToArray()));
+                }
+                p.Data("validadoEm", DateTime.Now);
+                fs.Gravar("pedidosNE", new List<Documento> { p });
+                ContarEscritas(2 + priv.Count);
+                n++;
+            }
+            if (n > 0) CicloEmails();
+        }
+        catch (Exception e) { Log.Erro("Falha ao validar pedidos de NE: " + e.Message); }
+        return n;
+    }
+
     // ---- pedidos de nota de encomenda: o cliente respondeu pelo link (pedidosNE notificar = 'sim') -> email ao Master.
     // O n.º e o documento passam para as folhas quando o Master abre a Faturação (a plataforma faz isso).
     public int CicloPedidosNE()
@@ -6353,8 +6456,8 @@ class Servico : ServiceBase
                             proxCampainha = agora.AddSeconds(horario ? m.CampainhaSegundos : m.CampainhaForaSegundos);
                             if (m.TocouCampainha())
                             {
-                                if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); }
-                                else { m.CicloGuiasRapido(); m.CicloEmails(); m.CicloAvisos(); }
+                                if (m.HaPedidoSincronizar()) { m.CicloCompleto(true); m.ConcluirPedido(); m.CicloValidarNE(); }
+                                else { m.CicloGuiasRapido(); m.CicloValidarNE(); m.CicloEmails(); m.CicloAvisos(); }
                             }
                         }
                         if (agora >= proxPropostas) { proxPropostas = agora.AddMinutes(horario ? 2 : 5); m.CicloPropostas(); m.CicloPedidosNE(); }

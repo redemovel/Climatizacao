@@ -113,3 +113,8 @@ MAO DE OBRA (16/12/2026)
   PontePHC.exe /corrigir-mo           lista as folhas afetadas (nada e alterado)
   PontePHC.exe /corrigir-mo aplicar   reescreve no PHC as linhas de servico das que ainda estao abertas
   Folhas com NE ja pedida (Aguarda NE) ou faturadas: a ponte nunca mexe nas linhas (valores) no PHC, so no estado.
+
+PEDIDOS DE NE (travao, 16/12/2026)
+  O pedido de NE feito na plataforma fica "A validar". Ao tocar a campainha, a ponte grava ja no PHC as alteracoes
+  pendentes, volta a ler cada FO do PHC e so envia o email se os valores forem iguais aos da pre-visualizacao.
+  Senao o pedido fica "Recusado" com o motivo (e os valores do PHC sao regravados na plataforma).

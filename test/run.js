@@ -2900,14 +2900,33 @@ teste('pedido de NE por email: escolher folhas, valores do PHC, link; o cliente 
   for (const t of ['81,25', '70,00', '11,25', 'Filtro de exemplo', 'Total s/IVA']) assert(prev.includes(t), 'pré-visualização: ' + t);
   await page.fill('#pnEmail', 'compras@exemplo.pt');
   await captura(page, 'faturacao-pedido-ne-414');
+  // travão: o pedido fica «A validar» até a PontePHC confirmar os valores com o PHC (aqui simulada)
+  const codPed = async () => Object.keys(await fake(page, () => window.__fake.db())).filter((k) => /^pedidosNE\/[^/]+$/.test(k)).map((k) => k.split('/')[1]);
   await page.click('#pnOk');
-  await page.waitForFunction(() => document.querySelector('#nAguarda').textContent === '3');
-  const db = await fake(page, () => window.__fake.db());
-  const cod = Object.keys(db).find((k) => k.startsWith('pedidosNE/')).split('/')[1];
+  await page.waitForSelector('#pnEspera');
+  let [c1] = await codPed();
+  igual((await fake(page, (k) => window.__fake.doc('pedidosNE/' + k), c1)).estado, 'A validar', 'à espera da ponte');
+  assert(!Object.values(await fake(page, () => window.__fake.db())).some((x) => x && x.tipo === 'pedidoNE'), 'o email não sai da app');
+  // 1.º: a ponte recusa (valores mudaram no PHC)
+  await fake(page, (k) => { const d = window.__fake.db()['pedidosNE/' + k]; window.__fake.set('pedidosNE/' + k, { ...d, estado: 'Recusado', validacao: 'FO 901: no PHC o total é 90,00 € (na pré-visualização era 81,25 €)' }); }, c1);
+  await page.waitForSelector('#pnRecusado:has-text("90,00")');
+  igual((await fake(page, () => window.__fake.doc('folhas/fr1'))).estado, 'Revista', 'recusado: a folha fica');
+  igual((await codPed()).length, 0, 'pedido recusado apagado');
+  await page.click('.modal [data-fechar]');
+  // 2.º: a ponte confirma e envia
+  await page.waitForSelector('[data-acao="pediremail"]');
+  await page.uncheck('[data-sel="fr4"]');
+  await page.click('[data-acao="pediremail"]');
+  await page.waitForSelector('#pnOk');
+  await page.fill('#pnEmail', 'compras@exemplo.pt');
+  await page.click('#pnOk');
+  await page.waitForSelector('#pnEspera');
+  const [cod] = await codPed();
   const ped = await fake(page, (k) => window.__fake.doc('pedidosNE/' + k), cod);
-  igual(ped.folhaIds.join(), 'fr1', 'só a escolhida com valores'); igual(ped.total, 81.25, 'total do PHC'); igual(ped.estado, 'Enviado', 'enviado');
-  const em = Object.values(db).find((x) => x && x.tipo === 'pedidoNE');
-  assert(em && em.para === 'compras@exemplo.pt' && em.html.includes('encomenda.html?c=' + cod) && em.html.includes('81,25'), 'email com link e valores');
+  igual(ped.folhaIds.join(), 'fr1', 'só a escolhida com valores'); igual(ped.total, 81.25, 'total do PHC');
+  assert(ped.email.html.includes('encomenda.html?c=' + cod) && ped.email.html.includes('81,25'), 'email (para a ponte) com link e valores');
+  await fake(page, (k) => { const d = window.__fake.db()['pedidosNE/' + k]; window.__fake.set('pedidosNE/' + k, { ...d, estado: 'Enviado' }); }, cod);
+  await page.waitForFunction(() => document.querySelector('#nAguarda').textContent === '3');
   const fr1 = await fake(page, () => window.__fake.doc('folhas/fr1'));
   igual(fr1.estado, 'Aguarda NE', 'fr1 aguarda NE');
   assert(!JSON.stringify(fr1).includes(cod), 'o código do link não fica na folha');

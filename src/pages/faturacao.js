@@ -34,7 +34,8 @@ async function carregar() {
     folhas = { rever, revista, aguarda };
     await lerClientes();
     if (await aplicarRespostasNE()) return carregar();
-    try { pedidos = (await getDocs(query(collection(db, 'pedidosNE'), where('estado', '==', 'Enviado'), limit(100)))).docs.map((d) => ({ codigo: d.id, ...d.data() })); } catch (e) { pedidos = []; }
+    try { pedidos = (await getDocs(query(collection(db, 'pedidosNE'), where('estado', 'in', ['Enviado', 'A validar', 'Recusado']), limit(100)))).docs.map((d) => ({ codigo: d.id, ...d.data() })); } catch (e) { pedidos = []; }
+    if (await acertarPedidosEnviados(pedidos, folhas.revista)) return carregar();
     render();
   } catch (e) { $('#conteudo').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
@@ -145,15 +146,19 @@ function render() {
     aguarda: 'À espera da nota de encomenda do cliente. Ao recebê-la, registe o n.º (pode cobrir várias folhas).',
     faturar: 'Prontas a faturar no PHC: revistas de clientes sem exigência de NE, ou com a NE já registada.',
   }[sep];
+  const pend = sep === 'pedir' ? pedidos.filter((p) => p.estado !== 'Enviado') : [];
+  const avisoPed = pend.map((p) => `<div class="${p.estado === 'Recusado' ? 'msg-erro' : 'aviso-concl'}" style="margin-bottom:8px" data-ped="${esc(p.codigo)}">
+      <b>${esc(p.clienteNome)}</b> · ${esc((p.folhas || []).map((f) => nFO(f.numero)).join(', '))}: ${p.estado === 'A validar' ? 'pedido de NE à espera da confirmação dos valores pelo PHC (PontePHC).' : 'pedido NÃO enviado — ' + esc(p.validacao || 'valores diferentes no PHC')}
+      <button class="btn btn-peq" data-acao="dispensar" data-cod="${esc(p.codigo)}">${p.estado === 'A validar' ? 'Cancelar pedido' : 'Dispensar'}</button></div>`).join('');
   const btMais = mais(sep) ? '<div class="acoes" style="justify-content:center"><button class="btn" id="btnMais">Carregar mais</button></div>' : '';
-  if (!l.length) { $('#conteudo').innerHTML = `<p class="muted">${esc(ajuda)}</p><div class="vazio">Nada nesta fase${antigas ? '' : ' (sem contar as anteriores à plataforma)'}.</div>${btMais}`; if ($('#btnMais')) $('#btnMais').onclick = () => carregarMais($('#btnMais')); return; }
+  if (!l.length) { $('#conteudo').innerHTML = avisoPed + `<p class="muted">${esc(ajuda)}</p><div class="vazio">Nada nesta fase${antigas ? '' : ' (sem contar as anteriores à plataforma)'}.</div>${btMais}`; if ($('#btnMais')) $('#btnMais').onclick = () => carregarMais($('#btnMais')); return; }
   const bt = {
     rever: (f) => `<button class="btn btn-peq btn-primario" data-acao="revista" data-id="${esc(f.id)}">Revista ✓</button>`,
     pedir: () => '',
     aguarda: (f) => `<button class="btn btn-peq" data-acao="porpedir" data-id="${esc(f.id)}" title="NE marcada como pedida por engano">Voltar a por pedir</button>`,
     faturar: (f) => `<button class="btn btn-peq" data-acao="faturada" data-id="${esc(f.id)}">Faturada</button>`,
   }[sep];
-  $('#conteudo').innerHTML = `<p class="muted" style="margin-top:0">${esc(ajuda)} Mais recentes primeiro.</p>` + porCliente(l).map((grupo) => {
+  $('#conteudo').innerHTML = avisoPed + `<p class="muted" style="margin-top:0">${esc(ajuda)} Mais recentes primeiro.</p>` + porCliente(l).map((grupo) => {
     const c = grupo[0];
     const tot = valores ? grupo.reduce((s, f) => s + (Number(valores[f.id]) || 0), 0) : null;
     const cab = sep === 'pedir' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn btn-peq btn-primario" data-acao="pediremail" data-cli="${esc(c.clienteId)}">Pedir NE por email</button><button class="btn btn-peq" data-acao="pedir" data-cli="${esc(c.clienteId)}">Sem email</button></div>`
@@ -184,6 +189,7 @@ $('#conteudo').addEventListener('click', (ev) => {
   if (a === 'revista') comBotao(b, () => mudar([todas.find((f) => f.id === b.dataset.id)], 'Revista', {}, 'Folha marcada como revista.'));
   if (a === 'faturada') faturar(todas.find((f) => f.id === b.dataset.id), b);
   if (a === 'verne') verNE(b.dataset.id, b);
+  if (a === 'dispensar') comBotao(b, async () => { try { await deleteDoc(doc(db, 'pedidosNE', b.dataset.cod)); await carregar(); } catch (e) { toast(erroFirebase(e), 'erro'); } });
   if (a === 'pediremail') { const l = selecionadas(b.dataset.cli); if (l.length) pedirPorEmail(l, clientes[l[0].clienteId], carregar); }
   if (a === 'pedir') {
     const l = selecionadas(b.dataset.cli);

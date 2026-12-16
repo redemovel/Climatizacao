@@ -632,11 +632,20 @@ export function onSnapshot(alvo, cb, cbErro) {
   const correr = () => {
     if (!ativo) return;
     try {
-      const sn = alvo.type === 'query' || alvo.type === 'collection' ? executarConsulta(alvo.type === 'query' ? alvo : query(alvo)) : null;
-      const chave = JSON.stringify(sn ? sn.docs.map((d) => [d.id, cod(d.data())]) : null);
+      if (alvo.type !== 'query' && alvo.type !== 'collection') {   // documento
+        const db = lerDB();
+        regraLer(db, alvo.parent.path.split('/')[0], alvo.id, db[alvo.path], null);
+        const chave = JSON.stringify(db[alvo.path] || null);
+        if (chave === ultimo) return;
+        ultimo = chave; contarLeituras(1);
+        cb(snapDoc(alvo.path, db[alvo.path]));
+        return;
+      }
+      const sn = executarConsulta(alvo.type === 'query' ? alvo : query(alvo));
+      const chave = JSON.stringify(sn.docs.map((d) => [d.id, cod(d.data())]));
       if (chave === ultimo) return;
       ultimo = chave;
-      if (sn) cb(sn);
+      cb(sn);
     } catch (e) { ativo = false; ouvintes.delete(correr); if (cbErro) cbErro(e); }
   };
   ouvintes.add(correr);
@@ -680,7 +689,7 @@ window.__fake = {
   zerarLeituras: () => localStorage.setItem(LS_READS, '0'),
   emails: () => JSON.parse(localStorage.getItem('__fake_emails') || '[]'),
   // grava em bruto (sem regras) — preparar dados de teste
-  set: (p, raw) => { const db = lerDB(); db[p] = raw; gravarDB(db); },
+  set: (p, raw) => { const db = lerDB(); db[p] = raw; gravarDB(db); setTimeout(() => { for (const o of [...ouvintes]) o(); }, 0); },
   // como o utilizador com sessão, passando pelas regras (simula quem contorna o ecrã)
   lerComoUtilizador: async (p) => { const i = p.lastIndexOf('/'); return getDoc({ path: p, id: p.slice(i + 1), parent: { path: p.slice(0, i) } }); },
   escreverComoUtilizador: async (p, dados) => { const i = p.lastIndexOf('/'); commit([{ tipo: 'set', ref: { path: p, id: p.slice(i + 1) }, dados }]); },
