@@ -1848,7 +1848,14 @@ partial class EscritaTeste
                 if (refa != "")
                 {
                     Artigo a = LerArtigo(p, refa);
-                    if (!a.Existe) { x.Avisos.Add("Material " + refa + " nao existe no PHC: vai como linha sem referencia."); ln.Ref = ""; }
+                    if (!a.Existe)
+                    {
+                        // referência que não é artigo do PHC (ex.: n.º de uma ficha): não se perde, vai na designação
+                        x.Avisos.Add("Material " + refa + " nao existe no PHC: vai como linha sem referencia, com " + refa + " na designacao.");
+                        ln.Ref = "";
+                        if (ln.Design.IndexOf(refa, StringComparison.OrdinalIgnoreCase) < 0) ln.Design = (ln.Design + " " + refa).Trim();
+                        if (ln.Design.Length > 60) ln.Design = ln.Design.Substring(0, 60);
+                    }
                     else { ln.Preco = a.Pvp; ln.Servico = a.Servico; if (ln.Design == "") ln.Design = a.Design; if (a.Pvp == 0) x.Avisos.Add("Material " + refa + " sem PVP no PHC."); }
                 }
                 // o PHC só aceita um n.º de série por linha na fatura: equipamentos com vários n.º de série vão numa linha cada
