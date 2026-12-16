@@ -106,3 +106,9 @@ NOTAS DE ENCOMENDA PELO LINK (Faturacao > Pedir NE por email)
   Quando o cliente envia a nota de encomenda pelo link do email, a ponte manda um email de aviso
   para EmailAvisos (ou EmailCopiaOculta) de 2 em 2 min (5 min fora do horario), junto com as propostas.
   O n.o e o documento passam para as folhas quando o Master abre a Faturacao na plataforma.
+
+MAO DE OBRA (16/12/2026)
+  Tempos do mesmo dia com o mesmo horario sao UMA equipa (preco/hora da composicao, ex.: Tecnico-Tecnico-Tecnico).
+  A deslocacao (1.a hora +20%, 2.a hora +10%) vai numa linha STDESL por dia, sobre a equipa.
+  PontePHC.exe /corrigir-mo           lista as folhas afetadas (nada e alterado)
+  PontePHC.exe /corrigir-mo aplicar   reescreve no PHC as linhas de servico das que ainda estao abertas

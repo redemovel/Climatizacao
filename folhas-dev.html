@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 10:51 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-16 11:15 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -495,7 +495,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-16 10:51 UTC';
+const BUILD = '2026-12-16 11:15 UTC';
 const PAGINA = 'folhas';
 
 const FIREBASE_CONFIG = {
@@ -1444,10 +1444,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-16 10:51 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-16 11:15 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-16 10:51 UTC';
+const VERSAO_APP = '2026-12-16 11:15 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -3046,31 +3046,74 @@ function tiposPreco(tipo) {
   if (tipo === 'Instalação') return ['Instalação', 'AT/Instalação', 'Assistência Técnica'];
   return ['Assistência Técnica', 'AT/Instalação'];
 }
-// horasAntes: horas já registadas nesse dia antes deste tempo — o acréscimo da 1.ª/2.ª hora (deslocação) é só uma vez por dia
-function valorTempo(t, tipoFolha, tabela, horasAntes = 0) {
-  const mesmaEquipa = (l) => l.tecnicos === (t.tecnicos || 1) && (l.ajudantes || 0) === (t.ajudantes || 0) && (l.aprendizes || 0) === (t.aprendizes || 0);
-  let linha = null;
-  for (const tp of tiposPreco(tipoFolha)) { linha = (tabela.linhas || []).find((l) => l.tipo === tp && mesmaEquipa(l)); if (linha) break; }
-  if (!linha) return null;
-  const p = linha.preco, h = Number(t.horas) || 0;
-  const a1 = 1 + (tabela.primeiraHora ?? 20) / 100, a2 = 1 + (tabela.segundaHora ?? 10) / 100;
-  const ov = (c, d) => Math.max(0, Math.min(horasAntes + h, d) - Math.max(horasAntes, c));
-  let v = p * (h + ov(0, 1) * (a1 - 1) + ov(1, 2) * (a2 - 1));
-  const dow = paraData(t.data).getDay();
-  const fds = dow === 0 || dow === 6;
-  if (fds) v *= 1 + (tabela.fimDeSemana ?? 100) / 100;
-  return { preco: p, valor: Math.round(v * 100) / 100, fds, composicao: linha.composicao || '' };
+// Tempos do mesmo dia com o mesmo horário (das/às) são UMA equipa: os registos de cada pessoa juntam-se e o preço/hora é o da
+// composição (ex.: Técnico-Técnico-Técnico). A deslocação (acréscimo da 1.ª e 2.ª hora) conta uma vez por dia, sobre a equipa que
+// está lá nessas horas (a contar da 1.ª hora de início do dia). Igual na PontePHC (LinhasServico).
+const minutosHora = (x) => { const m = /^(\d{1,2}):(\d{2})/.exec(x || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+function linhaTabela(tabela, tipoFolha, eq) {
+  const mesma = (l) => l.tecnicos === eq.tecnicos && (l.ajudantes || 0) === eq.ajudantes && (l.aprendizes || 0) === eq.aprendizes;
+  for (const tp of tiposPreco(tipoFolha)) { const l = (tabela.linhas || []).find((x) => x.tipo === tp && mesma(x)); if (l) return l; }
+  return null;
 }
-// valor de cada tempo, por ordem do dia (o acréscimo da 1.ª/2.ª hora conta uma vez por dia: manhã + tarde = 1 deslocação)
-function valoresTempos(tempos, tipoFolha, tabela) {
-  const ordem = (tempos || []).map((t, i) => ({ t, i })).sort((x, y) => (paraData(x.t.data) - paraData(y.t.data)) || String(x.t.inicio || '').localeCompare(String(y.t.inicio || '')));
-  const antes = {}, r = [];
-  for (const { t, i } of ordem) {
+function gruposTempos(tempos) {
+  const g = new Map();
+  (tempos || []).forEach((t, i) => {
+    const h = Number(t.horas) || 0;
+    if (h <= 0) return;
     const dia = isoLocal(paraData(t.data));
-    r[i] = valorTempo(t, tipoFolha, tabela, antes[dia] || 0);
-    antes[dia] = (antes[dia] || 0) + (Number(t.horas) || 0);
+    const ini = minutosHora(t.inicio), fim = minutosHora(t.fim);
+    const k = ini != null && fim != null ? `${dia}|${t.inicio}|${t.fim}` : `${dia}|#${i}`;
+    if (!g.has(k)) g.set(k, { dia, data: t.data, horas: h, ini, fim, tempos: [], pessoas: new Map(), soma: { tecnicos: 0, ajudantes: 0, aprendizes: 0 }, semEquipa: false });
+    const x = g.get(k);
+    x.tempos.push(i);
+    if ((t.equipa || []).length) for (const p of t.equipa) { if (!x.pessoas.has(p.id || p.nome)) x.pessoas.set(p.id || p.nome, p); }
+    else { x.semEquipa = true; x.soma.tecnicos += t.tecnicos || 1; x.soma.ajudantes += t.ajudantes || 0; x.soma.aprendizes += t.aprendizes || 0; }
+  });
+  for (const x of g.values()) {
+    const c = contarFuncoes([...x.pessoas.values()]);
+    x.equipa = { tecnicos: c.tecnicos + x.soma.tecnicos, ajudantes: c.ajudantes + x.soma.ajudantes, aprendizes: c.aprendizes + x.soma.aprendizes };
+    if (!x.equipa.tecnicos && !x.equipa.ajudantes && !x.equipa.aprendizes) x.equipa.tecnicos = 1;
   }
-  return r;
+  return [...g.values()].sort((a, b) => a.dia.localeCompare(b.dia) || (a.ini ?? 9999) - (b.ini ?? 9999));
+}
+// → { grupos: [{dia, data, horas, equipa, composicao, preco, valor, tempos[]}], dias: [{dia, data, deslocacao, fds, fdsValor}], total, falta }
+function calcularMO(tempos, tipoFolha, tabela) {
+  const a1 = (tabela.primeiraHora ?? 20) / 100, a2 = (tabela.segundaHora ?? 10) / 100, pf = (tabela.fimDeSemana ?? 100) / 100;
+  const grupos = gruposTempos(tempos), dias = new Map();
+  let falta = false;
+  const ov = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+  for (const x of grupos) {
+    const l = linhaTabela(tabela, tipoFolha, x.equipa);
+    x.preco = l ? l.preco : null;
+    x.composicao = l ? l.composicao || '' : `${x.equipa.tecnicos} téc.${x.equipa.ajudantes ? ' + ' + x.equipa.ajudantes + ' aj.' : ''}${x.equipa.aprendizes ? ' + ' + x.equipa.aprendizes + ' apr.' : ''}`;
+    if (!l) falta = true;
+    x.valor = l ? Math.round(l.preco * x.horas * 100) / 100 : 0;
+    if (!dias.has(x.dia)) dias.set(x.dia, { dia: x.dia, data: x.data, inicio: null, seq: 0, desl: 0, base: 0 });
+    const d = dias.get(x.dia);
+    if (x.ini != null && d.inicio == null) d.inicio = x.ini;   // grupos ordenados: o 1.º com hora marca o início do dia
+  }
+  for (const x of grupos) {
+    const d = dias.get(x.dia);
+    let o1, o2;
+    if (x.ini != null && x.fim != null && d.inicio != null) {
+      const ini = x.ini, fim = x.fim > x.ini ? x.fim : x.ini + x.horas * 60;
+      o1 = ov(ini, fim, d.inicio, d.inicio + 60) / 60; o2 = ov(ini, fim, d.inicio + 60, d.inicio + 120) / 60;
+    } else if (d.inicio == null) {   // dia sem horas: os registos seguem-se uns aos outros
+      o1 = ov(d.seq, d.seq + x.horas, 0, 1); o2 = ov(d.seq, d.seq + x.horas, 1, 2); d.seq += x.horas;
+    } else { o1 = 0; o2 = 0; }
+    if (x.preco != null) { d.desl += x.preco * (o1 * a1 + o2 * a2); d.base += x.valor; }
+  }
+  let total = 0;
+  const ld = [...dias.values()].map((d) => {
+    const deslocacao = Math.round(d.desl * 100) / 100;
+    const dow = new Date(d.dia + 'T12:00:00').getDay();
+    const fds = dow === 0 || dow === 6;
+    const fdsValor = fds ? Math.round((d.base + d.desl) * pf * 100) / 100 : 0;
+    return { dia: d.dia, data: d.data, deslocacao, fds, fdsValor };
+  });
+  for (const x of grupos) total += x.valor;
+  for (const d of ld) total += d.deslocacao + d.fdsValor;
+  return { grupos, dias: ld, total: Math.round(total * 100) / 100, falta };
 }
 let tabelaPrecosCache = null;
 async function mostrarValorMO() {
@@ -3080,23 +3123,21 @@ async function mostrarValorMO() {
     const tab = tabelaPrecosCache;
     if (!$('#valorMO')) return;
     if (!(tab.linhas || []).length) { $('#valorMO').innerHTML = '<p class="muted" style="margin:0">Falta a tabela de preço/hora (Utilizadores › Preço/hora).</p>'; return; }
-    let total = 0, falta = false;
-    const vals = valoresTempos(atual.tempos, atual.tipo, tab);
-    const linhas = (atual.tempos || []).map((t, i) => {
-      const r = vals[i];
-      if (!r) { falta = true; return `<li><span>${esc(fmtData(t.data))}</span><span>${esc(equipaTexto(t))}</span><b class="muted">sem preço</b></li>`; }
-      total += r.valor;
-      return `<li><span>${esc(fmtData(t.data))}${r.fds ? ' (fim de semana)' : ''}</span><span>${esc(fmtHoras(t.horas))} · ${esc(r.composicao)} · ${esc(eur(r.preco))}/h</span><b>${esc(eur(r.valor))}</b></li>`;
-    }).join('');
+    const mo = calcularMO(atual.tempos, atual.tipo, tab);
+    const total = mo.total, falta = mo.falta;
+    const porDia = (d) => mo.grupos.filter((x) => x.dia === d.dia).map((x) => `<li><span>${esc(fmtData(x.data))}</span><span>${esc(fmtHoras(x.horas))} · ${esc(x.composicao)}${x.preco != null ? ' · ' + esc(eur(x.preco)) + '/h' : ''}</span>${x.preco != null ? `<b>${esc(eur(x.valor))}</b>` : '<b class="muted">sem preço</b>'}</li>`).join('')
+      + (d.deslocacao ? `<li><span>${esc(fmtData(d.data))}</span><span>Deslocação (1.ª e 2.ª hora)</span><b>${esc(eur(d.deslocacao))}</b></li>` : '')
+      + (d.fdsValor ? `<li><span>${esc(fmtData(d.data))}</span><span>Fim de semana</span><b>${esc(eur(d.fdsValor))}</b></li>` : '');
+    const linhas = mo.dias.map(porDia).join('');
     $('#valorMO').innerHTML = `<h3>Valor da mão de obra <span class="muted" style="font-weight:400">· só o Master vê</span></h3><ul class="hist">${linhas}</ul>
       <p style="text-align:right;margin:8px 0 0"><b id="totalMO">Total: ${esc(eur(total))}</b> <span class="muted">s/IVA</span></p>
-      <p class="muted" style="margin:4px 0 0">1.ª hora +${esc(String(tab.primeiraHora ?? 20))}%, 2.ª hora +${esc(String(tab.segundaHora ?? 10))}%, fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>`;
+      <p class="muted" style="margin:4px 0 0">Registos do mesmo dia com o mesmo horário contam como uma equipa. Deslocação (uma vez por dia, sobre a equipa): 1.ª hora +${esc(String(tab.primeiraHora ?? 20))}%, 2.ª hora +${esc(String(tab.segundaHora ?? 10))}%; fim de semana +${esc(String(tab.fimDeSemana ?? 100))}%.${falta ? ' Há equipas sem preço na tabela.' : ''}</p>`;
   } catch (e) { toast(erroFirebase(e), 'erro'); }
 }
 
 // ---------- Rentabilidade da obra (só Master): venda e custo da mão de obra e do material ----------
 // Mão de obra: venda pela tabela de preço/hora; custo = horas × custo/hora de cada pessoa (config/custos).
-// Material: venda pelo PVP do PHC e custo pelo preço de custo (artigos/{id}/privado/custo). Deslocação: a acrescentar.
+// Material: venda pelo PVP do PHC e custo pelo preço de custo (artigos/{id}/privado/custo). Mão de obra com deslocação (calcularMO).
 let custosCache = null;
 async function mostrarRentabilidade() {
   const eur = (v) => (Number(v) || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
@@ -3107,10 +3148,10 @@ async function mostrarRentabilidade() {
     const avisos = [];
     // mão de obra
     let vMO = 0, cMO = 0;
-    const vals = valoresTempos(atual.tempos, atual.tipo, tabelaPrecosCache);
-    for (const [i, t] of (atual.tempos || []).entries()) {
-      const r = vals[i];
-      if (r) vMO += r.valor; else avisos.push(`tempo de ${fmtData(t.data)} sem preço na tabela`);
+    const mo = calcularMO(atual.tempos, atual.tipo, tabelaPrecosCache);
+    vMO = mo.total;
+    for (const x of mo.grupos) if (x.preco == null) avisos.push(`equipa de ${fmtData(x.data)} (${x.composicao}) sem preço na tabela`);
+    for (const t of atual.tempos || []) {
       const h = Number(t.horas) || 0;
       if ((t.equipa || []).length) {
         for (const p of t.equipa) {
@@ -3136,7 +3177,7 @@ async function mostrarRentabilidade() {
       <table class="tab-rent"><tr><th></th><th class="num">Venda</th><th class="num">Custo</th><th class="num">Margem</th></tr>
         ${lin('Mão de obra', vMO, cMO)}${lin('Material', vMat, cMat)}
         <tr class="tot"><td>Total</td><td class="num">${esc(eur(venda))}</td><td class="num">${esc(eur(custo))}</td><td class="num" id="rentMargem">${esc(eur(margem))} <span class="${margem < 0 ? 'txt-erro' : ''}">(${esc(pct.toFixed(0))}%)</span></td></tr></table>
-      <p class="muted" style="margin:6px 0 0;font-size:.82rem">Valores s/IVA. Deslocação ainda não incluída.${avisos.length ? ' Incompleto: ' + esc([...new Set(avisos)].slice(0, 6).join('; ')) + '.' : ''}</p>`;
+      <p class="muted" style="margin:6px 0 0;font-size:.82rem">Valores s/IVA. Mão de obra com deslocação.${avisos.length ? ' Incompleto: ' + esc([...new Set(avisos)].slice(0, 6).join('; ')) + '.' : ''}</p>`;
   } catch (e) { box.innerHTML = `<p class="msg-erro">${esc(erroFirebase(e))}</p>`; }
 }
 

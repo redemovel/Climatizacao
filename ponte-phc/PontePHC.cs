@@ -1730,10 +1730,61 @@ partial class EscritaTeste
         public decimal Total { get { return Math.Round(Qtd * Preco, 2); } }
     }
 
-    // linhas de serviço a partir dos tempos e da tabela de preço/hora (igual ao valorTempo da plataforma):
-    // uma linha ST1 (uma pessoa) ou ST2 (equipa) por registo, com qtd = horas e preço/hora da tabela; o acréscimo da 1.ª/2.ª
-    // hora vai numa linha STDESL; o fim de semana numa linha STFDS (ou STDESL, se a STFDS não existir).
+    // linhas de serviço a partir dos tempos e da tabela de preço/hora (igual ao calcularMO da plataforma):
+    // tempos do mesmo dia com o mesmo horário (das/às) são UMA equipa (os registos de cada pessoa juntam-se; preço/hora da composição);
+    // uma linha ST1 (uma pessoa) ou ST2 (equipa) por equipa, com qtd = horas; a deslocação (acréscimo da 1.ª/2.ª hora, sobre a equipa
+    // que lá está nessas horas, a contar da 1.ª hora de início do dia) numa linha STDESL por dia; o fim de semana numa linha STFDS.
     static decimal Sobrepor(decimal a, decimal b, decimal c, decimal d) { return Math.Max(0, Math.Min(b, d) - Math.Max(a, c)); }
+    static decimal? Minutos(string x)
+    {
+        Match m = Regex.Match(x ?? "", @"^(\d{1,2}):(\d{2})");
+        if (!m.Success) return null;
+        return int.Parse(m.Groups[1].Value) * 60 + int.Parse(m.Groups[2].Value);
+    }
+    internal class GrupoTempo
+    {
+        public int Registos;
+        public DateTime Dia; public decimal Horas; public decimal? Ini, Fim; public decimal Tec, Aj, Ap; public decimal Preco; public bool SemPreco;
+        public Dictionary<string, string> Pessoas = new Dictionary<string, string>();
+    }
+    internal static List<GrupoTempo> GruposTempos(List<Dictionary<string, object>> tempos)
+    {
+        Dictionary<string, GrupoTempo> g = new Dictionary<string, GrupoTempo>();
+        List<string> ordem = new List<string>();
+        int i = 0;
+        foreach (Dictionary<string, object> t in tempos)
+        {
+            i++;
+            decimal h = N(t, "horas");
+            if (h <= 0) continue;
+            DateTime dia = (D(t, "data") ?? DateTime.Today).Date;
+            decimal? ini = Minutos(S(t, "inicio")), fim = Minutos(S(t, "fim"));
+            string k = ini.HasValue && fim.HasValue ? dia.ToString("yyyy-MM-dd") + "|" + S(t, "inicio") + "|" + S(t, "fim") : dia.ToString("yyyy-MM-dd") + "|#" + i;
+            GrupoTempo x;
+            if (!g.TryGetValue(k, out x)) { x = new GrupoTempo { Dia = dia, Horas = h, Ini = ini, Fim = fim }; g[k] = x; ordem.Add(k); }
+            x.Registos++;
+            List<Dictionary<string, object>> eq = L(t, "equipa");
+            if (eq.Count > 0)
+            {
+                foreach (Dictionary<string, object> pp in eq)
+                {
+                    string id = S(pp, "id"); if (id == "") id = S(pp, "nome");
+                    if (!x.Pessoas.ContainsKey(id)) x.Pessoas[id] = S(pp, "funcao");
+                }
+            }
+            else { x.Tec += Math.Max(N(t, "tecnicos"), 1); x.Aj += N(t, "ajudantes"); x.Ap += N(t, "aprendizes"); }
+        }
+        List<GrupoTempo> r = new List<GrupoTempo>();
+        foreach (string k in ordem)
+        {
+            GrupoTempo x = g[k];
+            foreach (string f in x.Pessoas.Values) { if (f == "Técnico") x.Tec++; else if (f == "Ajudante") x.Aj++; else if (f == "Aprendiz") x.Ap++; }
+            if (x.Tec + x.Aj + x.Ap == 0) x.Tec = 1;
+            r.Add(x);
+        }
+        r.Sort((a, b) => a.Dia != b.Dia ? a.Dia.CompareTo(b.Dia) : (a.Ini ?? 9999m).CompareTo(b.Ini ?? 9999m));
+        return r;
+    }
 
     List<LinhaNova> LinhasServico(SqlConnection p, Dictionary<string, object> folha, Dictionary<string, object> tabela, List<string> avisos)
     {
@@ -1747,42 +1798,46 @@ partial class EscritaTeste
         decimal fds = tabela != null && tabela.ContainsKey("fimDeSemana") ? N(tabela, "fimDeSemana") : 100m;
         string r1 = cfg.Get("RefServico1", "ST1"), r2 = cfg.Get("RefServicoEquipa", "ST2"), rd = cfg.Get("RefSuplemento", "STDESL"), rf = cfg.Get("RefFimDeSemana", "STFDS");
         Artigo st1 = LerArtigo(p, r1), st2 = LerArtigo(p, r2), sd = LerArtigo(p, rd), sf = LerArtigo(p, rf);
-        // a deslocação (acréscimo da 1.ª/2.ª hora) e o fim de semana contam uma vez por dia: manhã e tarde são a mesma deslocação
+        List<GrupoTempo> grupos = GruposTempos(L(folha, "tempos"));
         List<DateTime> dias = new List<DateTime>();
-        Dictionary<DateTime, decimal> horasDia = new Dictionary<DateTime, decimal>(), supDia = new Dictionary<DateTime, decimal>(), valorDia = new Dictionary<DateTime, decimal>();
-        foreach (Dictionary<string, object> t in L(folha, "tempos"))
+        Dictionary<DateTime, decimal> inicioDia = new Dictionary<DateTime, decimal>(), seqDia = new Dictionary<DateTime, decimal>(), supDia = new Dictionary<DateTime, decimal>(), valorDia = new Dictionary<DateTime, decimal>();
+        foreach (GrupoTempo x in grupos)
         {
-            decimal h = N(t, "horas");
-            if (h <= 0) continue;
-            decimal tec = Math.Max(N(t, "tecnicos"), 1), aj = N(t, "ajudantes"), ap = N(t, "aprendizes");
-            DateTime dia = D(t, "data") ?? DateTime.Today;
             Dictionary<string, object> lp = null;
             foreach (string tp in tipos)
             {
-                lp = linhas.Find(l => S(l, "tipo") == tp && N(l, "tecnicos") == tec && N(l, "ajudantes") == aj && N(l, "aprendizes") == ap);
+                lp = linhas.Find(l => S(l, "tipo") == tp && N(l, "tecnicos") == x.Tec && N(l, "ajudantes") == x.Aj && N(l, "aprendizes") == x.Ap);
                 if (lp != null) break;
             }
-            if (lp == null) { avisos.Add("Tempo de " + dia.ToString("dd-MM-yyyy") + " (" + tec + " tec., " + aj + " aj., " + ap + " apr.): sem preco na tabela — linha sem valor."); }
-            decimal preco = lp == null ? 0m : N(lp, "preco");
-            bool equipa = tec + aj + ap > 1;
-            Artigo a = equipa ? st2 : st1;
+            if (lp == null) { x.SemPreco = true; avisos.Add("Tempo de " + x.Dia.ToString("dd-MM-yyyy") + " (" + x.Tec + " tec., " + x.Aj + " aj., " + x.Ap + " apr.): sem preco na tabela — linha sem valor."); }
+            x.Preco = lp == null ? 0m : N(lp, "preco");
+            Artigo a = x.Tec + x.Aj + x.Ap > 1 ? st2 : st1;
             if (!a.Existe) throw new Exception("A referencia " + a.Ref + " nao existe no PHC.");
-            r.Add(new LinhaNova { Ref = a.Ref, Design = a.Design, Unidade = a.Unidade != "" ? a.Unidade : "h", Qtd = Math.Round(h, 2), Preco = preco, Servico = true, Armazem = 1, Quando = dia });
-            DateTime k = dia.Date;
-            if (!horasDia.ContainsKey(k)) { dias.Add(k); horasDia[k] = 0; supDia[k] = 0; valorDia[k] = 0; }
-            // acréscimo só sobre a 1.ª e a 2.ª hora DO DIA (as horas da tarde continuam as da manhã)
-            decimal ant = horasDia[k];
-            decimal base1 = Sobrepor(ant, ant + h, 0, 1) * a1 / 100m + Sobrepor(ant, ant + h, 1, 2) * a2 / 100m;
-            horasDia[k] += h;
-            supDia[k] += preco * base1;
-            valorDia[k] += preco * h;
+            r.Add(new LinhaNova { Ref = a.Ref, Design = a.Design, Unidade = a.Unidade != "" ? a.Unidade : "h", Qtd = Math.Round(x.Horas, 2), Preco = x.Preco, Servico = true, Armazem = 1, Quando = x.Dia });
+            if (!supDia.ContainsKey(x.Dia)) { dias.Add(x.Dia); supDia[x.Dia] = 0; valorDia[x.Dia] = 0; seqDia[x.Dia] = 0; }
+            if (x.Ini.HasValue && !inicioDia.ContainsKey(x.Dia)) inicioDia[x.Dia] = x.Ini.Value;   // grupos por ordem: o 1.º com hora marca o início
+        }
+        foreach (GrupoTempo x in grupos)
+        {
+            decimal o1 = 0, o2 = 0;
+            if (x.Ini.HasValue && x.Fim.HasValue && inicioDia.ContainsKey(x.Dia))
+            {
+                decimal s0 = inicioDia[x.Dia], ini = x.Ini.Value, fim = x.Fim.Value > ini ? x.Fim.Value : ini + x.Horas * 60;
+                o1 = Sobrepor(ini, fim, s0, s0 + 60) / 60m; o2 = Sobrepor(ini, fim, s0 + 60, s0 + 120) / 60m;
+            }
+            else if (!inicioDia.ContainsKey(x.Dia))
+            {
+                decimal q = seqDia[x.Dia];
+                o1 = Sobrepor(q, q + x.Horas, 0, 1); o2 = Sobrepor(q, q + x.Horas, 1, 2); seqDia[x.Dia] = q + x.Horas;
+            }
+            if (!x.SemPreco) { supDia[x.Dia] += x.Preco * (o1 * a1 / 100m + o2 * a2 / 100m); valorDia[x.Dia] += Math.Round(x.Preco * x.Horas, 2); }
         }
         foreach (DateTime k in dias)
         {
             decimal sup = Math.Round(supDia[k], 2);
             if (sup > 0)
             {
-                if (!sd.Existe) avisos.Add("A referencia " + rd + " nao existe no PHC: acrescimo da 1.ª/2.ª hora (" + sup + " €) nao foi lancado.");
+                if (!sd.Existe) avisos.Add("A referencia " + rd + " nao existe no PHC: deslocacao (" + sup + " €) nao foi lancada.");
                 else r.Add(new LinhaNova { Ref = sd.Ref, Design = sd.Design, Unidade = "un", Qtd = 1, Preco = sup, Servico = true, Armazem = 1, Quando = k });
             }
             if (k.DayOfWeek == DayOfWeek.Saturday || k.DayOfWeek == DayOfWeek.Sunday)
@@ -4637,6 +4692,53 @@ class Motor
     // FO gravada pela PontePHC (produção): encontra a folha da plataforma (campo phc.bostamp) e devolve-lhe o estado do PHC.
     // Fechada/faturada no PHC -> «Faturada» na plataforma, e o material deixa de estar reservado na plataforma (resFolhas).
     // /fo N [ANO] [enviar]: mostra o que a ponte lê do PHC para uma FO e o que está na plataforma; com «enviar», atualiza já.
+    // Correção da mão de obra (16/12/2026): tempos do mesmo dia registados em separado por cada pessoa passaram a contar como equipa,
+    // com a deslocação sobre a equipa. Lista as folhas afetadas (dias com 2 ou mais registos de tempo) e, com «aplicar», marca as que
+    // ainda estão abertas no PHC para a ponte voltar a escrever as linhas de serviço (no ciclo normal de escrita).
+    public List<string> CorrigirMO(bool aplicar)
+    {
+        List<string> o = new List<string>();
+        if (fs == null) fs = new Firestore(cfg);
+        string[] estados = { "Em curso", "Pendente", "Concluída", "Revista", "Aguarda NE", "Faturada" };
+        List<Documento> marcar = new List<Documento>();
+        int nAfet = 0;
+        foreach (string est in estados)
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar("folhas", "estado", est, 2000))
+            {
+                object tv;
+                if (!kv.Value.TryGetValue("tempos", out tv)) continue;
+                List<object> lt = EscritaTeste.FS(tv) as List<object>;
+                if (lt == null || lt.Count < 2) continue;
+                List<Dictionary<string, object>> tempos = new List<Dictionary<string, object>>();
+                foreach (object x in lt) { Dictionary<string, object> m = x as Dictionary<string, object>; if (m != null) tempos.Add(m); }
+                Dictionary<DateTime, int> porDia = new Dictionary<DateTime, int>();
+                foreach (EscritaTeste.GrupoTempo g in EscritaTeste.GruposTempos(tempos)) { int c; porDia.TryGetValue(g.Dia, out c); porDia[g.Dia] = c + g.Registos; }
+                List<string> dias = new List<string>();
+                foreach (KeyValuePair<DateTime, int> d in porDia) if (d.Value >= 2) dias.Add(d.Key.ToString("dd-MM"));
+                if (dias.Count == 0) continue;
+                nAfet++;
+                string num = Firestore.Valor(kv.Value, "numero");
+                object fc; bool fechada = kv.Value.TryGetValue("phcFechada", out fc) && EscritaTeste.FS(fc) is bool && (bool)EscritaTeste.FS(fc);
+                bool podeEscrever = est != "Faturada" && !fechada;
+                o.Add((podeEscrever ? "  corrigir  " : "  A MAO     ") + num + " · " + est + " · " + Firestore.Valor(kv.Value, "clienteNome") + " · dias " + string.Join(", ", dias.ToArray())
+                      + (podeEscrever ? "" : " · ja faturada/fechada no PHC: corrigir a fatura a mao, se for preciso"));
+                if (podeEscrever)
+                {
+                    Documento d = new Documento { Id = kv.Key };
+                    d.Data("atualizadoEm", DateTime.Now); d.Texto("atualizadoPor", "correcao-mo");
+                    marcar.Add(d);
+                }
+            }
+        o.Insert(0, nAfet + " folhas com dias de 2 ou mais registos de tempo (" + marcar.Count + " ainda abertas no PHC):");
+        if (aplicar && marcar.Count > 0)
+        {
+            for (int i = 0; i < marcar.Count; i += 20) fs.Gravar("folhas", marcar.GetRange(i, Math.Min(20, marcar.Count - i)));
+            o.Add(marcar.Count + " folhas marcadas: a ponte volta a escrever as linhas de servico no PHC nos proximos ciclos (20 de cada vez).");
+        }
+        else if (marcar.Count > 0) o.Add("Nada foi alterado. Para corrigir as abertas: PontePHC.exe /corrigir-mo aplicar");
+        return o;
+    }
+
     public List<string> DiagnosticoFO(long num, int ano, bool enviar)
     {
         List<string> o = new List<string>();
@@ -6452,6 +6554,12 @@ static class Programa
                 if (!env) Console.WriteLine("Nada foi enviado. Para atualizar ja a plataforma: PontePHC.exe /fo " + nfo + " " + afo + " enviar");
                 return 0;
             }
+            if (cmd == "/corrigir-mo")
+            {
+                bool apl = args.Length >= 2 && args[1].ToLowerInvariant() == "aplicar";
+                foreach (string v in m.CorrigirMO(apl)) Console.WriteLine(v);
+                return 0;
+            }
             if (cmd == "/refolhas" && args.Length == 2)
             {
                 // Volta a ler do PHC as FO alteradas desde a data indicada (na próxima sincronização).
@@ -6724,6 +6832,7 @@ static class Programa
                 Console.WriteLine("  PontePHC.exe /guias-abertas     linhas das Guias 111 abertas (levado e ja passado para FO)");
                 Console.WriteLine("  PontePHC.exe /emails            emails da plataforma (pendentes, com erro, enviados) e envia os pendentes");
                 Console.WriteLine("  PontePHC.exe /familias          familias de artigos (e as de ar condicionado que a ponte usa)");
+                Console.WriteLine("  PontePHC.exe /corrigir-mo [aplicar]  folhas com tempos de varias pessoas no mesmo dia (equipa e deslocacao); com aplicar, reescreve as abertas no PHC");
                 Console.WriteLine("  PontePHC.exe /avisos            envia ja os avisos no telemovel pendentes (mensagens das folhas)");
                 Console.WriteLine("  PontePHC.exe /estrutura SERIE   colunas, gatilhos e ultimos documentos de uma serie (preparacao da Fase 5)");
                 Console.WriteLine("  PontePHC.exe /duracoes          calcula ja a duracao real media das intervencoes (normalmente 1 vez por dia)");

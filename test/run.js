@@ -549,6 +549,22 @@ teste('fase 2: master define preço/hora e vê o valor da mão de obra; backoffi
   await page.waitForSelector('#totalMO');
   // 51 × (7,5 + 0,2 + 0,1) = 397,80 (antes contava duas vezes: 412,08)
   assert((await page.textContent('#totalMO')).includes('397,80'), 'deslocação uma vez por dia: ' + await page.textContent('#totalMO'));
+  // 3 técnicos registam cada um o seu tempo, no mesmo horário: é UMA equipa (Técnico-Técnico-Técnico) e a deslocação é sobre a equipa
+  const tabOrig = await fake(page, () => window.__fake.db()['config/precosHora']);
+  await fake(page, () => {
+    const db = window.__fake.db(), tab = db['config/precosHora'], f = db['folhas/fo006'], t = f.tempos[0];
+    window.__fake.set('config/precosHora', { ...tab, linhas: [...tab.linhas, { tipo: 'Manutenção', composicao: 'Técnico-Técnico-Técnico', tecnicos: 3, ajudantes: 0, aprendizes: 0, preco: 67.5 }] });
+    const p = (id, nome) => ({ ...t, id: 'e' + id, inicio: '09:00', fim: '11:00', horas: 2, tecnicos: 1, ajudantes: 0, aprendizes: 0, equipa: [{ id, nome, funcao: 'Técnico' }] });
+    window.__fake.set('folhas/fo006', { ...f, tempos: [p('col1', 'João Silva'), p('col2', 'Pedro Costa'), p('col3', 'Rui Alves')] });
+  });
+  await page.goto(BASE + '/folhas.html?id=fo006&r=3');
+  await page.waitForSelector('#totalMO');
+  const vmo = await page.textContent('#valorMO');
+  // 2 h × 67,50 = 135,00 + deslocação 67,50 × (0,2 + 0,1) = 20,25 → 155,25
+  assert(vmo.includes('Técnico-Técnico-Técnico') && vmo.includes('135,00') && vmo.includes('Deslocação') && vmo.includes('20,25'), 'equipa e deslocação: ' + vmo);
+  assert((await page.textContent('#totalMO')).includes('155,25'), 'total equipa: ' + await page.textContent('#totalMO'));
+  await captura(page, 'valor-mo-equipa-375');
+  await fake(page, (tb) => window.__fake.set('config/precosHora', tb), tabOrig);
   await fake(page, (t) => window.__fake.set('folhas/fo006', { ...window.__fake.db()['folhas/fo006'], tempos: t }), temposOrig);
   // rentabilidade: custo/hora por pessoa (definido em Colaboradores) + material com custo e PVP
   await page.goto(BASE + '/utilizadores.html');
