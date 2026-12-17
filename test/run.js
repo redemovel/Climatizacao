@@ -928,6 +928,7 @@ teste('folhas master: revê; quadro da NE (já pedi sem email, voltar a por pedi
   igual((await fake(page, () => window.__fake.doc('folhas/fo010'))).estado, 'Revista', 'voltou a por pedir');
   await page.click('#neRecebida');
   await page.fill('#neNum', 'NE 77');
+  assert(/Folha de obra desta NE/.test(await page.textContent('#neFolhas')) && await contar(page, '#neFolhas input[type=checkbox]:visible') === 0, 'uma só folha: sem visto');
   await page.setInputFiles('#neFich', { name: 'ne77.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 exemplo') });
   await page.click('#neOk');
   await page.waitForSelector('#neVer');

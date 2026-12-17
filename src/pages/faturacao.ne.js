@@ -152,7 +152,9 @@ function registarNE(lista, depois) {
       <label class="campo"><span>Data</span><input type="date" id="neData" value="${isoLocal(new Date())}"></label>
     </div>
     <label class="campo"><span>Documento da NE (opcional, PDF ou imagem até 10 MB)</span><input type="file" id="neFich" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
-    <div class="campo"><span>Folhas abrangidas</span>${lista.map((f) => `<label class="interruptor" style="display:flex;margin:6px 0"><input type="checkbox" data-ne="${esc(f.id)}" checked> ${esc(nFO(f.numero))} — ${esc((f.descricao || '').split('\n')[0].slice(0, 60))}</label>`).join('')}</div>
+    ${lista.length === 1
+      ? `<div class="campo" id="neFolhas"><span>Folha de obra desta NE</span><div><b>${esc(nFO(lista[0].numero))}</b> <span class="muted">— ${esc((lista[0].descricao || '').split('\n')[0].slice(0, 60))}</span></div><input type="checkbox" data-ne="${esc(lista[0].id)}" checked hidden></div>`
+      : `<div class="campo" id="neFolhas"><span>Folhas de obra a que esta NE se aplica (tire o visto às que não são desta NE)</span>${lista.map((f) => `<label class="interruptor" style="display:flex;margin:6px 0"><input type="checkbox" data-ne="${esc(f.id)}" checked> <span><b>${esc(nFO(f.numero))}</b> <span class="muted">— ${esc((f.descricao || '').split('\n')[0].slice(0, 60))}</span></span></label>`).join('')}</div>`}
     <div class="msg-erro" id="neErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="neOk">Registar</button></div>`);
   $('#neOk', c).onclick = () => {
@@ -160,7 +162,7 @@ function registarNE(lista, depois) {
     const sel = lista.filter((f) => $$('[data-ne]', c).some((x) => x.checked && x.dataset.ne === f.id));
     const fich = $('#neFich', c).files[0] || null;
     if (!numero) { $('#neErro', c).textContent = 'Indique o n.º da nota de encomenda.'; return; }
-    if (!sel.length) { $('#neErro', c).textContent = 'Escolha pelo menos uma folha.'; return; }
+    if (!sel.length) { $('#neErro', c).textContent = 'Deixe o visto em pelo menos uma folha de obra (a NE tem de ficar numa folha).'; return; }
     if (fich && (fich.size > 10 * 1024 * 1024 || !/^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/.test(fich.type))) { $('#neErro', c).textContent = 'O documento tem de ser PDF ou imagem, até 10 MB.'; return; }
     comBotao($('#neOk', c), async () => {
       try {
