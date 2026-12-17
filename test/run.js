@@ -3301,6 +3301,12 @@ teste('faturação: anteriores à plataforma escondidas, pesquisa por n.º e cli
   await page.waitForSelector('#neFolhas');
   const fs = await page.$$eval('#neFolhas [data-ne]', (l) => l.map((x) => x.dataset.ne).sort().join(','));
   assert(fs.includes('fa-velha') && fs.includes('fa1'), 'as duas na NE: ' + fs);
+  await page.uncheck('#neTodas');
+  igual(await page.$$eval('#neFolhas [data-ne]:checked', (l) => l.length) + ' ' + await page.textContent('#neConta'), '0 0', 'desmarca todas');
+  await page.check('#neFolhas [data-ne="fa1"]');
+  igual(await page.$eval('#neTodas', (x) => x.indeterminate), true, 'parcial');
+  await page.check('#neTodas');
+  igual(await page.$$eval('#neFolhas [data-ne]:not(:checked)', (l) => l.length), 0, 'marca todas');
   await page.fill('#neNum', 'NE 900');
   await page.click('#neOk');
   await page.waitForFunction(() => (window.__fake.doc('folhas/fa-velha').ne || {}).numero === 'NE 900' && (window.__fake.doc('folhas/fa1').ne || {}).numero === 'NE 900');

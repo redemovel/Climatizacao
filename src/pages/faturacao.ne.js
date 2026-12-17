@@ -154,9 +154,18 @@ function registarNE(lista, depois) {
     <label class="campo"><span>Documento da NE (opcional, PDF ou imagem até 10 MB)</span><input type="file" id="neFich" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
     ${lista.length === 1
       ? `<div class="campo" id="neFolhas"><span>Folha de obra desta NE</span><div><b>${esc(nFO(lista[0].numero))}</b> <span class="muted">— ${esc((lista[0].descricao || '').split('\n')[0].slice(0, 60))}</span></div><input type="checkbox" data-ne="${esc(lista[0].id)}" checked hidden></div>`
-      : `<div class="campo" id="neFolhas"><span>Folhas de obra a que esta NE se aplica (tire o visto às que não são desta NE)</span>${lista.map((f) => `<label class="interruptor" style="display:flex;margin:6px 0"><input type="checkbox" data-ne="${esc(f.id)}" checked> <span><b>${esc(nFO(f.numero))}</b> <span class="muted">— ${esc((f.descricao || '').split('\n')[0].slice(0, 60))}</span></span></label>`).join('')}</div>`}
+      : `<div class="campo" id="neFolhas"><span>Folhas de obra a que esta NE se aplica (tire o visto às que não são desta NE)</span>
+        <label class="interruptor" style="display:flex;margin:6px 0;padding-bottom:6px;border-bottom:1px solid var(--borda,#e3e6ea)"><input type="checkbox" id="neTodas" checked> <b>Todas (<span id="neConta">${lista.length}</span> de ${lista.length})</b></label>${lista.map((f) => `<label class="interruptor" style="display:flex;margin:6px 0"><input type="checkbox" data-ne="${esc(f.id)}" checked> <span><b>${esc(nFO(f.numero))}</b> <span class="muted">— ${esc((f.descricao || '').split('\n')[0].slice(0, 60))}</span></span></label>`).join('')}</div>`}
     <div class="msg-erro" id="neErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="neOk">Registar</button></div>`);
+  // marcar / desmarcar todas
+  const nTodas = c.querySelector('#neTodas');
+  if (nTodas) {
+    const vistos = () => [...c.querySelectorAll('[data-ne]')];
+    const acertar = () => { const n = vistos().filter((x) => x.checked).length; c.querySelector('#neConta').textContent = n; nTodas.checked = n === vistos().length; nTodas.indeterminate = n > 0 && n < vistos().length; };
+    nTodas.onchange = () => { vistos().forEach((x) => { x.checked = nTodas.checked; }); acertar(); };
+    vistos().forEach((x) => x.addEventListener('change', acertar));
+  }
   $('#neOk', c).onclick = () => {
     const numero = $('#neNum', c).value.trim();
     const sel = lista.filter((f) => $$('[data-ne]', c).some((x) => x.checked && x.dataset.ne === f.id));
