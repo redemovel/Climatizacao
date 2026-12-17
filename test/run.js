@@ -2830,6 +2830,51 @@ teste('proposta pública no formato novo (autoliquidação; opção com qtd 0), 
   }
 });
 
+teste('orçamentos: importar da ferramenta antiga (índice CSV + propostas .html do Drive), sem duplicar', async () => {
+  const { ctx, page } = await contexto({ viewport: { width: 1280, height: 900 } });
+  await entrar(page, 'master');
+  await page.goto(BASE + '/orcamentos.html');
+  await page.waitForSelector('#btnCfg');
+  await page.click('#btnCfg');
+  await page.waitForSelector('#impCsv');
+  const ano = new Date().getFullYear();
+  // dados inventados
+  const csv = `Timestamp,Referência,Cliente,Projeto,NIF,Tipologia,Total s/IVA,Total c/IVA,Estado,Pagamento,Validade,Link Drive,Notas
+02/02/${ano} 10:00:00,ARP-INS-1111-2222,Cliente Exemplo Lda,"Climatização de escritório, 2 salas",506000001,Instalação,"1 000,00 €","1 230,00 €",Aprovado,A combinar.,8 Dias.,https://drive.google.com/file/d/exemplo1,
+03/02/${ano} 11:00:00,ARP-PAC-3333-4444,Outro Cliente SA,FO 1700 - peças,999999990,Pedido de Autorização de Compra,500,500,Enviado,As habituais.,15 Dias.,https://drive.google.com/file/d/exemplo2,nota interna
+`;
+  const dados = { ref: 'ARP-INS-1111-2222', dataOrcamento: `${ano}-02-02`, tipologia: 'INS', cliente: 'Cliente Exemplo Lda', morada: 'Rua Exemplo 1', nif: '506000001', telefone: '', email: 'compras@exemplo.pt',
+    descricao: 'Climatização de escritório, 2 salas', condInstText: 'Instalação de exemplo.', condGarantia: 'Garantia de exemplo.', condExclusoes: 'Exclusões de exemplo.', condIva: 'normal',
+    condPagamento: 'A combinar.', condValidade: '8 Dias.', condFinal: 'Atentamente',
+    cart: [{ ref: 'EX.1', tab: 'AC', desc: 'Conjunto de exemplo', sub: 'Mural', price: 800, qty: 1, discOverride: null }], customEquips: [], instRows: [{ label: 'Instalação de exemplo', price: 200 }] };
+  const html1 = `<html><body>proposta</body></html>\n<!--ORCAMENTO_DATA:${JSON.stringify(dados)}\n:ORCAMENTO_DATA-->`;
+  await page.setInputFiles('#impCsv', { name: 'indice.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  const fsI = require('fs'), osI = require('os'), pathI = require('path');
+  const pasta = fsI.mkdtempSync(pathI.join(osI.tmpdir(), 'arpuro-orc-')); fsI.mkdirSync(pathI.join(pasta, 'Cliente Exemplo Lda'));
+  fsI.writeFileSync(pathI.join(pasta, 'Cliente Exemplo Lda', 'ARP-INS-1111-2222.html'), html1); fsI.writeFileSync(pathI.join(pasta, 'antiga.html'), '<html>sem dados</html>');
+  await page.setInputFiles('#impPasta', pasta);
+  await page.click('#impOk');
+  await page.waitForSelector('#impMsg:has-text("2 orçamentos importados (1 com as linhas completas)")');
+  const o1 = await fake(page, () => window.__fake.doc('orcamentos/imp-ARP-INS-1111-2222'));
+  igual(o1.estado, 'Aceite', 'Aprovado → Aceite'); igual(o1.linhas.length, 2, 'linhas do Drive'); igual(o1.clienteId, 'phc-1234', 'cliente pelo NIF');
+  igual(o1.linhas[0].desconto, 0, 'sem escalões configurados: desconto 0');
+  const o2 = await fake(page, () => window.__fake.doc('orcamentos/imp-ARP-PAC-3333-4444'));
+  igual(o2.linhas.length + ' ' + o2.totalBase + ' ' + o2.estado + ' ' + o2.tipologia, '0 500 Enviado PAC', 'só o resumo');
+  await page.click('#impOk');
+  await page.waitForSelector('#impMsg:has-text("0 orçamentos importados (0 com as linhas completas), 2 já existiam")');
+  await page.click('.modal [data-fechar]');
+  await page.goto(BASE + '/orcamentos.html?s=arquivo');
+  await page.waitForSelector('#arqTotal');
+  await page.waitForSelector('[data-o="imp-ARP-PAC-3333-4444"]');
+  assert((await page.textContent('[data-o="imp-ARP-PAC-3333-4444"]')).includes('500,00'), 'total do resumo no arquivo');
+  await page.goto(BASE + '/orcamentos.html?id=imp-ARP-PAC-3333-4444');
+  await page.waitForSelector('#detImportado');
+  assert(!(await page.$('#btnEditar')) && (await page.textContent('#detImportado')).includes('Drive'), 'resumo: sem editar, com link do Drive');
+  await page.goto(BASE + '/orcamentos.html?id=imp-ARP-INS-1111-2222');
+  await page.waitForSelector('#btnPdf');
+  semErros(page); await ctx.close();
+});
+
 teste('orçamentos › arquivo: totais, filtros, estado na lista, duplicar como nova versão (_V2)', async () => {
   const { ctx, page } = await contexto({ viewport: { width: 1280, height: 900 } });
   await entrar(page, 'master');

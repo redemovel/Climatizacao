@@ -14,6 +14,12 @@ $('#btnCfg').onclick = () => configurarOrc();
 $('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregarLista(true));
 
 // número a mostrar: a referência no formato da ferramenta Arpuro Orçamentos (ARP-PAC-ssMM-DDmm); ORC-AAAA-NNNN fica só interno
+// totais: das linhas; importados só com o resumo (sem linhas) usam os totais do índice da ferramenta antiga
+function totaisOrc(o) {
+  if ((o.linhas || []).length || !o.importado) return totaisProposta(o.linhas, o.ivaTaxa);
+  const base = Number(o.totalBase) || 0, total = Number(o.total) || base;
+  return { base, iva: Math.round((total - base) * 100) / 100, total };
+}
 const numOrc = (o) => (o && (o.referencia || o.numero)) || '';
 
 function codigoAleatorio() {
@@ -52,7 +58,7 @@ async function carregarLista(mais = false) {
       <a class="lista-item" href="${pagina('orcamentos', { id: o.id })}" data-id="${esc(o.id)}">
         <div class="li-topo"><span class="li-titulo">${esc(o.referencia || o.numero)} · ${esc(o.clienteNome)}</span>${badgeOrc(o).replace(' id="detEstado"', '')}</div>
         <div class="li-sub">${esc(o.assunto || '')}</div>
-        <div class="li-meta"><b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> ${o.ivaRegime === 'autoliq' ? 'autoliq.' : 'c/IVA'}${o.folhaNumero ? ' · ' + esc(nFO(o.folhaNumero)) : ''}
+        <div class="li-meta"><b>${esc(eurP(totaisOrc(o).total))}</b> ${o.ivaRegime === 'autoliq' ? 'autoliq.' : 'c/IVA'}${o.folhaNumero ? ' · ' + esc(nFO(o.folhaNumero)) : ''}
           ${o.estado === 'Enviado' ? ` · ${o.vistoEm ? 'visto ' + esc(fmtDataHora(o.vistoEm)) : 'ainda não visto'}` : ''}
           ${o.envio && o.envio.estado === 'Erro' ? ' · <span class="txt-erro">email não enviado</span>' : ''}</div>
       </a>`).join('') : '<div class="vazio">Nada neste estado.</div>';
@@ -98,7 +104,7 @@ function filtrosArquivo() {
 function renderArquivo() {
   const l = filtrosArquivo();
   const val = l.filter((o) => o.estado !== 'Anulado');
-  const base = val.reduce((s, o) => s + totaisProposta(o.linhas, o.ivaTaxa).base, 0);
+  const base = val.reduce((s, o) => s + totaisOrc(o).base, 0);
   $('#arqTiles').innerHTML = `<div class="arq-tile"><small>Orçamentos</small><b id="arqTotal">${l.length}${arq.fim ? '' : '+'}</b></div>
     <div class="arq-tile"><small>Aceites</small><b>${l.filter((o) => o.estado === 'Aceite').length}</b></div>
     <div class="arq-tile"><small>Pendentes</small><b>${l.filter((o) => ['Rascunho', 'Enviado'].includes(o.estado)).length}</b></div>
@@ -110,7 +116,7 @@ function renderArquivo() {
     return `<select data-est="${esc(o.id)}" ${prox.length ? '' : 'disabled'} aria-label="Estado"><option value="">${esc(nome(e))}</option>${prox.map((x) => `<option value="${x}">→ ${esc(nome(x))}</option>`).join('')}</select>`;
   };
   $('#lista').innerHTML = (l.length ? `<div style="overflow-x:auto"><table class="arq-tab"><thead><tr><th>Data</th><th>Referência</th><th>Cliente</th><th>Projeto</th><th>Tipo</th><th class="num">Total s/IVA</th><th class="num">Total c/IVA</th><th>Estado</th><th>Ações</th></tr></thead><tbody>
-    ${l.map((o) => { const t = totaisProposta(o.linhas, o.ivaTaxa); const tp = TIPOLOGIAS_ORC[o.tipologia]; return `<tr data-o="${esc(o.id)}">
+    ${l.map((o) => { const t = totaisOrc(o); const tp = TIPOLOGIAS_ORC[o.tipologia]; return `<tr data-o="${esc(o.id)}">
       <td data-l="Data">${esc(fmtData(o.criadoEm))}</td>
       <td data-l="Referência"><a class="arq-ref" href="${pagina('orcamentos', { id: o.id })}" data-id="${esc(o.id)}">${esc(numOrc(o))}</a></td>
       <td data-l="Cliente">${esc(o.clienteNome)}${o.clienteNif ? `<br><span class="muted" style="font-size:.78rem">NIF ${esc(o.clienteNif)}</span>` : ''}</td>
@@ -119,7 +125,7 @@ function renderArquivo() {
       <td data-l="Total s/IVA" class="num">${esc(eurP(t.base))}</td>
       <td data-l="Total c/IVA" class="num">${esc(eurP(t.total))}${o.ivaRegime === 'autoliq' ? ' <span class="muted">(autoliq.)</span>' : ''}</td>
       <td data-l="Estado">${opcoesEstado(o)}</td>
-      <td data-l="Ações"><div class="arq-bts"><button class="btn btn-peq" data-dup="${esc(o.id)}" title="Duplicar" aria-label="Duplicar">⧉</button><button class="btn btn-peq" data-pdf="${esc(o.id)}" title="Imprimir / PDF">PDF</button></div></td>
+      <td data-l="Ações"><div class="arq-bts">${o.importado && !(o.linhas || []).length ? (o.linkDrive && /^https:\/\//.test(o.linkDrive) ? `<a class="btn btn-peq" href="${esc(o.linkDrive)}" target="_blank" rel="noopener" title="Abrir no Drive">Drive</a>` : '') : `<button class="btn btn-peq" data-dup="${esc(o.id)}" title="Duplicar" aria-label="Duplicar">⧉</button><button class="btn btn-peq" data-pdf="${esc(o.id)}" title="Imprimir / PDF">PDF</button>`}</div></td>
     </tr>`; }).join('')}</tbody></table></div>` : '<div class="vazio">Nenhum orçamento com estes filtros.</div>')
     + (arq.fim ? '' : '<div class="mais"><button class="btn" id="arqMais">Carregar mais</button></div>');
   const porId = (id) => arq.lista.find((o) => o.id === id);
@@ -235,7 +241,7 @@ function margem(o) {
 function renderDetalhe() {
   const o = atual;
   const e = estadoVisivel(o);
-  const t = totaisProposta(o.linhas, o.ivaTaxa);
+  const t = totaisOrc(o);
   const m = margem(o);
   const v = $('#vDetalhe');
   v.innerHTML = `
@@ -256,19 +262,21 @@ function renderDetalhe() {
         ${o.notasInternas ? `<div><dt>Notas internas</dt><dd style="white-space:pre-wrap">${esc(o.notasInternas)}</dd></div>` : ''}
       </dl>
       <div class="acoes" style="flex-wrap:wrap">
-        ${['Rascunho', 'Enviado'].includes(o.estado) ? '<button class="btn" id="btnEditar">Editar</button>' : ''}
-        ${['Rascunho', 'Enviado'].includes(o.estado) ? `<button class="btn btn-primario" id="btnEnviar">${o.estado === 'Rascunho' ? 'Enviar ao cliente' : 'Reenviar'}</button>` : ''}
+        ${['Rascunho', 'Enviado'].includes(o.estado) && (!o.importado || (o.linhas || []).length) ? '<button class="btn" id="btnEditar">Editar</button>' : ''}
+        ${['Rascunho', 'Enviado'].includes(o.estado) && (!o.importado || (o.linhas || []).length) ? `<button class="btn btn-primario" id="btnEnviar">${o.estado === 'Rascunho' ? 'Enviar ao cliente' : 'Reenviar'}</button>` : ''}
         ${o.codigo ? '<button class="btn" id="btnLink">Copiar link</button>' : ''}
-        ${o.formato === 'arp' ? '<button class="btn" id="btnPdf">Descarregar PDF</button>' : ''}
-        <button class="btn" id="btnImprimir">Imprimir</button>
+        ${o.formato === 'arp' && (o.linhas || []).length ? '<button class="btn" id="btnPdf">Descarregar PDF</button>' : ''}
+        ${(o.linhas || []).length || !o.importado ? '<button class="btn" id="btnImprimir">Imprimir</button>' : ''}
         ${o.estado === 'Enviado' ? '<button class="btn" id="btnAceiteManual">Aceite (por telefone/email)</button><button class="btn" id="btnRejeitadoManual">Não aceite</button>' : ''}
         ${o.estado === 'Aceite' && !o.folhaId ? '<button class="btn btn-primario" id="btnCriarFolha">Criar folha de obra</button>' : ''}
         ${o.estado === 'Aceite' && o.folhaId ? '<button class="btn btn-primario" id="btnRetomar">Retomar a folha</button>' : ''}
-        <button class="btn" id="btnDuplicar">Duplicar</button>
+        ${!o.importado || (o.linhas || []).length ? '<button class="btn" id="btnDuplicar">Duplicar</button>' : ''}
         ${['Rascunho', 'Enviado'].includes(o.estado) ? '<button class="btn btn-perigo" id="btnAnular">Anular</button>' : ''}
       </div>
     </div>
-    <div class="cartao" style="padding:0;overflow-x:auto">${htmlProposta({ ...o, data: o.enviadoEm || o.criadoEm })}</div>`;
+    ${o.importado ? `<div class="aviso-concl" id="detImportado">Importado da ferramenta antiga${o.estadoAntigo ? ` (estado lá: ${esc(o.estadoAntigo)})` : ''}.${(o.linhas || []).length ? '' : ' Só o resumo: a proposta completa está no Drive.'}
+      ${o.linkDrive && /^https:\/\//.test(o.linkDrive) ? ` <a href="${esc(o.linkDrive)}" target="_blank" rel="noopener">Abrir no Drive</a>` : ''}</div>` : ''}
+    ${(o.linhas || []).length || !o.importado ? `<div class="cartao" style="padding:0;overflow-x:auto">${htmlProposta({ ...o, data: o.enviadoEm || o.criadoEm })}</div>` : ''}`;
   $('#btnVoltar').onclick = () => { if (history.length > 1) history.back(); else irPara({}); };
   const on = (id, fn) => { const b = $('#' + id); if (b) b.onclick = () => fn(b); };
   on('btnEditar', () => abrirEditor(atual));
@@ -301,6 +309,11 @@ async function configurarOrc() {
       <p class="muted" style="margin:0 0 6px" id="cfCat">${cat.produtos.length ? `${esc(String(cat.produtos.length))} produtos (${esc((cat.separadores || []).join(', '))})${cat.atualizadoEm ? ' · importada em ' + esc(fmtDataHora(cat.atualizadoEm)) : ''}` : 'Ainda não importada.'}</p>
       <input type="file" id="cfFich" accept=".json,.csv,text/csv,application/json">
       <p class="muted" style="font-size:.8rem;margin:4px 0 0">JSON preparado pelo Claude ou CSV exportado da folha (colunas Tab, Subcategoria, Referência, Descrição, Preço). Substitui a tabela toda.</p></div>
+    <div class="campo"><span>Importar orçamentos da ferramenta antiga (Drive)</span>
+      <label class="muted" style="font-size:.85rem">1. Índice em CSV (obrigatório)<input type="file" id="impCsv" accept=".csv,text/csv"></label>
+      <label class="muted" style="font-size:.85rem;display:block;margin-top:6px">2. Pasta «Arpuro Orçamentos» descarregada do Drive e descompactada (opcional: traz as linhas completas)<input type="file" id="impPasta" webkitdirectory multiple></label>
+      <div class="acoes" style="justify-content:flex-start;margin-top:6px"><button class="btn" id="impOk">Importar</button></div>
+      <p class="muted" id="impMsg" style="font-size:.85rem;margin:4px 0 0">Os já importados são saltados: pode repetir.</p></div>
     <div class="msg-erro" id="cfErro"></div>
     <div class="acoes"><button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" id="cfOk">Guardar</button></div>`);
   $('#cfOk', c).onclick = () => comBotao($('#cfOk', c), async () => {
@@ -311,6 +324,17 @@ async function configurarOrc() {
       fecharModal(); toast('Configuração guardada.', 'ok');
     } catch (e) { $('#cfErro', c).textContent = e.message && !e.code ? e.message : erroFirebase(e); }
   });
+  $('#impOk', c).onclick = () => {
+    const csv = $('#impCsv', c).files[0];
+    if (!csv) { $('#impMsg', c).textContent = 'Escolha o CSV do índice.'; return; }
+    comBotao($('#impOk', c), async () => {
+      try {
+        const r = await importarAntigos(csv, [...$('#impPasta', c).files], (m) => { $('#impMsg', c).textContent = m; });
+        $('#impMsg', c).textContent = `${r.novos} orçamentos importados (${r.comDetalhe} com as linhas completas)${r.saltados ? `, ${r.saltados} já existiam` : ''}.`;
+        toast(`${r.novos} orçamentos importados.`, 'ok');
+      } catch (e) { $('#impMsg', c).textContent = e.code ? erroFirebase(e) : e.message; }
+    });
+  };
   $('#cfFich', c).onchange = async () => {
     const f = $('#cfFich', c).files[0];
     if (!f) return;
@@ -679,7 +703,7 @@ function dadosProposta(o) {
   };
 }
 function emailProposta(o, para, link) {
-  const t = totaisProposta(o.linhas, o.ivaTaxa);
+  const t = totaisOrc(o);
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:680px;margin:0 auto">
     ${cabecalhoEmail('Proposta ' + numOrc(o))}
     <div style="padding:16px 18px;font-size:14px">
@@ -697,7 +721,7 @@ function emailProposta(o, para, link) {
 function enviar() {
   const o = atual;
   const c = abrirModal((o.estado === 'Rascunho' ? 'Enviar ' : 'Reenviar ') + numOrc(o), `
-    <p style="margin-top:0">${esc(o.clienteNome)} · <b>${esc(eurP(totaisProposta(o.linhas, o.ivaTaxa).total))}</b> (${esc(notaIva(o))})</p>
+    <p style="margin-top:0">${esc(o.clienteNome)} · <b>${esc(eurP(totaisOrc(o).total))}</b> (${esc(notaIva(o))})</p>
     <label class="campo"><span>Email do cliente *</span><input type="text" id="eEmail" inputmode="email" value="${esc(o.clienteEmail || '')}" placeholder="email@cliente.pt"></label>
     <p class="muted" style="font-size:.85rem">O cliente recebe um email com a proposta em PDF e o link para a ver, aceitar ou recusar. Cópia oculta para rbastos@arpuro.pt.</p>
     <div class="msg-erro" id="eErro"></div>
