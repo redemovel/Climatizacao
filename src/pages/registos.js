@@ -12,6 +12,16 @@ let cursor = null;
 if (!staff) $('#tituloLista').textContent = 'As minhas compras';
 $('#btnNovo').onclick = () => irPara({ novo: 1 });
 $('#fEstado').onchange = () => carregarLista();
+$('#fPeriodo').onchange = () => carregarLista();
+// período (por data de registo): por omissão os últimos 30 dias
+function desdePeriodo() {
+  const v = $('#fPeriodo').value;
+  if (!v) return null;
+  const d = new Date();
+  if (v === 'ano') return new Date(d.getFullYear(), 0, 1);
+  d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - Number(v));
+  return d;
+}
 $('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregarLista(true));
 
 const eur = (v) => (Number(v) || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
@@ -72,6 +82,8 @@ async function carregarLista(mais = false) {
   const c = [];
   if (!staff) c.push(where('tecnicoUid', '==', sessao.uid));
   if ($('#fEstado').value) c.push(where('estado', '==', $('#fEstado').value));
+  const desde = desdePeriodo();
+  if (desde) c.push(where('criadoEm', '>=', Timestamp.fromDate(desde)));
   c.push(orderBy('criadoEm', 'desc'));
   if (cursor) c.push(startAfter(cursor));
   c.push(limit(PAGINA_TAM));
@@ -85,7 +97,7 @@ async function carregarLista(mais = false) {
         <div class="li-topo"><span class="li-titulo">${esc(nomeRegisto(r))} · ${esc(r.fornecedorNome)}</span>${badgeEstado(r.estado)}</div>
         <div class="li-sub">${esc(r.documento)} · ${esc(fmtData(r.data))} · ${esc(r.tecnicoNome || '')}</div>
         <div class="li-meta">${(r.linhas || []).length} artigo${(r.linhas || []).length === 1 ? '' : 's'}${(r.linhas || []).some((l) => !l.artigoId) ? ' · com referências novas' : ''}${r.porValorizar && r.estado !== 'Anulado' ? ' · <span class="tag-nova">por valorizar</span>' : ''}</div>
-      </a>`).join('') : '<div class="vazio">Sem registos.</div>';
+      </a>`).join('') : `<div class="vazio">Sem registos${$('#fPeriodo').value ? ' neste período' : ''}.</div>`;
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
 $('#lista').addEventListener('click', (ev) => {

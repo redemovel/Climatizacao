@@ -1673,6 +1673,15 @@ teste('compras de material: técnico regista compra (artigo existente + referên
   await page.goto(BASE + '/registos.html?id=rmx');
   await page.waitForSelector('#detTotal');
   assert((await page.textContent('#detTotal')).includes('8,00'), 'master vê o total');
+  // lista: por omissão os últimos 30 dias
+  await fake(page, () => window.__fake.set('registos/rmvelho', { ...window.__fake.doc('registos/rmx'), documento: 'VD VELHO', criadoEm: { __ts: Date.now() - 60 * 86400000 } }));
+  await page.goto(BASE + '/registos.html');
+  await page.waitForSelector('#lista a[data-id="rmx"]');
+  igual(await page.inputValue('#fPeriodo'), '30', 'período por omissão');
+  igual(await contar(page, '#lista a[data-id="rmvelho"]'), 0, 'antigo fora dos 30 dias');
+  await page.selectOption('#fPeriodo', '90');
+  await page.waitForSelector('#lista a[data-id="rmvelho"]');
+  await semOverflow(page, 'lista compras');
   semErros(page); await ctx.close();
 });
 

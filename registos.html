@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 15:46 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 15:59 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -488,8 +488,14 @@ body.pagina-proposta #main, body.pagina-encomenda #main { padding-top: 12px; pad
   </div>
   <p class="muted" style="margin-top:-6px">Material comprado pelos técnicos: entra no stock do armazém 99 (Registo de Material AC no PHC).</p>
   <div class="barra">
-    <select id="fEstado" aria-label="Estado">
+    <select id="fPeriodo" aria-label="Período">
+      <option value="30">Últimos 30 dias</option>
+      <option value="90">Últimos 90 dias</option>
+      <option value="ano">Este ano</option>
       <option value="">Todos</option>
+    </select>
+    <select id="fEstado" aria-label="Estado">
+      <option value="">Todos os estados</option>
       <option value="Por gravar">Por gravar no PHC</option>
       <option value="Gravado">Gravados no PHC</option>
       <option value="Anulado">Anulados</option>
@@ -519,7 +525,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-17 15:46 UTC';
+const BUILD = '2026-12-17 15:59 UTC';
 const PAGINA = 'registos';
 
 const FIREBASE_CONFIG = {
@@ -1473,10 +1479,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-17 15:46 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-17 15:59 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-17 15:46 UTC';
+const VERSAO_APP = '2026-12-17 15:59 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1521,6 +1527,16 @@ let cursor = null;
 if (!staff) $('#tituloLista').textContent = 'As minhas compras';
 $('#btnNovo').onclick = () => irPara({ novo: 1 });
 $('#fEstado').onchange = () => carregarLista();
+$('#fPeriodo').onchange = () => carregarLista();
+// período (por data de registo): por omissão os últimos 30 dias
+function desdePeriodo() {
+  const v = $('#fPeriodo').value;
+  if (!v) return null;
+  const d = new Date();
+  if (v === 'ano') return new Date(d.getFullYear(), 0, 1);
+  d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - Number(v));
+  return d;
+}
 $('#btnMais').onclick = () => comBotao($('#btnMais'), () => carregarLista(true));
 
 const eur = (v) => (Number(v) || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
@@ -1581,6 +1597,8 @@ async function carregarLista(mais = false) {
   const c = [];
   if (!staff) c.push(where('tecnicoUid', '==', sessao.uid));
   if ($('#fEstado').value) c.push(where('estado', '==', $('#fEstado').value));
+  const desde = desdePeriodo();
+  if (desde) c.push(where('criadoEm', '>=', Timestamp.fromDate(desde)));
   c.push(orderBy('criadoEm', 'desc'));
   if (cursor) c.push(startAfter(cursor));
   c.push(limit(PAGINA_TAM));
@@ -1594,7 +1612,7 @@ async function carregarLista(mais = false) {
         <div class="li-topo"><span class="li-titulo">${esc(nomeRegisto(r))} · ${esc(r.fornecedorNome)}</span>${badgeEstado(r.estado)}</div>
         <div class="li-sub">${esc(r.documento)} · ${esc(fmtData(r.data))} · ${esc(r.tecnicoNome || '')}</div>
         <div class="li-meta">${(r.linhas || []).length} artigo${(r.linhas || []).length === 1 ? '' : 's'}${(r.linhas || []).some((l) => !l.artigoId) ? ' · com referências novas' : ''}${r.porValorizar && r.estado !== 'Anulado' ? ' · <span class="tag-nova">por valorizar</span>' : ''}</div>
-      </a>`).join('') : '<div class="vazio">Sem registos.</div>';
+      </a>`).join('') : `<div class="vazio">Sem registos${$('#fPeriodo').value ? ' neste período' : ''}.</div>`;
   } catch (e) { $('#lista').innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
 }
 $('#lista').addEventListener('click', (ev) => {
