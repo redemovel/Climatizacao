@@ -97,6 +97,13 @@ async function procurar() {
           .filter((d) => palavras.every((p) => (d.data().pesquisa || []).includes(p)));
       }
       procura = docs.map((d) => ({ id: d.id, ...d.data() }));
+      // a pesquisa só traz as 60 mais recentes (muitas já faturadas): para os clientes encontrados, junta todas as folhas
+      // que estão na faturação (Por rever, Revista, Aguarda NE), mesmo antigas
+      const clis = [...new Set(procura.map((f) => f.clienteId).filter(Boolean))].slice(0, 5);
+      for (const cid of clis) {
+        const extra = await folhasFaturacaoDoCliente(cid, ['Concluída', 'Revista', 'Aguarda NE']);
+        for (const f of extra) if (!procura.some((x) => x.id === f.id)) procura.push(f);
+      }
       await lerClientes(procura);
       render();
     } catch (e) { toast(erroFirebase(e), 'erro'); }
@@ -105,6 +112,22 @@ async function procurar() {
 $('#fatQBtn').onclick = procurar;
 $('#fatQ').onkeydown = (ev) => { if (ev.key === 'Enter') procurar(); };
 $('#fatAntigas').onchange = () => { antigas = $('#fatAntigas').checked; render(); };
+// todas as folhas de um cliente nos estados indicados (sem ordenar no Firestore: não precisa de índice composto)
+async function folhasFaturacaoDoCliente(clienteId, estados) {
+  const s = await getDocs(query(collection(db, 'folhas'), where('clienteId', '==', clienteId), where('estado', 'in', estados), limit(300)));
+  return s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (paraData(b.criadoEm) || 0) - (paraData(a.criadoEm) || 0));
+}
+// Registar NE: todas as FO do cliente à espera de NE (também as que ainda não foram carregadas na lista)
+async function registarNECliente(cid, b) {
+  await comBotao(b, async () => {
+    try {
+      const l = [...grupos(true).aguarda.filter((f) => f.clienteId === cid)];
+      for (const f of await folhasFaturacaoDoCliente(cid, ['Aguarda NE'])) if (!f.ne && !l.some((x) => x.id === f.id)) l.push(f);
+      if (!l.length) { toast('Este cliente não tem folhas à espera de NE.', 'erro'); return; }
+      registarNE(l, async () => { await carregar(); if (procura) await procurar(); });
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+}
 function porCliente(l) {
   const m = new Map();
   for (const f of l) { const k = f.clienteId || f.clienteNome; if (!m.has(k)) m.set(k, []); m.get(k).push(f); }
@@ -176,7 +199,7 @@ function renderProcura() {
   const outras = procura.length - l.length;
   $('#conteudo').innerHTML = `<div class="fat-cab" style="margin-bottom:8px"><span class="muted">${l.length} folha${l.length === 1 ? '' : 's'} na faturação${outras ? ` · ${outras} noutros estados (ver em Folhas)` : ''}</span>
       <button class="btn btn-peq" id="fatLimpar">Limpar pesquisa</button></div>
-    ${l.length ? porCliente(l).map((grupo) => `<div class="cartao fat-cli"><div class="fat-cab"><div><b>${esc(grupo[0].clienteNome)}</b>${exige(grupo[0]) ? ' <span class="badge estado-aguarda-ne">Exige NE</span>' : ''}</div></div>
+    ${l.length ? porCliente(l).map((grupo) => `<div class="cartao fat-cli"><div class="fat-cab"><div><b>${esc(grupo[0].clienteNome)}</b>${exige(grupo[0]) ? ' <span class="badge estado-aguarda-ne">Exige NE</span>' : ''}</div>${grupo.some((f) => sepDaFolha(f) === 'aguarda') && grupo[0].clienteId ? `<button class="btn btn-peq btn-primario" data-acao="ne" data-cli="${esc(grupo[0].clienteId)}">Registar NE (${grupo.filter((f) => sepDaFolha(f) === 'aguarda').length})</button>` : ''}</div>
       ${grupo.map((f) => linhaFolha(f, () => `<span class="badge estado-${esc(normalizar(f.estado).replace(/\s+/g, '-'))}">${esc(NOME_SEP[sepDaFolha(f)])}</span>`)).join('')}</div>`).join('') : '<div class="vazio">Nenhuma folha encontrada na faturação.</div>'}`;
   $('#fatLimpar').onclick = () => { procura = null; $('#fatQ').value = ''; render(); };
 }
@@ -196,7 +219,7 @@ $('#conteudo').addEventListener('click', (ev) => {
     if (!l.length) return;
     comBotao(b, () => nePedidaSemEmail(l, carregar));
   }
-  if (a === 'ne') registarNE(grupos(true).aguarda.filter((f) => f.clienteId === b.dataset.cli), carregar);
+  if (a === 'ne') registarNECliente(b.dataset.cli, b);
   if (a === 'porpedir') voltarPorPedir(todas.find((f) => f.id === b.dataset.id), carregar);
 });
 

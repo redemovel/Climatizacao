@@ -3286,6 +3286,24 @@ teste('faturação: anteriores à plataforma escondidas, pesquisa por n.º e cli
   await page.click('.modal .btn-primario');
   await page.waitForFunction(() => !document.querySelector('[data-acao="porpedir"][data-id="fa1"]'));
   igual((await fake(page, () => window.__fake.doc('folhas/fa1'))).estado, 'Revista', 'fa1 volta a Revista');
+  // pesquisa pelo cliente: junta todas as folhas dele na faturação (mesmo as que a pesquisa por texto não traz) e «Registar NE» com todas
+  const palavra = await fake(page, () => {
+    const d = window.__fake.db(); const f = d['folhas/fa1'];
+    window.__fake.set('folhas/fa1', { ...f, estado: 'Aguarda NE', pesquisa: [...(f.pesquisa || []), 'clienteunico'] });
+    window.__fake.set('folhas/fa-velha', { ...f, numero: 'FO-2024-0900', estado: 'Aguarda NE', pesquisa: [], ne: null, criadoEm: { __ts: Date.UTC(2024, 1, 1) } });
+    return 'clienteunico';
+  });
+  await page.reload();
+  await page.fill('#fatQ', palavra);
+  await page.click('#fatQBtn');
+  await page.waitForSelector('[data-f="fa-velha"]');
+  await page.click('#conteudo [data-acao="ne"]');
+  await page.waitForSelector('#neFolhas');
+  const fs = await page.$$eval('#neFolhas [data-ne]', (l) => l.map((x) => x.dataset.ne).sort().join(','));
+  assert(fs.includes('fa-velha') && fs.includes('fa1'), 'as duas na NE: ' + fs);
+  await page.fill('#neNum', 'NE 900');
+  await page.click('#neOk');
+  await page.waitForFunction(() => (window.__fake.doc('folhas/fa-velha').ne || {}).numero === 'NE 900' && (window.__fake.doc('folhas/fa1').ne || {}).numero === 'NE 900');
   semErros(page); await ctx.close();
 });
 
