@@ -2308,14 +2308,29 @@ teste('produção (PHC): estado da gravação para o staff; guia já no PHC não
   await entrar(page, 'backoffice');
   await fake(page, () => {
     window.__fake.set('guias/gph', { ...window.__fake.doc('guias/g1'), estado: 'Por comunicar', codigoAT: '', numero: '', phcTeste: null, criadoEm: new Date(),
-      phc: { bostamp: 'X1', obrano: 12, ano: 2027, base: 'ARPURO', em: new Date(), erro: '' } });
+      phc: { bostamp: 'X1', obrano: 12, ano: 2027, base: 'ARPURO', em: new Date(Date.now() - 20 * 60000), erro: '', saidaAjustada: '17:55 -> 18:10' } });
     window.__fake.set('folhas/fo001', { ...window.__fake.doc('folhas/fo001'), phc: { bostamp: '', base: 'ARPURO', em: new Date(), erro: 'A referencia ZZ nao existe no PHC.' } });
   });
   await page.goto(BASE + '/guias.html?id=gph');
   await page.waitForSelector('#detPhc');
   assert((await page.textContent('#detPhc')).includes('PHC: Guia AC n.º 12/2027'), await page.textContent('#detPhc'));
   igual(await contar(page, '#btnAnular'), 0, 'sem anular');
-  await page.waitForSelector('#semAnular');
+  igual(await contar(page, '#semAnular'), 0, 'staff tem o botão próprio');
+  assert(/mas a AT ainda não devolveu o código/.test(await page.textContent('#aguardaAT')), 'aviso de falta de código AT (não «não gravado»)');
+  assert((await page.textContent('#saidaAjustada')).includes('17:55 -> 18:10'), 'hora acertada visível');
+  await page.click('#btnAnularPHC');
+  assert(/Já anulou a Guia AC 12\/2027 no PHC/.test(await page.textContent('.modal')), 'pergunta se já anulou no PHC');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForFunction(() => window.__fake.doc('guias/gph').estado === 'Anulada');
+  // técnico: não anula guia já no PHC
+  const g = await page.evaluate(() => ({ ...window.__fake.doc('guias/gph'), estado: 'Por comunicar', criadoEm: null, dataSaida: null, historico: [], phc: { ...window.__fake.doc('guias/gph').phc, em: null } }));
+  const t = await contexto();
+  await entrar(t.page, 'tecnico1');
+  await fake(t.page, (g) => window.__fake.set('guias/gph', { ...g, criadoEm: new Date(), dataSaida: new Date(), phc: { ...g.phc, em: new Date() } }), g);
+  await t.page.goto(BASE + '/guias.html?id=gph');
+  await t.page.waitForSelector('#semAnular');
+  igual(await contar(t.page, '#btnAnularPHC'), 0, 'técnico sem anular');
+  await t.ctx.close();
   await page.goto(BASE + '/folhas.html?id=fo001');
   await page.waitForSelector('#detPhc.erro');
   assert((await page.textContent('#detPhc')).includes('Erro ao gravar no PHC: A referencia ZZ'), 'erro visível');

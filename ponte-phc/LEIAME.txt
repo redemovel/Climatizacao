@@ -129,3 +129,9 @@ EMAILS: a ficha do cliente pode ter varios emails separados por ";" (ate 5): as 
 PROPOSTAS EM PDF E LOGOTIPO (16/12/2026)
   Os emails de orcamento levam a proposta em PDF em anexo.
   Logotipo nos emails: copie logo-arpuro.png para C:\PontePHC (fica embebido no email). Sem o ficheiro, o email usa o link da imagem na internet.
+
+GUIAS — HORA DE SAIDA JA PASSADA (17/12/2026)
+- O GuiasAT recusa guias cuja hora de inicio do transporte ja passou («NAO ENVIADA ... hora de inicio ja passada»).
+- A PontePHC, ao gravar a guia no PHC, passa uma hora ja passada (ou a menos de 12 min) para daqui a 12 min; fica no registo
+  e a plataforma mostra «Hora de saida acertada no PHC». A plataforma tambem ja nao aceita horas a menos de 10 min.
+- Guia ja gravada no PHC que nao pode ser comunicada: anule-a no PHC e depois, na plataforma (escritorio), «Anular (depois de anulada no PHC)».

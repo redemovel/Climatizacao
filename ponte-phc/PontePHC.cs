@@ -2405,6 +2405,17 @@ partial class EscritaTeste
         }
         string viatura = S(g, "viatura");
         DateTime agora = DateTime.Now;
+        // O GuiasAT recusa guias com a hora de inicio ja passada (e adianta as que estao a menos de 10 min). Como o material so sai
+        // depois do codigo AT, uma hora ja passada ou muito proxima passa para daqui a 12 min (o GuiasAT ainda a pode acertar).
+        DateTime minimo = agora.AddMinutes(12);
+        if (saida < minimo)
+        {
+            DateTime nova = new DateTime(minimo.Year, minimo.Month, minimo.Day, minimo.Hour, minimo.Minute, 0);
+            Log.Info("Guia " + guiaId + ": hora de saida " + saida.ToString("dd-MM-yyyy HH:mm") + " ja passada ou muito proxima; passa para " + nova.ToString("HH:mm") + ".");
+            stamps["saidaAjustada"] = saida.ToString("HH:mm") + " -> " + nova.ToString("HH:mm");
+            saida = nova;
+            for (int i = 0; i < linhas.Count; i++) linhas[i].Quando = saida;
+        }
         using (SqlConnection t = Abrir(true))
         using (SqlTransaction tx = t.BeginTransaction(IsolationLevel.Serializable))
         {
@@ -2538,6 +2549,7 @@ partial class EscritaTeste
                 foreach (KeyValuePair<string, string> s in st) if (s.Key.StartsWith("l:")) ls.Texto(s.Key.Substring(2), s.Value);
                 m.Mapa("linhas", ls);
                 m.Texto("base", BaseAlvo); m.Data("em", DateTime.Now); m.Texto("erro", "");
+                if (st.ContainsKey("saidaAjustada")) m.Texto("saidaAjustada", st["saidaAjustada"]);
                 Log.Info("Escrita " + Rotulo + ": guia " + kv.Key + " -> Guia 111 n.º " + st["obrano"] + "/" + st["ano"]);
                 // ComunicarGuiasTeste=1 (só para testes, antes da produção): a guia fica «Comunicada» na plataforma com o código «TESTE»,
                 // para se poder testar a importação para a folha. Nunca usar depois do corte com a NetWorker.

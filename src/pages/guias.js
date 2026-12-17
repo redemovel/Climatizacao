@@ -128,6 +128,7 @@ function renderDetalhe() {
       ${g.estado === 'Por comunicar' ? `<p class="aviso-at" id="avisoAT"><b>Sem código AT.</b> A guia ainda não foi comunicada à Autoridade Tributária: o material não pode sair e a guia não pode ser impressa.</p><p class="aguarda-phc" id="aguardaPHC"></p>`
         : g.codigoAT ? `<p class="ok-at">Código AT <b id="codigoAT">${esc(g.codigoAT)}</b></p>` : ''}
       ${g.phc && ehStaff(sessao.perfil) ? htmlPHC(g.phc, 'Guia AC') : ''}
+      ${g.phc && g.phc.saidaAjustada ? `<p class="muted" id="saidaAjustada">Hora de saída acertada no PHC (${esc(g.phc.saidaAjustada)}): a hora escolhida já tinha passado quando a guia foi gravada.</p>` : ''}
       ${g.phcTeste && sessao.perfil === 'master' ? `<p class="muted" id="detPhcTeste">${g.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(g.phcTeste.erro)}</span>` : `PHC (base de testes): Guia n.º ${esc(String(g.phcTeste.obrano || ''))}/${esc(String(g.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(g.phcTeste.em))}</p>` : ''}
       <dl class="dl">
         <div><dt>Destinatário (cliente)</dt><dd>${esc(g.clienteNome)}${g.clienteNif ? `<br><span class="muted">NIF ${esc(g.clienteNif)}</span>` : ''}</dd></div>
@@ -151,7 +152,8 @@ ${esc(moradaCarga())}
       ${g.codigoAT ? '<button class="btn btn-sec" id="btnImprimir">Imprimir</button>' : ''}
       ${g.estado === 'Comunicada' ? '<button class="btn" id="btnFechar">Fechar guia (devolver o que sobrou)</button>' : ''}
       ${g.estado === 'Por comunicar' && !(g.phc && g.phc.bostamp) ? '<button class="btn btn-perigo" id="btnAnular">Anular guia</button>' : ''}
-      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp ? '<p class="muted" id="semAnular" style="margin:0">Já está gravada no PHC: para anular, fale com o escritório.</p>' : ''}
+      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp && !ehStaff(sessao.perfil) ? '<p class="muted" id="semAnular" style="margin:0">Já está gravada no PHC: para anular, fale com o escritório.</p>' : ''}
+      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp && ehStaff(sessao.perfil) ? '<button class="btn btn-perigo" id="btnAnularPHC">Anular (depois de anulada no PHC)</button>' : ''}
     </div>` : ''}
     <div class="cartao">
       <h3 style="margin-top:0">Histórico</h3>
@@ -172,6 +174,7 @@ ${esc(moradaCarga())}
   if ($('#btnImprimir')) $('#btnImprimir').onclick = () => window.print();
   if ($('#btnFechar')) $('#btnFechar').onclick = () => fecharGuia($('#btnFechar'));
   if ($('#btnAnular')) $('#btnAnular').onclick = () => anularGuia($('#btnAnular'));
+  if ($('#btnAnularPHC')) $('#btnAnularPHC').onclick = () => anularGuia($('#btnAnularPHC'), `Já anulou a Guia AC ${g.phc.obrano}/${g.phc.ano} no PHC? Aqui fica anulada e o material volta a ficar disponível.`);
 }
 
 // Fechar: o que não foi gasto deixa de estar na guia (volta ao disponível do armazém).
@@ -191,8 +194,8 @@ async function fecharGuia(btn) {
     return { alt: { linhas }, mov };
   }, sobra.length ? 'Devolvido o que sobrou' : '');
 }
-async function anularGuia(btn) {
-  if (!(await confirmar('Anular esta guia? O material volta a ficar disponível.', { ok: 'Anular', perigo: true }))) return;
+async function anularGuia(btn, pergunta) {
+  if (!(await confirmar(pergunta || 'Anular esta guia? O material volta a ficar disponível.', { ok: 'Anular', perigo: true }))) return;
   await mudarGuia(btn, 'Anulada', (g) => {
     const mov = {};
     for (const l of g.linhas) (mov[l.artigoId] = mov[l.artigoId] || { resGuias: 0 }).resGuias -= saldo(l);
@@ -366,8 +369,16 @@ async function formNova(folhaId) {
     if (!tecUid) return erro('Escolha o técnico.');
     if (viatura.length < 6) return erro('Indique a matrícula da viatura.');
     if (!$('#gDia').value || !$('#gHora').value) return erro('Indique o dia e a hora de saída.');
-    const saida = deIsoLocal($('#gDia').value, $('#gHora').value);
+    let saida = deIsoLocal($('#gDia').value, $('#gHora').value);
     if (saida < new Date(Date.now() - 5 * 60000)) return erro('A hora de saída não pode ser no passado: a guia tem de ser comunicada antes de o material sair.');
+    // a AT recusa guias com a hora de início já passada: no mínimo daqui a 10 minutos (tempo de gravar no PHC e comunicar)
+    const minimo = new Date(Math.ceil((Date.now() + 10 * 60000) / 60000) * 60000);
+    if (saida < minimo) {
+      saida = minimo;
+      $('#gDia').value = isoLocal(saida);
+      $('#gHora').value = `${String(saida.getHours()).padStart(2, '0')}:${String(saida.getMinutes()).padStart(2, '0')}`;
+      toast(`Hora de saída acertada para as ${$('#gHora').value}: a guia tem de ser comunicada à AT antes de o material sair.`);
+    }
     if (!linhas.length) return erro('Acrescente pelo menos um artigo.');
     const sem = linhas.find((l) => !(l.qtd > 0));
     if (sem) return erro(`Indique a quantidade de ${sem.a.ref}.`);
