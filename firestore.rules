@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-16 — emails de orçamento com a proposta em PDF anexada (campo anexos, só orçamentos); emails para vários endereços
+// Atualizado: 2026-12-17 — compras: o Master acerta os preços depois (linhas sem preço / guia não valorizada; porValorizar, precosPendentes)
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -382,10 +382,14 @@ service cloud.firestore {
         && request.resource.data.tecnicoUid == request.auth.uid
         && request.resource.data.criadoPor == request.auth.uid && request.resource.data.criadoEm == request.time;
       // só se anula enquanto não foi gravado no PHC (o autor ou o staff); o resto escreve-o a PontePHC
-      allow update: if registoValido(request.resource.data)
-        && resource.data.estado == 'Por gravar' && request.resource.data.estado == 'Anulado'
-        && alterados().hasOnly(['estado', 'atualizadoEm', 'atualizadoPor']) && quemAlterouCerto()
-        && (eStaff() || (ativo() && resource.data.tecnicoUid == request.auth.uid));
+      allow update: if registoValido(request.resource.data) && quemAlterouCerto() && (
+        (resource.data.estado == 'Por gravar' && request.resource.data.estado == 'Anulado'
+          && alterados().hasOnly(['estado', 'atualizadoEm', 'atualizadoPor'])
+          && (eStaff() || (ativo() && resource.data.tecnicoUid == request.auth.uid)))
+        // o Master acerta os preços (privado/valores) e assinala-o; a PontePHC atualiza o PHC e limpa precosPendentes
+        || (eMaster() && resource.data.estado in ['Por gravar', 'Gravado'] && request.resource.data.estado == resource.data.estado
+          && alterados().hasOnly(['porValorizar', 'precosPendentes', 'atualizadoEm', 'atualizadoPor'])
+          && request.resource.data.porValorizar is bool && request.resource.data.precosPendentes == 'sim'));
       allow delete: if false;
       // preços da compra: o autor escreve-os ao criar o registo; só o Master os lê
       match /privado/{doc} {

@@ -341,6 +341,8 @@ function regraEscrever(dbRaw, path, antes, depois) {
       return;
     }
     const mud = Object.keys({ ...antes, ...depois }).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(depois[k]));
+    if (s.perfil === 'master' && ['Por gravar', 'Gravado'].includes(antes.estado) && depois.estado === antes.estado
+      && mud.every((k) => ['porValorizar', 'precosPendentes', 'atualizadoEm', 'atualizadoPor'].includes(k)) && typeof depois.porValorizar === 'boolean' && depois.precosPendentes === 'sim') return;
     if (antes.estado !== 'Por gravar' || depois.estado !== 'Anulado' || !mud.every((k) => ['estado', 'atualizadoEm', 'atualizadoPor'].includes(k))) negar('registo: só anular');
     if (STAFF.includes(s.perfil) || antes.tecnicoUid === s.uid) return;
     negar('registo de outro técnico');

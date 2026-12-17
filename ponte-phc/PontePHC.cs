@@ -550,6 +550,13 @@ class Documento
     public void Data(string k, DateTime? d) { Por(k, d.HasValue ? ValorData(d.Value) : "{\"nullValue\":null}"); }
     public string ComoMapa() { return "{\"mapValue\":{\"fields\":{" + Json + "}}}"; }
     public void Mapa(string k, Documento m) { Por(k, m.ComoMapa()); }
+    // só alguns campos de um mapa (updateMask «k.campo»): o resto do mapa fica como está
+    public void MapaParcial(string k, Documento m)
+    {
+        if (Json.Length > 0) Json.Append(',');
+        Json.Append(global::Json.Texto(k)).Append(':').Append(m.ComoMapa());
+        foreach (string c in m.Campos) Campos.Add(k + "." + c);
+    }
     public void ListaMapas(string k, List<Documento> l)
     {
         StringBuilder sb = new StringBuilder();
@@ -2763,14 +2770,16 @@ partial class EscritaTeste
 // equipamentos com n.º de série na MA (em armazém). Só na base TESTE (como o resto da Fase 5).
 partial class EscritaTeste
 {
-    class LinhaRM { public string Id = "", Ref = "", Design = "", Unidade = "un"; public decimal Qtd, Preco, Desconto; public bool Nova, ComSerie; public List<string> Series = new List<string>(); public decimal Liquido { get { return Math.Round(Preco * (1 - Desconto / 100m), 4); } } public decimal Total { get { return Math.Round(Qtd * Liquido, 2); } } }
-
-    static string StampSa(int armazem, string refa) { return armazem.ToString(CultureInfo.InvariantCulture).PadRight(5) + refa; }
-
-    // Grava o registo na TESTE. Devolve o resumo; em st: bostamp, obrano, ano e «r:<id da linha>» = referência criada.
-    List<string> CriarRM(Firestore fs, string id, Dictionary<string, object> r, Dictionary<string, string> st)
+    // Preco: unitario (6 casas: pode vir do total da linha da fatura / qtd); TotalFixo: o total escrito da fatura (manda sobre qtd x preco)
+    class LinhaRM
     {
-        List<string> o = new List<string>(), avisos = new List<string>();
+        public string Id = "", Ref = "", Design = "", Unidade = "un"; public decimal Qtd, Preco, Desconto; public decimal? TotalFixo; public bool Nova, ComSerie, SemPreco; public List<string> Series = new List<string>();
+        public decimal Liquido { get { return TotalFixo.HasValue && Qtd > 0 ? Math.Round(TotalFixo.Value / Qtd, 6) : Math.Round(Preco * (1 - Desconto / 100m), 6); } }
+        public decimal Total { get { return TotalFixo.HasValue ? Math.Round(TotalFixo.Value, 2) : Math.Round(Qtd * Liquido, 2); } }
+    }
+    // linhas da compra com os valores de privado/valores (sem preço = custo 0)
+    List<LinhaRM> LinhasRM(Firestore fs, string id, Dictionary<string, object> r, List<string> avisos)
+    {
         Dictionary<string, object> val = null;
         try
         {
@@ -2781,16 +2790,28 @@ partial class EscritaTeste
         if (val == null) avisos.Add("Registo sem precos (privado/valores): linhas com custo 0.");
         object vl = null; if (val != null) val.TryGetValue("linhas", out vl);
         Dictionary<string, object> vlin = vl as Dictionary<string, object>;
-        long fno = (long)N(r, "fornecedorNo");
-        if (fno <= 0) long.TryParse(S(r, "fornecedorId"), out fno);
-        DateTime data = D(r, "data") ?? DateTime.Today;
         List<LinhaRM> linhas = new List<LinhaRM>();
         foreach (Dictionary<string, object> l in L(r, "linhas"))
         {
             Dictionary<string, object> v = vlin != null && vlin.ContainsKey(S(l, "id")) ? vlin[S(l, "id")] as Dictionary<string, object> : null;
+            bool sem = v == null || (v.ContainsKey("semPreco") && v["semPreco"] is bool && (bool)v["semPreco"]);
             linhas.Add(new LinhaRM { Id = S(l, "id"), Ref = S(l, "ref"), Design = S(l, "design"), Unidade = S(l, "unidade") != "" ? S(l, "unidade") : "un", Qtd = N(l, "qtd"),
-                                     Preco = N(v, "preco"), Desconto = N(v, "desconto"), Nova = S(l, "artigoId") == "", ComSerie = l.ContainsKey("comSerie") && l["comSerie"] is bool && (bool)l["comSerie"], Series = Textos(l, "series") });
+                                     Preco = sem ? 0m : N(v, "preco"), Desconto = sem ? 0m : N(v, "desconto"), TotalFixo = !sem && v.ContainsKey("total") && v["total"] != null ? (decimal?)N(v, "total") : null,
+                                     SemPreco = sem, Nova = S(l, "artigoId") == "", ComSerie = l.ContainsKey("comSerie") && l["comSerie"] is bool && (bool)l["comSerie"], Series = Textos(l, "series") });
         }
+        return linhas;
+    }
+
+    static string StampSa(int armazem, string refa) { return armazem.ToString(CultureInfo.InvariantCulture).PadRight(5) + refa; }
+
+    // Grava o registo na TESTE. Devolve o resumo; em st: bostamp, obrano, ano e «r:<id da linha>» = referência criada.
+    List<string> CriarRM(Firestore fs, string id, Dictionary<string, object> r, Dictionary<string, string> st)
+    {
+        List<string> o = new List<string>(), avisos = new List<string>();
+        List<LinhaRM> linhas = LinhasRM(fs, id, r, avisos);
+        long fno = (long)N(r, "fornecedorNo");
+        if (fno <= 0) long.TryParse(S(r, "fornecedorId"), out fno);
+        DateTime data = D(r, "data") ?? DateTime.Today;
         Dictionary<string, object> fl = new Dictionary<string, object>();
         decimal margem = 1.5m;
         decimal.TryParse(cfg.Get("MargemPVP", "1.5").Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out margem);
@@ -2989,6 +3010,7 @@ partial class EscritaTeste
                 m.Mapa("refs", refs);
                 m.Texto("base", BaseAlvo); m.Data("em", DateTime.Now); m.Texto("erro", "");
                 if (Producao) { d.Texto("estado", "Gravado"); d.HoraServidor("atualizadoEm"); d.Texto("atualizadoPor", "ponte"); }
+                if (S(r, "precosPendentes") != "") d.Texto("precosPendentes", "");
                 Log.Info("Escrita " + Rotulo + ": compra " + kv.Key + " -> Registo Material AC n.º " + st["obrano"] + "/" + st["ano"]);
                 n++;
             }
@@ -3001,7 +3023,114 @@ partial class EscritaTeste
             fs.Gravar("registos", new List<Documento> { d });
         }
         File.WriteAllText(fMarca, marca.ToString("o", CultureInfo.InvariantCulture));
+        n += CicloPrecosRM(fs);
         return n;
+    }
+
+    // Preços acertados depois pelo Master (guia do fornecedor não valorizada -> chegou a fatura): registos com precosPendentes='sim'.
+    // Já gravados no PHC: atualiza as linhas (bi), o movimento de stock (sl), os totais (bo/bo2) e, nas referências novas deste
+    // registo, o custo e o PVP (st). Ainda por gravar: nada a fazer (a gravação lê os preços atuais).
+    public int CicloPrecosRM(Firestore fs)
+    {
+        int n = 0;
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar("registos", "precosPendentes", "sim", 10))
+        {
+            Dictionary<string, object> r = new Dictionary<string, object>();
+            foreach (KeyValuePair<string, object> c in kv.Value) r[c.Key] = FS(c.Value);
+            object pt; r.TryGetValue(Campo, out pt);
+            Dictionary<string, object> ph = pt as Dictionary<string, object>;
+            string bostamp = S(ph, "bostamp");
+            Documento d = new Documento { Id = kv.Key };
+            if (bostamp == "" || S(r, "estado") == "Anulado") { if (S(r, "estado") != "Por gravar" || bostamp == "") { d.Texto("precosPendentes", ""); fs.Gravar("registos", new List<Documento> { d }); } continue; }
+            Documento m = new Documento();
+            try
+            {
+                string res = AtualizarPrecosRM(fs, kv.Key, r, bostamp);
+                m.Data("precosEm", DateTime.Now); m.Texto("precosErro", "");
+                Log.Info("Escrita " + Rotulo + ": compra " + kv.Key + " (RM " + S(ph, "obrano") + "/" + S(ph, "ano") + ") precos atualizados no PHC: " + res);
+                d.Texto("precosPendentes", "");
+                n++;
+            }
+            catch (Exception e)
+            {
+                m.Data("precosEm", DateTime.Now); m.Texto("precosErro", e.Message);
+                d.Texto("precosPendentes", "erro");
+                Log.Erro("Escrita " + Rotulo + ": precos da compra " + kv.Key + ": " + e.Message);
+            }
+            d.MapaParcial(Campo, m);   // só phc.precosEm e phc.precosErro: o resto do mapa fica
+            fs.Gravar("registos", new List<Documento> { d });
+        }
+        return n;
+    }
+
+    string AtualizarPrecosRM(Firestore fs, string id, Dictionary<string, object> r, string bostamp)
+    {
+        List<string> avisos = new List<string>();
+        List<LinhaRM> linhas = LinhasRM(fs, id, r, avisos);
+        decimal margem = 1.5m;
+        decimal.TryParse(cfg.Get("MargemPVP", "1.5").Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out margem);
+        decimal total = 0m; foreach (LinhaRM ln in linhas) total += ln.Total;
+        List<string> fora = new List<string>();
+        int alteradas = 0;
+        DateTime agora = DateTime.Now;
+        using (SqlConnection t = Abrir(true))
+        using (SqlTransaction tx = t.BeginTransaction(IsolationLevel.Serializable))
+        {
+            try
+            {
+                long obrano = 0;
+                using (SqlCommand c = new SqlCommand("SELECT obrano FROM bo WHERE bostamp = @b AND ndos = 115", t, tx))
+                { c.Parameters.AddWithValue("@b", bostamp); object o = c.ExecuteScalar(); if (o == null) throw new Exception("o registo ja nao existe no PHC (115)."); obrano = Convert.ToInt64(o); }
+                for (int i = 0; i < linhas.Count; i++)
+                {
+                    LinhaRM ln = linhas[i];
+                    string bistamp = "", refa = "";
+                    // as linhas foram gravadas por esta ordem: lordem 100, 200, ...
+                    using (SqlCommand c = new SqlCommand("SELECT TOP 1 bistamp, ref FROM bi WHERE bostamp = @b AND lordem = @o", t, tx))
+                    {
+                        c.Parameters.AddWithValue("@b", bostamp); c.Parameters.AddWithValue("@o", (i + 1) * 100);
+                        using (SqlDataReader x = c.ExecuteReader()) if (x.Read()) { bistamp = Convert.ToString(x[0]).Trim(); refa = Convert.ToString(x[1]).Trim(); }
+                    }
+                    if (bistamp == "") throw new Exception("linha " + (i + 1) + " (" + (ln.Ref != "" ? ln.Ref : ln.Design) + ") nao encontrada no RM " + obrano + ": foi alterado no PHC?");
+                    if (!ln.Nova && !refa.Equals(ln.Ref, StringComparison.OrdinalIgnoreCase)) throw new Exception("a linha " + (i + 1) + " do RM " + obrano + " tem a referencia " + refa + " (esperada " + ln.Ref + "): foi alterado no PHC?");
+                    Atualizar(t, tx, "bi", "bistamp", bistamp, new Dictionary<string, object>
+                    {
+                        { "edebito", ln.SemPreco ? 0m : (ln.TotalFixo.HasValue ? ln.Liquido : ln.Preco) }, { "debito", (ln.SemPreco ? 0m : (ln.TotalFixo.HasValue ? ln.Liquido : ln.Preco)) * PTE },
+                        { "desconto", ln.TotalFixo.HasValue ? 0m : ln.Desconto },
+                        { "ettdeb", ln.Total }, { "ttdeb", ln.Total * PTE }, { "eslvu", ln.Liquido }, { "slvu", ln.Liquido * PTE }, { "esltt", ln.Total }, { "sltt", ln.Total * PTE },
+                        { "epcusto", ln.Liquido }, { "pcusto", ln.Liquido * PTE },
+                        { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                    }, fora);
+                    Atualizar(t, tx, "sl", "slstamp", bistamp, new Dictionary<string, object>
+                    {
+                        { "evu", ln.Liquido }, { "vu", ln.Liquido * PTE }, { "ett", ln.Total }, { "tt", ln.Total * PTE }, { "evaliva", ln.Total * 0.23m }, { "valiva", ln.Total * 0.23m * PTE },
+                        { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                    }, fora);
+                    // referência criada por este registo (RMACaa-n.º-linha): custo e PVP acompanham o preço
+                    if (ln.Nova && refa.StartsWith("RMAC", StringComparison.OrdinalIgnoreCase) && refa.EndsWith("-" + obrano + "-" + (i + 1)))
+                    {
+                        decimal pvp = Math.Round(ln.Liquido * margem, 2);
+                        Atualizar(t, tx, "st", "ref", refa, new Dictionary<string, object>
+                        {
+                            { "epcusto", ln.Liquido }, { "pcusto", ln.Liquido * PTE }, { "epcpond", ln.Liquido }, { "pcpond", ln.Liquido * PTE },
+                            { "epcult", ln.Liquido }, { "pcult", ln.Liquido * PTE }, { "epv1", pvp }, { "pv1", pvp * PTE },
+                            { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                        }, fora);
+                    }
+                    alteradas++;
+                }
+                Atualizar(t, tx, "bo", "bostamp", bostamp, new Dictionary<string, object>
+                {
+                    { "etotaldeb", total }, { "esdeb4", total }, { "ebo_2tvall", total }, { "ebo22_bins", total }, { "ebo22_iva", total * 0.23m },
+                    { "totaldeb", total * PTE }, { "sdeb4", total * PTE }, { "bo_2tvall", total * PTE }, { "bo22_bins", total * PTE }, { "bo22_iva", total * 0.23m * PTE },
+                    { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
+                }, fora);
+                Atualizar(t, tx, "bo2", "bo2stamp", bostamp, new Dictionary<string, object> { { "etotalciva", Math.Round(total * 1.23m, 2) }, { "totalciva", Math.Round(total * 1.23m * PTE, 0) } }, fora);
+                tx.Commit();
+            }
+            catch { tx.Rollback(); throw; }
+        }
+        return alteradas + " linhas, total " + total.ToString("0.00", CultureInfo.InvariantCulture) + " EUR s/IVA" + (fora.Count > 0 ? " (campos inexistentes: " + string.Join(", ", fora.ToArray()) + ")" : "");
     }
 }
 

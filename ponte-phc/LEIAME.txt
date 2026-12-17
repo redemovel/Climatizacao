@@ -139,3 +139,10 @@ GUIAS — HORA DE SAIDA JA PASSADA (17/12/2026)
   Ao arrancar, o registo diz que colunas encontrou («Anulacao das guias no PHC: bo2.anulado ...»). Se nao encontrar,
   indique-as no PontePHC.ini: AnuladoGuia=bo2.anulado e MotivoAnulacaoGuia=bo2.motanul (por exemplo).
 - O estado que o GuiasAT escreve no PHC (u_estadoat, «ESTADO AT») passa para a guia na plataforma enquanto nao houver codigo AT.
+
+COMPRAS (REGISTO DE MATERIAL AC) — PRECOS DEPOIS (17/12/2026)
+- Na plataforma escreve-se o preco unitario OU o total da linha da fatura (a app calcula o unitario). Linhas sem preco
+  (guia do fornecedor nao valorizada) entram no PHC com custo 0 e o registo fica «por valorizar».
+- Quando chega a fatura, o Master usa «Editar precos». A PontePHC atualiza no RM (115) ja gravado: linhas (bi), movimento de
+  stock (sl), totais (bo/bo2) e, nas referencias RMAC criadas por esse registo, custo e PVP (st, com MargemPVP).
+- As linhas sao encontradas pela ordem (lordem 100, 200, ...). Se o RM tiver sido alterado no PHC, da erro e a plataforma mostra-o.

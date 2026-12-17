@@ -1676,6 +1676,80 @@ teste('compras de material: técnico regista compra (artigo existente + referên
   semErros(page); await ctx.close();
 });
 
+teste('compras: total da linha calcula o preço unitário; linhas sem preço (guia não valorizada); Master acerta os preços depois', async () => {
+  for (const vp of MOVEIS) {
+    const { ctx, page } = await contexto({ viewport: vp });
+    await entrar(page, 'tecnico1');
+    await page.goto(BASE + '/registos.html?novo=1');
+    await page.waitForSelector('#rFProc');
+    await page.fill('#rFProc', '3 fases');
+    await page.click('#rFBtn');
+    await page.click('[data-f="0"]');
+    await page.fill('#rDoc', 'GT 77');
+    await page.fill('#rProc', 'TC14');
+    await page.click('#rProcBtn');
+    await page.click('[data-a="0"]');
+    await page.fill('[data-q="0"]', '7');
+    await page.fill('[data-t="0"]', '123.45');            // total da linha da fatura
+    igual(await page.inputValue('[data-p="0"]'), '17.635714', 'preço unitário calculado');
+    await page.fill('[data-desc="0"]', '10');              // com o total fixo, o desconto muda o preço, não o total
+    igual(await page.inputValue('[data-t="0"]'), '123.45', 'total mantém-se');
+    await page.fill('[data-q="0"]', '5');
+    assert((await page.textContent('#rTotal')).includes('123,45'), await page.textContent('#rTotal'));
+    await page.fill('[data-p="0"]', '2');                  // preço unitário → total
+    igual(await page.inputValue('[data-t="0"]'), '9.00', 'total calculado (5 × 2 − 10 %)');
+    await page.click('#rNovoArt');
+    await page.fill('[data-d="1"]', 'Suporte parede 450 mm');
+    await page.fill('[data-q="1"]', '4');                  // sem preço
+    assert(/Sem preço/.test(await page.textContent('[data-sp="1"]')), 'aviso sem preço');
+    assert((await page.textContent('#rTotal')).includes('1 sem preço'), await page.textContent('#rTotal'));
+    await semOverflow(page, 'compra sem preço ' + vp.width);
+    await page.click('#rGuardar');
+    assert(/1 artigo não tem preço/.test(await page.textContent('.modal')), 'pede confirmação');
+    await page.click('.modal [data-r="1"]');
+    await page.waitForSelector('#detLinhas');
+    const id = new URL(page.url()).searchParams.get('id');
+    const r = await fake(page, (id) => window.__fake.doc('registos/' + id), id);
+    igual(r.porValorizar, true, 'por valorizar');
+    const v = await fake(page, (id) => window.__fake.doc('registos/' + id + '/privado/valores'), id);
+    igual(JSON.stringify(v.linhas[r.linhas[1].id]), JSON.stringify({ preco: 0, desconto: 0, semPreco: true }), 'linha sem preço');
+    igual(v.linhas[r.linhas[0].id].total, 9, 'total da linha guardado');
+    await page.waitForSelector('#porValorizar');
+    igual(await contar(page, '#btnPrecos'), 0, 'técnico não edita preços');
+    semErros(page); await ctx.close();
+  }
+  // Master: chegou a fatura -> edita os preços de um registo já gravado no PHC
+  const { ctx, page } = await contexto();
+  await entrar(page, 'master');
+  await fake(page, () => {
+    window.__fake.set('registos/rmv', { estado: 'Gravado', fornecedorId: '409', fornecedorNo: 409, fornecedorNome: '3 Fases', fornecedorNif: '', documento: 'GT 77', data: new Date(), porValorizar: true,
+      linhas: [{ id: 'l1', artigoId: 'TC14', ref: 'TC14', design: 'Tubo', unidade: 'm', qtd: 3, comSerie: false, series: [] }, { id: 'l2', artigoId: '', ref: '', design: 'Suporte', unidade: 'un', qtd: 4, comSerie: false, series: [] }],
+      tecnicoUid: 'u-tec1', tecnicoNome: 'João', criadoEm: new Date(), criadoPor: 'u-tec1', phc: { bostamp: 'B1', obrano: 5, ano: 2026, refs: { l2: 'RMAC26-5-2' }, em: new Date(), erro: '' } });
+    window.__fake.set('registos/rmv/privado/valores', { linhas: { l1: { preco: 2, desconto: 0, total: 6 }, l2: { preco: 0, desconto: 0, semPreco: true } }, total: 6, criadoPor: 'u-tec1' });
+  });
+  await page.goto(BASE + '/registos.html?id=rmv');
+  await page.waitForSelector('#porValorizar');
+  assert((await page.textContent('#detLinhas')).includes('sem preço'), 'linha sem preço visível');
+  await page.click('#btnPrecos');
+  await page.waitForSelector('[data-t="1"]');
+  assert((await page.textContent('.rm-linha[data-l="1"]')).includes('RMAC26-5-2'), 'referência criada no PHC');
+  await page.fill('[data-t="1"]', '50');
+  igual(await page.inputValue('[data-p="1"]'), '12.5', 'preço unitário');
+  await page.click('#pGuardar');
+  await page.waitForSelector('#precosPHC');
+  const r = await fake(page, () => window.__fake.doc('registos/rmv'));
+  igual(r.porValorizar + ' ' + r.precosPendentes, 'false sim', 'assinalado para a ponte');
+  const v = await fake(page, () => window.__fake.doc('registos/rmv/privado/valores'));
+  igual(JSON.stringify(v.linhas.l2), JSON.stringify({ preco: 12.5, desconto: 0, total: 50 }), 'valores novos');
+  igual(v.total, 56, 'total');
+  assert((await page.textContent('#detTotal')).includes('56,00'), 'total no detalhe');
+  igual(await contar(page, '#porValorizar'), 0, 'já valorizado');
+  // regras: o backoffice não mexe nos preços; o técnico não marca precosPendentes
+  const neg = await page.evaluate(async () => { try { await window.__fake.escreverComoUtilizador('registos/rmv', { ...window.__fake.doc('registos/rmv'), estado: 'Anulado' }); return 'ok'; } catch (e) { return e.code || e.message; } });
+  igual(neg, 'permission-denied', 'gravado não se anula');
+  semErros(page); await ctx.close();
+});
+
 teste('compras e guias por gravar: contagem do tempo até ao PHC', async () => {
   const { ctx, page } = await contexto();
   await entrar(page, 'master');
