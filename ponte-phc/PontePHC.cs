@@ -1949,7 +1949,7 @@ partial class EscritaTeste
     Dictionary<string, object> CabecalhoFO(FOPreparada x, DateTime agora)
     {
         Dictionary<string, object> f = x.F;
-        return new Dictionary<string, object>
+        Dictionary<string, object> cab = new Dictionary<string, object>
         {
             { "dataopen", (x.Prevista ?? x.Criada).Date },
             { "no", x.No }, { "estab", x.Estab }, { "nome", x.Cl["nome"] }, { "morada", x.Cl["morada"] }, { "local", x.Cl["local"] }, { "codpost", x.Cl["codpost"] }, { "ncont", x.Cl["ncont"] },
@@ -1960,6 +1960,11 @@ partial class EscritaTeste
             { "totaldeb", x.Total * PTE }, { "sdeb4", x.Total * PTE }, { "bo_2tvall", x.Total * PTE }, { "bo22_bins", x.Total * PTE }, { "bo22_iva", x.Total * 0.23m * PTE },
             { "usrinis", "PONTE" }, { "usrdata", agora.Date }, { "usrhora", HoraMin(agora) },
         };
+        // n.º da nota de encomenda do cliente (registada na plataforma) -> «V/ Encomenda» da FO (bo.obranome); sem NE nao se mexe
+        object neObj; f.TryGetValue("ne", out neObj);
+        string ne = S(neObj as Dictionary<string, object>, "numero").Trim();
+        if (ne != "") cab["obranome"] = ne;
+        return cab;
     }
 
     // material importado de uma guia: liga a linha da FO à linha da guia 111 (já gravada pela ponte em phcTeste)
