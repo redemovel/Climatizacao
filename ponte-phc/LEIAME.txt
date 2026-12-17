@@ -150,3 +150,11 @@ COMPRAS (REGISTO DE MATERIAL AC) — PRECOS DEPOIS (17/12/2026)
 NOTA DE ENCOMENDA -> «V/ ENCOMENDA» DA FO (17/12/2026)
 - Quando se regista na plataforma o n.º da NE de uma folha, a PontePHC escreve-o no campo «V/ Encomenda» da FO (bo.obranome).
 - So escreve quando a folha tem NE; nao apaga o que ja estiver no PHC. FO ja faturadas nao sao mexidas.
+
+FOLHAS FECHADAS (FATURADAS) NO PHC -> «FATURADA» (17/12/2026)
+- A sincronizacao normal so le as FO cujo registo foi alterado no PHC. Se a fatura fechar a FO sem lhe mexer na data de
+  alteracao, a folha ficava «Concluida» na plataforma (ex.: FO 1694).
+- Agora, de 30 em 30 min (FechadasMinutos=30), a ponte le o n.º das folhas abertas na plataforma, ve no PHC quais ja estao
+  fechadas (mesmo n.º e mesmo ano) e passa-as a «Faturada» (o material deixa de estar reservado na plataforma).
+- Para ver ja:  PontePHC.exe /fechadas      (so lista)
+                PontePHC.exe /fechadas aplicar

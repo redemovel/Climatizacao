@@ -3145,6 +3145,25 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
     HashSet<string> colunas;
 
     public PhcSql(Config c) { cfg = c; }
+    // dos n.º indicados (FO 114), os que estão fechados (faturados) no PHC: devolve ano * 1 000 000 + n.º
+    public HashSet<long> FOsFechadas(List<long> numeros)
+    {
+        HashSet<long> r = new HashSet<long>();
+        int serie = cfg.GetInt("SerieFolhas", 114);
+        using (SqlConnection cn = Abrir())
+            for (int i = 0; i < numeros.Count; i += 500)
+            {
+                List<string> parte = new List<string>();
+                foreach (long n in numeros.GetRange(i, Math.Min(500, numeros.Count - i))) parte.Add(n.ToString(CultureInfo.InvariantCulture));
+                using (SqlCommand c = new SqlCommand("SELECT obrano, boano FROM bo WITH (NOLOCK) WHERE ndos = @n AND fechada = 1 AND obrano IN (" + string.Join(",", parte.ToArray()) + ")", cn))
+                {
+                    c.Parameters.AddWithValue("@n", serie);
+                    // chave = ano * 1 000 000 + n.º (o mesmo n.º noutro ano é outra FO)
+                    using (SqlDataReader x = c.ExecuteReader()) while (x.Read()) r.Add(Convert.ToInt64(x[1]) * 1000000L + Convert.ToInt64(x[0]));
+                }
+            }
+        return r;
+    }
 
     SqlConnection Abrir()
     {
@@ -5038,6 +5057,70 @@ class Motor
         return o;
     }
 
+    // Folhas abertas na plataforma que já estão fechadas (faturadas) no PHC -> «Faturada». A sincronização normal só vê as FO cujo
+    // registo foi alterado no PHC; quando a fatura fecha a FO sem lhe mexer na data de alteração, a folha ficava «Concluída».
+    // Corre de 30 em 30 min (só lê o n.º e o estado das folhas abertas) e com /fechadas [aplicar].
+    DateTime proxFechadas = DateTime.MinValue;
+    public void CicloFechadas()
+    {
+        if (DateTime.Now < proxFechadas) return;
+        proxFechadas = DateTime.Now.AddMinutes(cfg.GetInt("FechadasMinutos", 30));
+        try { foreach (string v in Fechadas(true)) if (v.StartsWith("  ")) Log.Info("Fechadas no PHC:" + v); }
+        catch (Exception e) { Log.Erro("Fechadas no PHC: " + e.Message); }
+    }
+    public List<string> Fechadas(bool aplicar)
+    {
+        List<string> o = new List<string>();
+        PhcSql sql = FonteFolhas as PhcSql;
+        if (sql == null) { o.Add("So funciona com o SQL do PHC."); return o; }
+        if (fs == null) fs = new Firestore(cfg);
+        string[] estados = { "Agendada", "Em curso", "Pendente", "Concluída", "Revista", "Aguarda NE" };
+        Dictionary<long, KeyValuePair<string, string>> porNum = new Dictionary<long, KeyValuePair<string, string>>();   // ano*1e6 + n.º -> (id, estado)
+        foreach (string est in estados)
+            foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.ConsultarSel("folhas", Firestore.FiltroIgual("estado", est), new[] { "numero" }, 3000))
+            {
+                // «FO-AAAA-NNNN»: só conta se o ano e o n.º baterem com a FO do PHC
+                System.Text.RegularExpressions.Match mm = System.Text.RegularExpressions.Regex.Match(Firestore.Valor(kv.Value, "numero"), "^FO-(\\d{4})-(\\d+)$");
+                if (!mm.Success) continue;
+                long n = long.Parse(mm.Groups[2].Value), ano = long.Parse(mm.Groups[1].Value);
+                if (n > 0) porNum[ano * 1000000L + n] = new KeyValuePair<string, string>(kv.Key, est);
+            }
+        List<long> nums = new List<long>();
+        foreach (long ch in porNum.Keys) if (!nums.Contains(ch % 1000000L)) nums.Add(ch % 1000000L);
+        HashSet<long> fechadas = new HashSet<long>();
+        foreach (long ch in sql.FOsFechadas(nums)) if (porNum.ContainsKey(ch)) fechadas.Add(ch);
+        o.Add(porNum.Count + " folhas abertas na plataforma; " + fechadas.Count + " ja fechadas (faturadas) no PHC.");
+        List<string> ids = new List<string>();
+        foreach (long n in fechadas) { o.Add("  FO " + (n % 1000000L) + "/" + (n / 1000000L) + " · " + porNum[n].Value + " -> Faturada"); ids.Add(porNum[n].Key); }
+        if (!aplicar || ids.Count == 0) { if (ids.Count > 0) o.Add("Nada foi alterado. Para passar a Faturada: PontePHC.exe /fechadas aplicar"); return o; }
+        for (int i = 0; i < ids.Count; i += 20)
+        {
+            List<string> parte = ids.GetRange(i, Math.Min(20, ids.Count - i));
+            Dictionary<string, Dictionary<string, object>> docs = fs.LerVarios("folhas", parte);
+            List<Documento> l = new List<Documento>();
+            foreach (string id in parte)
+            {
+                Dictionary<string, object> atual;
+                if (!docs.TryGetValue(id, out atual)) continue;
+                string est = Firestore.Valor(atual, "estado");
+                if (est == "Faturada" || est == "Anulada") continue;
+                Documento d = new Documento { Id = id };
+                d.Texto("estado", "Faturada"); d.Bool("phcFechada", true); d.Nulo("pendencia");
+                Documento h = new Documento();
+                h.Texto("estado", "Faturada"); h.Texto("de", est); h.Texto("uid", "phc"); h.Texto("nome", "PHC (faturada)"); h.Data("em", DateTime.Now);
+                d.Acrescentar("historico", h);
+                d.HoraServidor("estadoAlteradoEm");
+                l.Add(d);
+                Dictionary<string, object> conv = new Dictionary<string, object>();
+                foreach (KeyValuePair<string, object> c in atual) conv[c.Key] = EscritaTeste.FS(c.Value);
+                try { LibertarReservas(conv); } catch (Exception e) { Log.Erro("Reservas da folha " + id + ": " + e.Message); }
+            }
+            if (l.Count > 0) { fs.Gravar("folhas", l); ContarEscritas(l.Count); }
+        }
+        o.Add(ids.Count + " folhas passadas a Faturada.");
+        return o;
+    }
+
     public List<string> DiagnosticoFO(long num, int ano, bool enviar)
     {
         List<string> o = new List<string>();
@@ -5666,6 +5749,7 @@ class Motor
         CicloEscritaTeste(false);
         CicloValidarNE();
         CicloDuracoes(false);
+        CicloFechadas();
     }
 
     // Fase 5 (EscreverTeste=1): folhas criadas/alteradas na plataforma -> FO 114 na base TESTE, a cada EscreverTesteSegundos.
@@ -6975,6 +7059,12 @@ static class Programa
                 bool env = args[args.Length - 1].ToLowerInvariant() == "enviar";
                 foreach (string v in m.DiagnosticoFO(nfo, afo, env)) Console.WriteLine(v);
                 if (!env) Console.WriteLine("Nada foi enviado. Para atualizar ja a plataforma: PontePHC.exe /fo " + nfo + " " + afo + " enviar");
+                return 0;
+            }
+            if (cmd == "/fechadas")
+            {
+                bool apl = args.Length >= 2 && args[1].ToLowerInvariant() == "aplicar";
+                foreach (string v in m.Fechadas(apl)) Console.WriteLine(v);
                 return 0;
             }
             if (cmd == "/corrigir-mo")
