@@ -2315,7 +2315,6 @@ teste('produção (PHC): estado da gravação para o staff; guia já no PHC não
   await page.waitForSelector('#detPhc');
   assert((await page.textContent('#detPhc')).includes('PHC: Guia AC n.º 12/2027'), await page.textContent('#detPhc'));
   igual(await contar(page, '#btnAnular'), 0, 'sem anular');
-  igual(await contar(page, '#semAnular'), 0, 'staff tem o botão próprio');
   assert(/mas a AT ainda não devolveu o código/.test(await page.textContent('#aguardaAT')), 'aviso de falta de código AT (não «não gravado»)');
   assert((await page.textContent('#saidaAjustada')).includes('17:55 -> 18:10'), 'hora acertada visível');
   // estado do GuiasAT copiado pela ponte
@@ -2324,18 +2323,16 @@ teste('produção (PHC): estado da gravação para o staff; guia já no PHC não
   await page.waitForSelector('#estadoAT');
   assert(/hora de inicio ja passada.*avise o escritório/.test(await page.textContent('#estadoAT')), await page.textContent('#estadoAT'));
   await semOverflow(page, 'estado AT');
-  await page.click('#btnAnularPHC');
-  assert(/Já anulou a Guia AC 12\/2027 no PHC/.test(await page.textContent('.modal')), 'pergunta se já anulou no PHC');
-  await page.click('.modal [data-r="1"]');
-  await page.waitForFunction(() => window.__fake.doc('guias/gph').estado === 'Anulada');
+  assert(/anule a Guia AC 12\/2027 no PHC/.test(await page.textContent('#semAnular')), 'escritório: anular no PHC');
+  igual(await contar(page, '#btnAnularPHC'), 0, 'sem botão de anular');
   // técnico: não anula guia já no PHC
-  const g = await page.evaluate(() => ({ ...window.__fake.doc('guias/gph'), estado: 'Por comunicar', criadoEm: null, dataSaida: null, historico: [], phc: { ...window.__fake.doc('guias/gph').phc, em: null } }));
+  const g = await page.evaluate(() => ({ ...window.__fake.doc('guias/gph'), criadoEm: null, dataSaida: null, historico: [], phc: { ...window.__fake.doc('guias/gph').phc, em: null } }));
   const t = await contexto();
   await entrar(t.page, 'tecnico1');
   await fake(t.page, (g) => window.__fake.set('guias/gph', { ...g, criadoEm: new Date(), dataSaida: new Date(), phc: { ...g.phc, em: new Date() } }), g);
   await t.page.goto(BASE + '/guias.html?id=gph');
   await t.page.waitForSelector('#semAnular');
-  igual(await contar(t.page, '#btnAnularPHC'), 0, 'técnico sem anular');
+  assert(/fale com o escritório/.test(await t.page.textContent('#semAnular')), 'técnico');
   await t.ctx.close();
   await page.goto(BASE + '/folhas.html?id=fo001');
   await page.waitForSelector('#detPhc.erro');

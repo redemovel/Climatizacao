@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 15:17 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 15:25 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -519,7 +519,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-17 15:17 UTC';
+const BUILD = '2026-12-17 15:25 UTC';
 const PAGINA = 'guias';
 
 const FIREBASE_CONFIG = {
@@ -1473,10 +1473,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-17 15:17 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-17 15:25 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-17 15:17 UTC';
+const VERSAO_APP = '2026-12-17 15:25 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1661,8 +1661,9 @@ ${esc(moradaCarga())}
       ${g.codigoAT ? '<button class="btn btn-sec" id="btnImprimir">Imprimir</button>' : ''}
       ${g.estado === 'Comunicada' ? '<button class="btn" id="btnFechar">Fechar guia (devolver o que sobrou)</button>' : ''}
       ${g.estado === 'Por comunicar' && !(g.phc && g.phc.bostamp) ? '<button class="btn btn-perigo" id="btnAnular">Anular guia</button>' : ''}
-      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp && !ehStaff(sessao.perfil) ? '<p class="muted" id="semAnular" style="margin:0">Já está gravada no PHC: para anular, fale com o escritório.</p>' : ''}
-      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp && ehStaff(sessao.perfil) ? '<button class="btn btn-perigo" id="btnAnularPHC">Anular (depois de anulada no PHC)</button>' : ''}
+      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp ? `<p class="muted" id="semAnular" style="margin:0">${ehStaff(sessao.perfil)
+        ? `Já está gravada no PHC: para anular, anule a Guia AC ${esc(String(g.phc.obrano || ''))}/${esc(String(g.phc.ano || ''))} no PHC. A PontePHC passa-a a «Anulada» aqui e o material volta ao disponível.`
+        : 'Já está gravada no PHC: para anular, fale com o escritório.'}</p>` : ''}
     </div>` : ''}
     <div class="cartao">
       <h3 style="margin-top:0">Histórico</h3>
@@ -1688,7 +1689,6 @@ ${esc(moradaCarga())}
   if ($('#btnImprimir')) $('#btnImprimir').onclick = () => window.print();
   if ($('#btnFechar')) $('#btnFechar').onclick = () => fecharGuia($('#btnFechar'));
   if ($('#btnAnular')) $('#btnAnular').onclick = () => anularGuia($('#btnAnular'));
-  if ($('#btnAnularPHC')) $('#btnAnularPHC').onclick = () => anularGuia($('#btnAnularPHC'), `Já anulou a Guia AC ${g.phc.obrano}/${g.phc.ano} no PHC? Aqui fica anulada e o material volta a ficar disponível.`);
 }
 
 // Fechar: o que não foi gasto deixa de estar na guia (volta ao disponível do armazém).
@@ -1708,8 +1708,8 @@ async function fecharGuia(btn) {
     return { alt: { linhas }, mov };
   }, sobra.length ? 'Devolvido o que sobrou' : '');
 }
-async function anularGuia(btn, pergunta) {
-  if (!(await confirmar(pergunta || 'Anular esta guia? O material volta a ficar disponível.', { ok: 'Anular', perigo: true }))) return;
+async function anularGuia(btn) {
+  if (!(await confirmar('Anular esta guia? O material volta a ficar disponível.', { ok: 'Anular', perigo: true }))) return;
   await mudarGuia(btn, 'Anulada', (g) => {
     const mov = {};
     for (const l of g.linhas) (mov[l.artigoId] = mov[l.artigoId] || { resGuias: 0 }).resGuias -= saldo(l);

@@ -2583,6 +2583,79 @@ partial class EscritaTeste
     // Guias «Por comunicar» já gravadas no PHC: quando o GuiasAT grava o código AT (bo2.atcodeid), a guia passa a «Comunicada»
     // (só então pode sair e ser impressa). Só na produção.
     public int AguardamCodigo;   // guias já gravadas no PHC ainda sem código AT (na última volta)
+    // Anulação da guia no PHC: coluna «anulado» (bo2 ou bo) e, se existir, o motivo («Motivo Anulação», coluna com «motanul»).
+    // Pode fixar-se no PontePHC.ini: AnuladoGuia=tabela.coluna e MotivoAnulacaoGuia=tabela.coluna. "" = por procurar; "-" = nao existe
+    string colAnulado = "", colMotivo = "";
+    string ProcurarColuna(SqlConnection p, string chaveIni, string[] tabelas, string padrao)
+    {
+        string ini = cfg.Get(chaveIni, "").Trim().ToLowerInvariant();
+        if (System.Text.RegularExpressions.Regex.IsMatch(ini, "^(bo|bo2|bo3)\\.[a-z0-9_]+$")) return ini;
+        foreach (string t in tabelas)
+            using (SqlCommand c = new SqlCommand("SELECT TOP 1 COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = @t AND COLUMN_NAME LIKE @c ORDER BY LEN(COLUMN_NAME)", p))
+            {
+                c.Parameters.AddWithValue("@t", t); c.Parameters.AddWithValue("@c", padrao);
+                object r = c.ExecuteScalar();
+                if (r != null && r != DBNull.Value) return t + "." + Convert.ToString(r).ToLowerInvariant();
+            }
+        return "-";
+    }
+    bool AnuladaPHC(SqlConnection p, string bostamp, out string motivo)
+    {
+        motivo = "";
+        if (colAnulado == "")
+        {
+            colAnulado = ProcurarColuna(p, "AnuladoGuia", new[] { "bo2", "bo" }, "anulado");
+            colMotivo = ProcurarColuna(p, "MotivoAnulacaoGuia", new[] { "bo2", "bo", "bo3" }, "%motanul%");
+            Log.Info("Anulacao das guias no PHC: " + (colAnulado == "-" ? "coluna «anulado» nao encontrada (bo2/bo): a plataforma nao fica a saber das anulacoes. Indique-a em AnuladoGuia=tabela.coluna." : colAnulado) +
+                     (colMotivo == "-" ? "" : " · motivo em " + colMotivo) + ".");
+        }
+        if (colAnulado == "-") return false;
+        string[] a = colAnulado.Split('.');
+        string sel = "CAST(x.[" + a[1] + "] AS INT)";
+        string junta = "";
+        if (colMotivo != "-")
+        {
+            string[] m = colMotivo.Split('.');
+            if (m[0] == a[0]) sel += ", CAST(x.[" + m[1] + "] AS NVARCHAR(300))";
+            else { sel += ", CAST(y.[" + m[1] + "] AS NVARCHAR(300))"; junta = " LEFT JOIN " + m[0] + " y WITH (NOLOCK) ON y." + m[0] + "stamp = x." + a[0] + "stamp"; }
+        }
+        using (SqlCommand c = new SqlCommand("SELECT TOP 1 " + sel + " FROM " + a[0] + " x WITH (NOLOCK)" + junta + " WHERE x." + a[0] + "stamp = @s", p))
+        {
+            c.Parameters.AddWithValue("@s", bostamp);
+            using (SqlDataReader r = c.ExecuteReader())
+            {
+                if (!r.Read() || r.IsDBNull(0) || r.GetInt32(0) == 0) return false;
+                if (r.FieldCount > 1 && !r.IsDBNull(1)) motivo = r.GetString(1).Trim();
+                return true;
+            }
+        }
+    }
+    // Como «Anular» na app: estado Anulada, histórico, o material reservado volta ao disponível e os n.º de série ficam livres.
+    void AnularNaPlataforma(Firestore fs, string id, Dictionary<string, object> g, string motivo)
+    {
+        Dictionary<string, decimal> mov = new Dictionary<string, decimal>();
+        foreach (Dictionary<string, object> l in L(g, "linhas"))
+        {
+            string art = S(l, "artigoId");
+            decimal saldo = N(l, "qtd") - N(l, "consumido") - N(l, "devolvido");
+            if (art != "" && saldo > 0) mov[art] = (mov.ContainsKey(art) ? mov[art] : 0m) + saldo;
+        }
+        Documento d = new Documento { Id = id };
+        d.Texto("estado", "Anulada"); d.Texto("estadoAT", "");
+        Documento h = new Documento();
+        h.Texto("estado", "Anulada"); h.Texto("de", S(g, "estado")); h.Texto("uid", "ponte"); h.Texto("nome", "PHC");
+        h.Texto("nota", "Anulada no PHC" + (motivo != "" ? ": " + motivo : "")); h.Data("em", DateTime.Now);
+        d.Acrescentar("historico", h);
+        d.HoraServidor("atualizadoEm"); d.Texto("atualizadoPor", "ponte");
+        fs.Gravar("guias", new List<Documento> { d });
+        List<Documento> arts = new List<Documento>();
+        foreach (KeyValuePair<string, decimal> kv in mov) { Documento ad = new Documento { Id = kv.Key }; ad.Incrementar("resGuias", -kv.Value); ad.HoraServidor("resAtualizadoEm"); arts.Add(ad); }
+        if (arts.Count > 0) fs.Gravar("artigos", arts);
+        List<string> series = new List<string>();
+        foreach (KeyValuePair<string, Dictionary<string, object>> kv in fs.Consultar("series", "guiaId", id, 100)) series.Add(kv.Key);
+        if (series.Count > 0) fs.Apagar("series", series);
+    }
+
     // tabela do PHC onde o GuiasAT escreve o estado (campo u_estadoat); "" = ainda nao procurada, "-" = nao existe
     string tabelaEstadoAT = "";
     string EstadoAT(SqlConnection p, string bostamp)
@@ -2623,6 +2696,15 @@ partial class EscritaTeste
                 Dictionary<string, object> ph = pt as Dictionary<string, object>;
                 string bostamp = S(ph, "bostamp");
                 if (bostamp == "") continue;
+                // anulada no PHC -> anulada na plataforma (so assim: a app nao anula guias ja gravadas no PHC)
+                string motivo;
+                if (AnuladaPHC(p, bostamp, out motivo))
+                {
+                    AnularNaPlataforma(fs, kv.Key, g, motivo);
+                    Log.Info("Guia " + kv.Key + " (111 n.º " + S(ph, "obrano") + "/" + S(ph, "ano") + ") anulada no PHC -> anulada na plataforma" + (motivo != "" ? " (" + motivo + ")" : "") + ".");
+                    n++;
+                    continue;
+                }
                 string codigo = "";
                 using (SqlCommand c = new SqlCommand("SELECT TOP 1 bo2.atcodeid FROM bo2 WHERE bo2.bo2stamp = @s", p))
                 { c.Parameters.AddWithValue("@s", bostamp); codigo = Convert.ToString(c.ExecuteScalar() ?? "").Trim(); }

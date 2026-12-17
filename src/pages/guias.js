@@ -152,8 +152,9 @@ ${esc(moradaCarga())}
       ${g.codigoAT ? '<button class="btn btn-sec" id="btnImprimir">Imprimir</button>' : ''}
       ${g.estado === 'Comunicada' ? '<button class="btn" id="btnFechar">Fechar guia (devolver o que sobrou)</button>' : ''}
       ${g.estado === 'Por comunicar' && !(g.phc && g.phc.bostamp) ? '<button class="btn btn-perigo" id="btnAnular">Anular guia</button>' : ''}
-      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp && !ehStaff(sessao.perfil) ? '<p class="muted" id="semAnular" style="margin:0">Já está gravada no PHC: para anular, fale com o escritório.</p>' : ''}
-      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp && ehStaff(sessao.perfil) ? '<button class="btn btn-perigo" id="btnAnularPHC">Anular (depois de anulada no PHC)</button>' : ''}
+      ${g.estado === 'Por comunicar' && g.phc && g.phc.bostamp ? `<p class="muted" id="semAnular" style="margin:0">${ehStaff(sessao.perfil)
+        ? `Já está gravada no PHC: para anular, anule a Guia AC ${esc(String(g.phc.obrano || ''))}/${esc(String(g.phc.ano || ''))} no PHC. A PontePHC passa-a a «Anulada» aqui e o material volta ao disponível.`
+        : 'Já está gravada no PHC: para anular, fale com o escritório.'}</p>` : ''}
     </div>` : ''}
     <div class="cartao">
       <h3 style="margin-top:0">Histórico</h3>
@@ -179,7 +180,6 @@ ${esc(moradaCarga())}
   if ($('#btnImprimir')) $('#btnImprimir').onclick = () => window.print();
   if ($('#btnFechar')) $('#btnFechar').onclick = () => fecharGuia($('#btnFechar'));
   if ($('#btnAnular')) $('#btnAnular').onclick = () => anularGuia($('#btnAnular'));
-  if ($('#btnAnularPHC')) $('#btnAnularPHC').onclick = () => anularGuia($('#btnAnularPHC'), `Já anulou a Guia AC ${g.phc.obrano}/${g.phc.ano} no PHC? Aqui fica anulada e o material volta a ficar disponível.`);
 }
 
 // Fechar: o que não foi gasto deixa de estar na guia (volta ao disponível do armazém).
@@ -199,8 +199,8 @@ async function fecharGuia(btn) {
     return { alt: { linhas }, mov };
   }, sobra.length ? 'Devolvido o que sobrou' : '');
 }
-async function anularGuia(btn, pergunta) {
-  if (!(await confirmar(pergunta || 'Anular esta guia? O material volta a ficar disponível.', { ok: 'Anular', perigo: true }))) return;
+async function anularGuia(btn) {
+  if (!(await confirmar('Anular esta guia? O material volta a ficar disponível.', { ok: 'Anular', perigo: true }))) return;
   await mudarGuia(btn, 'Anulada', (g) => {
     const mov = {};
     for (const l of g.linhas) (mov[l.artigoId] = mov[l.artigoId] || { resGuias: 0 }).resGuias -= saldo(l);
