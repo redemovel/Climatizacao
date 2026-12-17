@@ -157,6 +157,12 @@ ${esc(moradaCarga())}
       <h3 style="margin-top:0">Histórico</h3>
       <ul class="hist">${(g.historico || []).slice().reverse().map((h) => `<li>${badgeEstado(h.estado)}<span>${esc(h.nome || '')}${h.nota ? ' · ' + esc(h.nota) : ''}</span><span class="muted">${esc(fmtDataHora(h.em))}</span></li>`).join('')}</ul>
     </div>`);
+  const gravadaPHC = g.phc && g.phc.bostamp;
+  // já gravada no PHC há mais de 15 min e sem código AT: o problema está na comunicação (GuiasAT), não na PontePHC
+  if ($('#aguardaPHC') && gravadaPHC && Date.now() - (paraData(g.phc.em) || new Date()).getTime() > 15 * 60000) {
+    $('#aguardaPHC').innerHTML = `<b>Gravada no PHC (Guia AC ${esc(String(g.phc.obrano || ''))}/${esc(String(g.phc.ano || ''))}) mas a AT ainda não devolveu o código.</b> A comunicação à AT (serviço GuiasAT) falhou ou está parada: avise o escritório.`;
+    $('#aguardaPHC').id = 'aguardaAT';
+  }
   if ($('#aguardaPHC')) {
     contagemPHC($('#aguardaPHC'), g.criadoEm, PRAZO_PHC_MIN.guia, 'Código AT previsto dentro de', async () => {
       const s = await getDoc(doc(db, 'guias', g.id));
