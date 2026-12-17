@@ -225,10 +225,8 @@ function regraLer(dbRaw, colecao, id, docRaw, consulta) {
   if (colecao === 'maquinas' || colecao === 'intervencoes') { if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return; negar(colecao); }
   if (colecao === 'registos') {
     if (id && id.includes('/privado')) { if (s.perfil === 'master') return; negar('valores da compra só master'); }
-    if (STAFF.includes(s.perfil)) return;
-    if (consulta) { if (consulta.some((c) => c.k === 'where' && c.campo === 'tecnicoUid' && c.op === '==' && c.valor === s.uid)) return; negar('técnico tem de filtrar registos por tecnicoUid'); }
-    if (docRaw && docRaw.tecnicoUid === s.uid) return;
-    negar('registo de outro técnico');
+    if (['master', 'backoffice', 'tecnico'].includes(s.perfil)) return;
+    negar('registos');
   }
   if (colecao === 'guias' && s.perfil === 'tecnico') {
     if (consulta) { if (consulta.some((c) => c.k === 'where' && c.campo === 'tecnicoUid' && c.op === '==' && c.valor === s.uid)) return; negar('técnico tem de filtrar guias por tecnicoUid'); }

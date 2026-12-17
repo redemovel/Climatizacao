@@ -1756,7 +1756,16 @@ teste('compras: total da linha calcula o preço unitário; linhas sem preço (gu
   // regras: o backoffice não mexe nos preços; o técnico não marca precosPendentes
   const neg = await page.evaluate(async () => { try { await window.__fake.escreverComoUtilizador('registos/rmv', { ...window.__fake.doc('registos/rmv'), estado: 'Anulado' }); return 'ok'; } catch (e) { return e.code || e.message; } });
   igual(neg, 'permission-denied', 'gravado não se anula');
-  semErros(page); await ctx.close();
+  semErros(page); await ctx.close();  // técnico vê as compras de todos (sem preços; não anula as dos outros)
+  const t = await contexto();
+  await entrar(t.page, 'tecnico1');
+  await fake(t.page, () => window.__fake.set('registos/rmo', { estado: 'Por gravar', fornecedorId: '409', fornecedorNo: 409, fornecedorNome: '3 Fases', fornecedorNif: '', documento: 'VD OUTRO', data: { __ts: Date.now() },
+    linhas: [{ id: 'l1', artigoId: 'TC14', ref: 'TC14', design: 'Tubo', unidade: 'm', qtd: 3, comSerie: false, series: [] }], tecnicoUid: 'u-outro', tecnicoNome: 'Outro', criadoEm: { __ts: Date.now() }, criadoPor: 'u-outro' }));
+  await t.page.goto(BASE + '/registos.html');
+  await t.page.click('#lista a[data-id="rmo"]');
+  await t.page.waitForSelector('#detLinhas');
+  igual(await contar(t.page, '#detTotal') + await contar(t.page, '#btnAnular'), 0, 'sem preços nem anular');
+  semErros(t.page); await t.ctx.close();
 });
 
 teste('compras e guias por gravar: contagem do tempo até ao PHC', async () => {

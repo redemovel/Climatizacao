@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 15:59 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 16:03 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -525,7 +525,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-17 15:59 UTC';
+const BUILD = '2026-12-17 16:03 UTC';
 const PAGINA = 'registos';
 
 const FIREBASE_CONFIG = {
@@ -1479,10 +1479,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-17 15:59 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-17 16:03 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-17 15:59 UTC';
+const VERSAO_APP = '2026-12-17 16:03 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1524,7 +1524,6 @@ const UNIDADES = ['un', 'm', 'mt', 'kg', 'l', 'cx', 'rolo'];
 let lista = [];
 let cursor = null;
 
-if (!staff) $('#tituloLista').textContent = 'As minhas compras';
 $('#btnNovo').onclick = () => irPara({ novo: 1 });
 $('#fEstado').onchange = () => carregarLista();
 $('#fPeriodo').onchange = () => carregarLista();
@@ -1595,7 +1594,6 @@ function valoresDe(linhas) {
 async function carregarLista(mais = false) {
   if (!mais) { lista = []; cursor = null; $('#lista').innerHTML = '<div class="vazio">A carregar…</div>'; }
   const c = [];
-  if (!staff) c.push(where('tecnicoUid', '==', sessao.uid));
   if ($('#fEstado').value) c.push(where('estado', '==', $('#fEstado').value));
   const desde = desdePeriodo();
   if (desde) c.push(where('criadoEm', '>=', Timestamp.fromDate(desde)));
@@ -1652,7 +1650,7 @@ async function abrirDetalhe(id) {
   const total = val ? (r.linhas || []).reduce((s, l) => s + totalVal(l.qtd, linhaVal(l)), 0) : 0;
   const podeEditar = master && r.estado !== 'Anulado';
   v.innerHTML = `
-    <a href="${pagina('registos')}" class="voltar" id="voltar">‹ ${staff ? 'Compras de material' : 'As minhas compras'}</a>
+    <a href="${pagina('registos')}" class="voltar" id="voltar">‹ Compras de material</a>
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detTitulo">${esc(nomeRegisto(r))}</h1><span class="tipo">Registo de Material AC</span></div>${badgeEstado(r.estado)}</div>
       ${r.phc && ehStaff(sessao.perfil) ? htmlPHC(r.phc, 'RM') : ''}

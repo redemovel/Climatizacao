@@ -9,7 +9,6 @@ const UNIDADES = ['un', 'm', 'mt', 'kg', 'l', 'cx', 'rolo'];
 let lista = [];
 let cursor = null;
 
-if (!staff) $('#tituloLista').textContent = 'As minhas compras';
 $('#btnNovo').onclick = () => irPara({ novo: 1 });
 $('#fEstado').onchange = () => carregarLista();
 $('#fPeriodo').onchange = () => carregarLista();
@@ -80,7 +79,6 @@ function valoresDe(linhas) {
 async function carregarLista(mais = false) {
   if (!mais) { lista = []; cursor = null; $('#lista').innerHTML = '<div class="vazio">A carregar…</div>'; }
   const c = [];
-  if (!staff) c.push(where('tecnicoUid', '==', sessao.uid));
   if ($('#fEstado').value) c.push(where('estado', '==', $('#fEstado').value));
   const desde = desdePeriodo();
   if (desde) c.push(where('criadoEm', '>=', Timestamp.fromDate(desde)));
@@ -137,7 +135,7 @@ async function abrirDetalhe(id) {
   const total = val ? (r.linhas || []).reduce((s, l) => s + totalVal(l.qtd, linhaVal(l)), 0) : 0;
   const podeEditar = master && r.estado !== 'Anulado';
   v.innerHTML = `
-    <a href="${pagina('registos')}" class="voltar" id="voltar">‹ ${staff ? 'Compras de material' : 'As minhas compras'}</a>
+    <a href="${pagina('registos')}" class="voltar" id="voltar">‹ Compras de material</a>
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detTitulo">${esc(nomeRegisto(r))}</h1><span class="tipo">Registo de Material AC</span></div>${badgeEstado(r.estado)}</div>
       ${r.phc && ehStaff(sessao.perfil) ? htmlPHC(r.phc, 'RM') : ''}
