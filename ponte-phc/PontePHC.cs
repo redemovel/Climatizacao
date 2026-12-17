@@ -2583,6 +2583,30 @@ partial class EscritaTeste
     // Guias «Por comunicar» já gravadas no PHC: quando o GuiasAT grava o código AT (bo2.atcodeid), a guia passa a «Comunicada»
     // (só então pode sair e ser impressa). Só na produção.
     public int AguardamCodigo;   // guias já gravadas no PHC ainda sem código AT (na última volta)
+    // tabela do PHC onde o GuiasAT escreve o estado (campo u_estadoat); "" = ainda nao procurada, "-" = nao existe
+    string tabelaEstadoAT = "";
+    string EstadoAT(SqlConnection p, string bostamp)
+    {
+        if (tabelaEstadoAT == "")
+        {
+            tabelaEstadoAT = "-";
+            foreach (string t in new string[] { "bo", "bo2", "bo3" })
+                using (SqlCommand c = new SqlCommand("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = @t AND COLUMN_NAME = 'u_estadoat'", p))
+                {
+                    c.Parameters.AddWithValue("@t", t);
+                    if (Convert.ToInt32(c.ExecuteScalar()) > 0) { tabelaEstadoAT = t; break; }
+                }
+            Log.Info(tabelaEstadoAT == "-" ? "Campo u_estadoat nao existe (bo/bo2/bo3): o estado do GuiasAT nao passa para a plataforma." : "Estado do GuiasAT lido de " + tabelaEstadoAT + ".u_estadoat.");
+        }
+        if (tabelaEstadoAT == "-") return "";
+        using (SqlCommand c = new SqlCommand("SELECT TOP 1 CAST(u_estadoat AS NVARCHAR(500)) FROM " + tabelaEstadoAT + " WHERE " + tabelaEstadoAT + "stamp = @s", p))
+        {
+            c.Parameters.AddWithValue("@s", bostamp);
+            object r = c.ExecuteScalar();
+            return r == null || r == DBNull.Value ? "" : Convert.ToString(r).Trim();
+        }
+    }
+
     public int CicloCodigosAT(Firestore fs)
     {
         if (!Producao) return 0;
@@ -2602,7 +2626,21 @@ partial class EscritaTeste
                 string codigo = "";
                 using (SqlCommand c = new SqlCommand("SELECT TOP 1 bo2.atcodeid FROM bo2 WHERE bo2.bo2stamp = @s", p))
                 { c.Parameters.AddWithValue("@s", bostamp); codigo = Convert.ToString(c.ExecuteScalar() ?? "").Trim(); }
-                if (codigo == "" || codigo.Equals("TESTE", StringComparison.OrdinalIgnoreCase)) { AguardamCodigo++; continue; }
+                if (codigo == "" || codigo.Equals("TESTE", StringComparison.OrdinalIgnoreCase))
+                {
+                    AguardamCodigo++;
+                    // estado escrito pelo GuiasAT no PHC (ex.: «NAO ENVIADA a AT ...: hora de inicio ja passada»): vai para a guia (estadoAT),
+                    // so quando muda, para o escritorio e o tecnico verem porque nao ha codigo
+                    string est = EstadoAT(p, bostamp);
+                    if (est != S(g, "estadoAT"))
+                    {
+                        Documento e = new Documento { Id = kv.Key };
+                        e.Texto("estadoAT", est); e.Data("estadoATEm", DateTime.Now);
+                        fs.Gravar("guias", new List<Documento> { e });
+                        if (est != "") Log.Info("Guia " + kv.Key + " (111 n.º " + S(ph, "obrano") + "/" + S(ph, "ano") + "): estado AT «" + est + "»");
+                    }
+                    continue;
+                }
                 Documento d = new Documento { Id = kv.Key };
                 d.Texto("estado", "Comunicada"); d.Texto("codigoAT", codigo);
                 d.Texto("numero", S(ph, "obrano") + "/" + S(ph, "ano"));

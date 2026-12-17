@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 13:40 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 15:17 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -519,7 +519,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-17 13:40 UTC';
+const BUILD = '2026-12-17 15:17 UTC';
 const PAGINA = 'guias';
 
 const FIREBASE_CONFIG = {
@@ -1473,10 +1473,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-17 13:40 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-17 15:17 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-17 13:40 UTC';
+const VERSAO_APP = '2026-12-17 15:17 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1670,6 +1670,11 @@ ${esc(moradaCarga())}
     </div>`);
   const gravadaPHC = g.phc && g.phc.bostamp;
   // já gravada no PHC há mais de 15 min e sem código AT: o problema está na comunicação (GuiasAT), não na PontePHC
+  // estado escrito pelo GuiasAT no PHC (a PontePHC copia-o para a guia): diz porque não há código
+  if ($('#aguardaPHC') && gravadaPHC && g.estadoAT) {
+    $('#aguardaPHC').innerHTML = `<b>Comunicação à AT (Guia AC ${esc(String(g.phc.obrano || ''))}/${esc(String(g.phc.ano || ''))}):</b> ${esc(g.estadoAT)}${/NAO ENVIADA|ERRO|RECUSAD/i.test(g.estadoAT) ? ' — a guia não pode ser usada: avise o escritório.' : ''}`;
+    $('#aguardaPHC').id = 'estadoAT';
+  }
   if ($('#aguardaPHC') && gravadaPHC && Date.now() - (paraData(g.phc.em) || new Date()).getTime() > 15 * 60000) {
     $('#aguardaPHC').innerHTML = `<b>Gravada no PHC (Guia AC ${esc(String(g.phc.obrano || ''))}/${esc(String(g.phc.ano || ''))}) mas a AT ainda não devolveu o código.</b> A comunicação à AT (serviço GuiasAT) falhou ou está parada: avise o escritório.`;
     $('#aguardaPHC').id = 'aguardaAT';

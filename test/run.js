@@ -2318,6 +2318,12 @@ teste('produção (PHC): estado da gravação para o staff; guia já no PHC não
   igual(await contar(page, '#semAnular'), 0, 'staff tem o botão próprio');
   assert(/mas a AT ainda não devolveu o código/.test(await page.textContent('#aguardaAT')), 'aviso de falta de código AT (não «não gravado»)');
   assert((await page.textContent('#saidaAjustada')).includes('17:55 -> 18:10'), 'hora acertada visível');
+  // estado do GuiasAT copiado pela ponte
+  await fake(page, () => window.__fake.set('guias/gph', { ...window.__fake.doc('guias/gph'), estadoAT: 'NAO ENVIADA a AT 15/12/2026 17:58: hora de inicio ja passada.' }));
+  await page.goto(BASE + '/guias.html?id=gph');
+  await page.waitForSelector('#estadoAT');
+  assert(/hora de inicio ja passada.*avise o escritório/.test(await page.textContent('#estadoAT')), await page.textContent('#estadoAT'));
+  await semOverflow(page, 'estado AT');
   await page.click('#btnAnularPHC');
   assert(/Já anulou a Guia AC 12\/2027 no PHC/.test(await page.textContent('.modal')), 'pergunta se já anulou no PHC');
   await page.click('.modal [data-r="1"]');

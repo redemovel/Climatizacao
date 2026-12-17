@@ -161,6 +161,11 @@ ${esc(moradaCarga())}
     </div>`);
   const gravadaPHC = g.phc && g.phc.bostamp;
   // já gravada no PHC há mais de 15 min e sem código AT: o problema está na comunicação (GuiasAT), não na PontePHC
+  // estado escrito pelo GuiasAT no PHC (a PontePHC copia-o para a guia): diz porque não há código
+  if ($('#aguardaPHC') && gravadaPHC && g.estadoAT) {
+    $('#aguardaPHC').innerHTML = `<b>Comunicação à AT (Guia AC ${esc(String(g.phc.obrano || ''))}/${esc(String(g.phc.ano || ''))}):</b> ${esc(g.estadoAT)}${/NAO ENVIADA|ERRO|RECUSAD/i.test(g.estadoAT) ? ' — a guia não pode ser usada: avise o escritório.' : ''}`;
+    $('#aguardaPHC').id = 'estadoAT';
+  }
   if ($('#aguardaPHC') && gravadaPHC && Date.now() - (paraData(g.phc.em) || new Date()).getTime() > 15 * 60000) {
     $('#aguardaPHC').innerHTML = `<b>Gravada no PHC (Guia AC ${esc(String(g.phc.obrano || ''))}/${esc(String(g.phc.ano || ''))}) mas a AT ainda não devolveu o código.</b> A comunicação à AT (serviço GuiasAT) falhou ou está parada: avise o escritório.`;
     $('#aguardaPHC').id = 'aguardaAT';

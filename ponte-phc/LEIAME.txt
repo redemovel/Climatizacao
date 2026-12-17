@@ -135,3 +135,4 @@ GUIAS — HORA DE SAIDA JA PASSADA (17/12/2026)
 - A PontePHC, ao gravar a guia no PHC, passa uma hora ja passada (ou a menos de 12 min) para daqui a 12 min; fica no registo
   e a plataforma mostra «Hora de saida acertada no PHC». A plataforma tambem ja nao aceita horas a menos de 10 min.
 - Guia ja gravada no PHC que nao pode ser comunicada: anule-a no PHC e depois, na plataforma (escritorio), «Anular (depois de anulada no PHC)».
+- O estado que o GuiasAT escreve no PHC (u_estadoat, «ESTADO AT») passa para a guia na plataforma enquanto nao houver codigo AT.
