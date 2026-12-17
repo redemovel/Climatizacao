@@ -249,7 +249,7 @@ function renderDetalhe() {
     <div class="cartao">
       <div class="det-cab"><div><h1 id="detNumero">${esc(numOrc(o))}</h1>${o.referencia ? `<span class="muted" id="detRef">${esc(o.numero)}</span> · ` : ''}<span class="muted">${esc(o.assunto || '')}</span></div><div>${badgeOrc(o)}</div></div>
       <dl class="dl">
-        <div><dt>Cliente</dt><dd>${esc(o.clienteNome)}${o.clienteNif ? `<br><span class="muted">NIF ${esc(o.clienteNif)}</span>` : ''}</dd></div>
+        <div><dt>Cliente</dt><dd>${esc(o.clienteNome)}${!o.clienteId ? ' <span class="badge" id="detSemFicha">sem ficha</span>' : ''}${o.clienteNif ? `<br><span class="muted">NIF ${esc(o.clienteNif)}</span>` : ''}</dd></div>
         <div><dt>Total</dt><dd><b>${esc(eurP(t.total))}</b> <span class="muted">(${esc(eurP(t.base))} s/IVA · ${esc(notaIva(o))})</span>
           ${m ? `<br><span class="muted" id="detMargem">Custo ${esc(eurP(m.custo))} · margem ${esc(eurP(m.margem))} (${esc(m.pct.toFixed(0))}%)</span>` : ''}</dd></div>
         <div><dt>Validade</dt><dd>${esc(o.validade ? fmtData(o.validade) : '—')}</dd></div>
@@ -354,6 +354,8 @@ async function abrirEditor(o, folhaPedido = null) {
   const ed = !!(o && o.id);
   const cf = await lerCfgOrc();
   let cliente = o && o.clienteId ? { id: o.clienteId, nome: o.clienteNome, nif: o.clienteNif, email: o.clienteEmail, telefone: o.clienteTelefone, morada: o.morada, codigoPostal: o.codigoPostal, localidade: o.localidade } : null;
+  // cliente sem ficha (potencial): o orçamento guarda os dados; a ficha cria-se se o negócio avançar (ao criar a folha)
+  if (!cliente && o && o.clienteNome && !o.clienteId && o.estado !== undefined) cliente = { id: '', provisorio: true, nome: o.clienteNome, nif: o.clienteNif || '', email: o.clienteEmail || '', telefone: o.clienteTelefone || '', morada: o.morada || '', codigoPostal: o.codigoPostal || '', localidade: o.localidade || '' };
   if (!cliente && folhaPedido) {
     try { const s = await getDoc(doc(db, 'clientes', folhaPedido.clienteId)); cliente = s.exists() ? { id: s.id, ...s.data() } : { id: folhaPedido.clienteId, nome: folhaPedido.clienteNome, nif: folhaPedido.clienteNif }; } catch (e) { cliente = { id: folhaPedido.clienteId, nome: folhaPedido.clienteNome }; }
   }
@@ -407,11 +409,35 @@ async function abrirEditor(o, folhaPedido = null) {
     const sv = $('#oVal', c); if (Number(sv.value) === ant.dias) sv.value = String(nv.dias);
   });
 
+  let editarProv = false;
   const desenharCliente = () => {
-    $('#oCli', c).innerHTML = cliente
-      ? `<div class="cliente-escolhido"><b>${esc(cliente.nome)}</b> <span class="muted">${esc(cliente.nif || '')}</span>${ed || folhaPedido ? '' : ' <button type="button" class="btn btn-peq" id="oTrocar">Trocar</button>'}</div>`
-      : '<div style="display:flex;gap:8px"><input id="oCliQ" placeholder="Nome, sigla ou NIF" autocomplete="off"><button type="button" class="btn" id="oCliBtn">Procurar</button></div><div id="oCliRes"></div>';
-    if ($('#oTrocar', c)) $('#oTrocar', c).onclick = () => { cliente = null; desenharCliente(); };
+    const cp = cliente && cliente.provisorio;
+    $('#oCli', c).innerHTML = cliente && (!cp || !editarProv)
+      ? `<div class="cliente-escolhido"><b>${esc(cliente.nome)}</b> <span class="muted">${esc(cliente.nif || '')}</span>${cp ? ' <span class="badge" id="oSemFicha">sem ficha</span> <button type="button" class="btn btn-peq" id="oEditProv">Alterar dados</button>' : ''}${(ed && !cp) || folhaPedido ? '' : ' <button type="button" class="btn btn-peq" id="oTrocar">Trocar</button>'}</div>`
+      : cp ? `<div class="cartao" style="margin:0;padding:10px">
+          <label class="campo"><span>Nome *</span><input id="pNome" maxlength="200" value="${esc(cliente.nome || '')}"></label>
+          <div class="linha2"><label class="campo"><span>NIF (se souber)</span><input id="pNif" maxlength="20" value="${esc(cliente.nif || '')}"></label>
+            <label class="campo"><span>Telefone</span><input id="pTel" maxlength="40" value="${esc(cliente.telefone || '')}"></label></div>
+          <label class="campo"><span>Email</span><input id="pEmail" type="text" inputmode="email" maxlength="200" value="${esc(cliente.email || '')}"></label>
+          <label class="campo"><span>Morada</span><input id="pMorada" maxlength="200" value="${esc(cliente.morada || '')}"></label>
+          <div class="linha2"><label class="campo"><span>Código postal</span><input id="pCp" maxlength="20" value="${esc(cliente.codigoPostal || '')}"></label>
+            <label class="campo"><span>Localidade</span><input id="pLoc" maxlength="100" value="${esc(cliente.localidade || '')}"></label></div>
+          <div class="msg-erro" id="pErro"></div>
+          <div class="acoes" style="justify-content:flex-start"><button type="button" class="btn btn-peq btn-primario" id="pOk">Usar estes dados</button><button type="button" class="btn btn-peq" id="pCancelar">Procurar cliente com ficha</button></div></div>`
+      : '<div style="display:flex;gap:8px"><input id="oCliQ" placeholder="Nome, sigla ou NIF" autocomplete="off"><button type="button" class="btn" id="oCliBtn">Procurar</button></div><div id="oCliRes"></div><button type="button" class="btn btn-peq" id="oSemFichaBtn" style="margin-top:6px">+ Cliente sem ficha (potencial)</button>';
+    if ($('#oTrocar', c)) $('#oTrocar', c).onclick = () => { cliente = null; editarProv = false; desenharCliente(); };
+    if ($('#oEditProv', c)) $('#oEditProv', c).onclick = () => { editarProv = true; desenharCliente(); };
+    if ($('#oSemFichaBtn', c)) $('#oSemFichaBtn', c).onclick = () => { cliente = { id: '', provisorio: true, nome: ($('#oCliQ', c).value || '').trim() }; editarProv = true; desenharCliente(); $('#pNome', c).focus(); };
+    if ($('#pCancelar', c)) $('#pCancelar', c).onclick = () => { cliente = null; editarProv = false; desenharCliente(); };
+    if ($('#pOk', c)) $('#pOk', c).onclick = () => {
+      const nome = $('#pNome', c).value.trim(), nifT = $('#pNif', c).value.trim(), email = $('#pEmail', c).value.trim();
+      if (nome.length < 2) { $('#pErro', c).textContent = 'Indique o nome.'; return; }
+      let nif = '';
+      if (nifT) { const v = validarNIF(nifT); if (!v.ok) { $('#pErro', c).textContent = v.erro; return; } nif = v.nif; }
+      if (email && !emailValido(email)) { $('#pErro', c).textContent = 'Email inválido (vários: separe com «;»).'; return; }
+      cliente = { id: '', provisorio: true, nome, nif, email: normalizarEmails(email), telefone: $('#pTel', c).value.trim(), morada: $('#pMorada', c).value.trim(), codigoPostal: $('#pCp', c).value.trim(), localidade: $('#pLoc', c).value.trim() };
+      editarProv = false; desenharCliente();
+    };
     if ($('#oCliBtn', c)) $('#oCliBtn', c).onclick = () => comBotao($('#oCliBtn', c), async () => {
       const l = await pesquisarClientes($('#oCliQ', c).value, { soAtivos: true }).catch(() => []);
       $('#oCliRes', c).innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-c="${i}"><b>${esc(x.nome)}</b> <span class="muted">${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
@@ -464,7 +490,8 @@ async function abrirEditor(o, folhaPedido = null) {
   $('#oGuardar', c).onclick = () => {
     lerLinhas();
     const erro = (m) => { $('#oErro', c).textContent = m; };
-    if (!cliente) return erro('Escolha o cliente.');
+    if (!cliente) return erro('Escolha o cliente (ou «Cliente sem ficha»).');
+    if (cliente.provisorio && editarProv) return erro('Confirme os dados do cliente sem ficha («Usar estes dados»).');
     const assunto = $('#oAssunto', c).value.trim();
     if (!assunto) return erro('Indique o projeto.');
     if (!linhas.length) return erro('Acrescente pelo menos uma linha.');
@@ -475,7 +502,7 @@ async function abrirEditor(o, folhaPedido = null) {
     const ivaRegime = regime();
     const dados = {
       formato: 'arp', tipologia: tip, ivaRegime,
-      clienteId: cliente.id, clienteNome: cliente.nome, clienteNif: cliente.nif || '', clienteEmail: (o && o.clienteEmail) || cliente.email || '', clienteTelefone: cliente.telefone || '',
+      clienteId: cliente.id, clienteProvisorio: !!cliente.provisorio, clienteNome: cliente.nome, clienteNif: cliente.nif || '', clienteEmail: cliente.provisorio ? cliente.email || '' : (o && o.clienteEmail) || cliente.email || '', clienteTelefone: cliente.telefone || '',
       morada: cliente.morada || '', codigoPostal: cliente.codigoPostal || '', localidade: cliente.localidade || '',
       assunto, introducao: '', textoInstalacao: $('#oTxtInst', c).value.trim(),
       linhas: linhas.map((l) => ({ id: l.id, grupo: l.grupo === 'inst' ? 'inst' : 'eq', tipo: l.tipo || 'livre', ref: l.ref || '', artigoId: l.artigoId || '', descricao: l.descricao,
@@ -798,8 +825,49 @@ function respostaManual(aceite, depois) {
     });
   };
 }
+// cliente sem ficha: antes da folha, ligar a uma ficha (já criada no PHC, de preferência) ou criar uma ficha manual
+function fichaParaOrcamento(o, depois) {
+  const c = abrirModal('Ficha do cliente', `
+    <p style="margin-top:0"><b>${esc(o.clienteNome)}</b> ainda não tem ficha. Para criar a folha de obra é preciso uma.</p>
+    <p class="muted" style="font-size:.88rem">O melhor é criar o cliente no PHC (a folha vai para o PHC com o n.º de cliente): crie-o lá, carregue em ↻ PHC e procure-o aqui.</p>
+    <div style="display:flex;gap:8px"><input id="fQ" placeholder="Nome, sigla ou NIF" autocomplete="off" value="${esc(o.clienteNif || o.clienteNome)}"><button type="button" class="btn" id="fBtn">Procurar</button></div><div id="fRes"></div>
+    <hr style="border:0;border-top:1px solid var(--linha);margin:12px 0">
+    <p class="muted" style="font-size:.88rem;margin:0 0 6px">Ou criar já uma ficha manual com os dados do orçamento (NIF obrigatório):</p>
+    <div class="linha2"><label class="campo"><span>NIF *</span><input id="fNif" maxlength="20" value="${esc(o.clienteNif || '')}"></label>
+      <div class="acoes" style="align-self:end;margin-bottom:12px"><button type="button" class="btn" id="fCriar">Criar ficha manual</button></div></div>
+    <div class="msg-erro" id="fErro"></div>`);
+  const ligar = async (cli) => {
+    await updateDoc(doc(db, 'orcamentos', o.id), { clienteId: cli.id, clienteProvisorio: false, clienteNome: cli.nome, clienteNif: cli.nif || '', morada: cli.morada || o.morada || '', codigoPostal: cli.codigoPostal || o.codigoPostal || '', localidade: cli.localidade || o.localidade || '', atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+    atual = { ...o, clienteId: cli.id, clienteProvisorio: false, clienteNome: cli.nome, clienteNif: cli.nif || '' };
+    fecharModal();
+    toast('Cliente ligado ao orçamento.', 'ok');
+    depois();
+  };
+  $('#fBtn', c).onclick = () => comBotao($('#fBtn', c), async () => {
+    const l = await pesquisarClientes($('#fQ', c).value, { soAtivos: true }).catch(() => []);
+    $('#fRes', c).innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-f="${i}"><b>${esc(x.nome)}</b> <span class="muted">${esc(x.nif || '')} ${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
+    $$('[data-f]', c).forEach((b) => b.onclick = () => comBotao(b, async () => { try { await ligar(l[+b.dataset.f]); } catch (e) { $('#fErro', c).textContent = erroFirebase(e); } }));
+  });
+  $('#fCriar', c).onclick = () => {
+    const v = validarNIF($('#fNif', c).value);
+    if (!v.ok) { $('#fErro', c).textContent = v.erro; return; }
+    comBotao($('#fCriar', c), async () => {
+      try {
+        const dup = await getDocs(query(collection(db, 'clientes'), where('nif', '==', v.nif), limit(1)));
+        if (!dup.empty) { await ligar({ id: dup.docs[0].id, ...dup.docs[0].data() }); return; }   // já existe: liga-se a essa ficha
+        const ref = doc(collection(db, 'clientes'));
+        const dados = { nome: o.clienteNome, nomePesquisa: normalizar(o.clienteNome), pesquisa: tokensPesquisa(o.clienteNome, o.localidade || ''), nif: v.nif, nifPais: v.pais,
+          morada: o.morada || '', codigoPostal: o.codigoPostal || '', localidade: o.localidade || '', telefone: o.clienteTelefone || '', contacto: '', email: o.clienteEmail || '', observacoes: 'Criado a partir do orçamento ' + numOrc(o),
+          origem: 'manual', phcId: null, criadoEm: serverTimestamp(), criadoPor: sessao.uid, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid };
+        await setDoc(ref, dados);
+        await ligar({ id: ref.id, ...dados });
+      } catch (e) { $('#fErro', c).textContent = erroFirebase(e); }
+    });
+  };
+}
 function criarFolhaDoOrcamento() {
   const o = atual;
+  if (!o.clienteId) { fichaParaOrcamento(o, () => criarFolhaDoOrcamento()); return; }
   const c = abrirModal('Folha de obra para ' + numOrc(o), `
     <div class="campo"><span>Tipo *</span><div class="chips">${TIPOS.map((t) => `<label><input type="radio" name="tipo" value="${esc(t)}" ${t === 'Instalação' ? 'checked' : ''}><span>${esc(TIPO_NOME[t])}</span></label>`).join('')}</div></div>
     <p class="muted">A folha nasce «Por agendar», com a descrição do orçamento. Agende-a na Agenda › Equipa.</p>

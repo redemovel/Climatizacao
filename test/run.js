@@ -2830,6 +2830,53 @@ teste('proposta pública no formato novo (autoliquidação; opção com qtd 0), 
   }
 });
 
+teste('orçamentos: cliente sem ficha (potencial); a ficha só se cria ao avançar para a folha de obra', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'master');
+  await page.goto(BASE + '/orcamentos.html');
+  await page.waitForSelector('#btnNovo');
+  await page.click('#btnNovo');
+  await page.waitForSelector('#oSemFichaBtn');
+  await page.fill('#oCliQ', 'Maria Exemplo');
+  await page.click('#oSemFichaBtn');
+  igual(await page.inputValue('#pNome'), 'Maria Exemplo', 'nome da pesquisa');
+  await page.fill('#pNif', '123');
+  await page.click('#pOk');
+  await page.waitForSelector('#pErro:has-text("9 dígitos")');
+  await page.fill('#pNif', '');
+  await page.fill('#pEmail', 'maria@exemplo.pt');
+  await page.fill('#pLoc', 'Aveiro');
+  await semOverflow(page, 'cliente sem ficha 375');
+  await page.click('#pOk');
+  await page.waitForSelector('#oSemFicha');
+  await page.fill('#oAssunto', 'Climatização de moradia (potencial)');
+  await page.click('#oMaisLivre');
+  await page.fill('[data-l="0"] [data-k=descricao]', 'Equipamento de exemplo');
+  await page.fill('[data-l="0"] [data-k=preco]', '1000');
+  await page.click('#oGuardar');
+  await page.waitForSelector('#detSemFicha');
+  const id = new URLSearchParams(new URL(page.url()).search).get('id');
+  let o = await fake(page, (k) => window.__fake.doc('orcamentos/' + k), id);
+  igual(o.clienteId + '|' + o.clienteNome + '|' + o.clienteEmail + '|' + o.clienteProvisorio, '|Maria Exemplo|maria@exemplo.pt|true', 'sem ficha');
+  // negócio avança: aceite → criar folha pede a ficha
+  await fake(page, (k) => { const d = window.__fake.db()['orcamentos/' + k]; window.__fake.set('orcamentos/' + k, { ...d, estado: 'Aceite' }); }, id);
+  await page.reload();
+  await page.waitForSelector('#btnCriarFolha');
+  await page.click('#btnCriarFolha');
+  await page.waitForSelector('#fCriar');
+  await page.fill('#fNif', '500000000');
+  await page.click('#fCriar');
+  await page.waitForSelector('#cOk');
+  await page.click('#cOk');
+  await page.waitForSelector('#detFolha');
+  o = await fake(page, (k) => window.__fake.doc('orcamentos/' + k), id);
+  const cli = await fake(page, (k) => window.__fake.doc('clientes/' + k), o.clienteId);
+  igual(cli.nome + '|' + cli.nif + '|' + cli.origem + '|' + cli.email, 'Maria Exemplo|500000000|manual|maria@exemplo.pt', 'ficha criada com os dados do orçamento');
+  const f = await fake(page, (k) => window.__fake.doc('folhas/' + k), o.folhaId);
+  igual(f.clienteId, o.clienteId, 'folha com a ficha nova');
+  semErros(page); await ctx.close();
+});
+
 teste('orçamentos: importar da ferramenta antiga (índice CSV + propostas .html do Drive), sem duplicar', async () => {
   const { ctx, page } = await contexto({ viewport: { width: 1280, height: 900 } });
   await entrar(page, 'master');
