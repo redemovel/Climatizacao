@@ -2181,21 +2181,24 @@ partial class EscritaTeste
                 if (x.Id.StartsWith("phc-")) foreach (string k in new[] { "telefone", "contacto", "email" }) if ((string)b2[k] == "") b2.Remove(k);
                 // o telefone geral do cliente (que a plataforma mostra quando a FO não tem contacto próprio) não passa a contacto da FO:
                 // com «Contacto Climatização» na ficha, vai esse; sem ele, fica vazio (o PHC continua a mostrar o geral)
-                if (b2.ContainsKey("telefone"))
+                if (b2.ContainsKey("telefone") || b2.ContainsKey("email"))
                 {
-                    string[] cl = new string[4];
-                    using (SqlCommand c = new SqlCommand("SELECT TOP 1 ISNULL(cl.telefone,''), ISNULL(cl.tlmvl,''), ISNULL(cl.c3tacto,''), ISNULL(cl.c3tele,'') FROM bo JOIN cl ON cl.no = bo.no AND cl.estab = 0 WHERE bo.bostamp = @s", t, tx))
+                    string[] cl = new string[6];
+                    using (SqlCommand c = new SqlCommand("SELECT TOP 1 ISNULL(cl.telefone,''), ISNULL(cl.tlmvl,''), ISNULL(cl.c3tacto,''), ISNULL(cl.c3tele,''), ISNULL(cl.email,''), ISNULL(CAST(cl.c3email AS NVARCHAR(500)),'') FROM bo JOIN cl ON cl.no = bo.no AND cl.estab = 0 WHERE bo.bostamp = @s", t, tx))
                     {
                         c.Parameters.AddWithValue("@s", bostamp);
-                        try { using (SqlDataReader r = c.ExecuteReader()) if (r.Read()) for (int i = 0; i < 4; i++) cl[i] = Convert.ToString(r[i]).Trim(); }
-                        catch (SqlException) { }   // sem c3tacto/c3tele nesta base
+                        try { using (SqlDataReader r = c.ExecuteReader()) if (r.Read()) for (int i = 0; i < 6; i++) cl[i] = Convert.ToString(r[i]).Trim(); }
+                        catch (SqlException) { cl[0] = null; }   // sem c3tacto/c3tele/c3email nesta base
                     }
-                    string tel = ((string)b2["telefone"]).Trim();
+                    string tel = b2.ContainsKey("telefone") ? ((string)b2["telefone"]).Trim() : "";
                     if (cl[0] != null && tel != "" && (tel == cl[0] || tel == cl[1]))
                     {
                         b2["telefone"] = cl[3] ?? "";
                         if (cl[3] != "" && cl[2] != "" && (S(x.F, "contacto") == "" || S(x.F, "contacto") == cl[2])) b2["contacto"] = cl[2];
                     }
+                    string em = b2.ContainsKey("email") ? ((string)b2["email"]).Trim() : "";
+                    if (cl[0] != null && em != "" && em.Equals(cl[4], StringComparison.OrdinalIgnoreCase))
+                        b2["email"] = PhcSql.Emails(cl[5]);   // email geral -> o do Contacto Climatização (vazio se não houver)
                 }
                 Atualizar(t, tx, "bo2", "bo2stamp", bostamp, b2, fora);
                 tx.Commit();
@@ -3411,7 +3414,8 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                 "ISNULL(bo2.morada, '') AS b2morada, ISNULL(bo2.local, '') AS b2local, ISNULL(bo2.codpost, '') AS b2codpost, " + (ColunaExiste(cn, "bo2", "u_resnego") ? "ISNULL(CAST(bo2.u_resnego AS NVARCHAR(200)), '')" : "''") + " AS b2resnego, " +
                 "bo.ousrdata, bo.ousrinis, bo.usrdata, bo.usrhora, ISNULL(bo2.xpdhora, '') AS xpdhora, " +
                 "ISNULL(cl." + (colunas.Contains("telefone") ? "telefone" : "nome") + ", '') AS telefone, ISNULL(cl." + (colunas.Contains("tlmvl") ? "tlmvl" : "nome") + ", '') AS tlmvl, " +
-                (colunas.Contains("c3tacto") ? "ISNULL(cl.c3tacto, '')" : "''") + " AS c3tacto, " + (colunas.Contains("c3tele") ? "ISNULL(cl.c3tele, '')" : "''") + " AS c3tele " +
+                (colunas.Contains("c3tacto") ? "ISNULL(cl.c3tacto, '')" : "''") + " AS c3tacto, " + (colunas.Contains("c3tele") ? "ISNULL(cl.c3tele, '')" : "''") + " AS c3tele, " +
+                (colunas.Contains("email") ? "ISNULL(cl.email, '')" : "''") + " AS clemail, " + (colunas.Contains("c3email") ? "ISNULL(CAST(cl.c3email AS NVARCHAR(500)), '')" : "''") + " AS c3email " +
                 "FROM bo WITH (NOLOCK) LEFT JOIN bo2 WITH (NOLOCK) ON bo2.bo2stamp = bo.bostamp " +
                 "LEFT JOIN cl WITH (NOLOCK) ON cl.no = bo.no AND cl.estab = 0 " +
                 "WHERE bo.ndos = @ndos" + (SoNumero > 0 ? " AND bo.obrano = " + SoNumero + " AND bo.boano = " + SoAno + " " :
@@ -3439,12 +3443,17 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                         x.Fechada = r["fechada"] != DBNull.Value && Convert.ToBoolean(r["fechada"]);
                         x.TecResp = S(r, "tabela2");
                         x.Relatorio = S(r, "u_dinterve"); x.ObsInternas = S(r, "obstab2"); x.Encomenda = S(r, "obranome");
-                        x.Situacao = S(r, "b2resnego"); x.EmailContacto = S(r, "b2email");
-                        // sem contacto próprio na FO: o «Contacto Climatização» da ficha do cliente, se preenchido, antes do telefone geral
+                        x.Situacao = S(r, "b2resnego");
+                        // Contacto da FO: o próprio (bo2) quando é mesmo dela; senão o «Contacto Climatização» da ficha do cliente; senão o geral.
+                        // O telefone/email geral do cliente gravado no bo2 (versões antigas da ponte copiavam-no) não conta como próprio.
+                        string telG = S(r, "telefone"), tlmG = S(r, "tlmvl"), b2t = S(r, "b2telefone"), b2e = S(r, "b2email");
+                        bool telProprio = b2t != "" && b2t != telG && b2t != tlmG;
+                        bool emailProprio = b2e != "" && !b2e.Equals(S(r, "clemail"), StringComparison.OrdinalIgnoreCase);
                         if (x.Contacto == "" && S(r, "c3tacto") != "") x.Contacto = S(r, "c3tacto");
                         if (S(r, "c3tele") != "") x.Telefone = S(r, "c3tele");
-                        if (S(r, "b2contacto") != "") x.Contacto = S(r, "b2contacto");
-                        if (S(r, "b2telefone") != "") x.Telefone = S(r, "b2telefone");
+                        if (S(r, "b2contacto") != "" && (telProprio || S(r, "c3tacto") == "")) x.Contacto = S(r, "b2contacto");
+                        if (telProprio) x.Telefone = b2t;
+                        x.EmailContacto = emailProprio ? b2e : (Emails(S(r, "c3email")) != "" ? Emails(S(r, "c3email")) : b2e);
                         // morada da obra (bo2) quando difere da do cliente
                         if (S(r, "b2morada") != "") { x.Morada = S(r, "b2morada"); x.Local = S(r, "b2local"); if (S(r, "b2codpost") != "") x.CodPost = S(r, "b2codpost"); }
                         x.TotalVenda = r["etotaldeb"] == DBNull.Value ? 0 : Convert.ToDecimal(r["etotaldeb"]);
@@ -5156,7 +5165,7 @@ class Motor
         bool daPonte = (f.CriadaPor ?? "").Trim().ToUpperInvariant() == "PONTE";
         o.Add("PHC: FO " + f.Numero + "/" + f.Ano + " · stamp " + f.Stamp + " · criada por «" + f.CriadaPor + "»" + (daPonte ? " (pela ponte: folha da plataforma)" : " (importada como phc-)"));
         o.Add("  cliente " + f.ClienteNo + " " + f.Nome + " · estado «" + f.Estado + "»" + (f.Fechada ? " · fechada" : "") + " · alterada " + f.AltData.ToString("dd-MM-yyyy") + " " + f.AltHora);
-        o.Add("  contacto «" + f.Contacto + "» · telefone «" + f.Telefone + "»");
+        o.Add("  contacto «" + f.Contacto + "» · telefone «" + f.Telefone + "» · email «" + f.EmailContacto + "»");
         o.Add("  registo de tempos (U_NWRegistoTempos): " + f.Tempos.Count);
         foreach (TempoPHC t in f.Tempos) o.Add("    " + t.Data.ToString("dd-MM-yyyy") + " · " + t.Horas.ToString(CultureInfo.InvariantCulture) + " h · " + t.Funcionario);
         o.Add("  linhas (bi): " + f.Linhas.Count);
