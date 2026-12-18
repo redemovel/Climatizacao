@@ -125,7 +125,7 @@ function emailPedidoNE(p, para, link, codigo) {
     ${htmlPedidoNE(p)}
     <div style="padding:0 16px 16px;font-size:14px"><p style="margin:12px 0 0">Com os melhores cumprimentos,<br>Arpuro Climatização</p></div></div>`;
   const texto = `Arpuro Climatização — pedido de nota de encomenda\n\nFolhas de obra: ${nums}\nValor: ${eurN(p.total)} s/IVA\n\nEnviar a nota de encomenda: ${link}\n\nPode também responder a este email com a nota de encomenda.`;
-  return { tipo: 'pedidoNE', estado: 'Pendente', para, assunto: `Pedido de nota de encomenda — ${nums} — Arpuro Climatização`, html, texto, assinaturaPng: '',
+  return { tipo: 'pedidoNE', estado: 'Pendente', para, assunto: (`Pedido de nota de encomenda — ${nums}`.length > 175 ? `Pedido de nota de encomenda — ${nums}`.slice(0, 170).replace(/,[^,]*$/, '') + ' e outras' : `Pedido de nota de encomenda — ${nums}`) + ' — Arpuro Climatização', html, texto, assinaturaPng: '',
     folhaId: '', pedidoNE: codigo, criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp() };
 }
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-18 10:03 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-18 10:18 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -530,7 +530,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-18 10:03 UTC';
+const BUILD = '2026-12-18 10:18 UTC';
 const PAGINA = 'orcamentos';
 
 const FIREBASE_CONFIG = {
@@ -1517,10 +1517,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-18 10:03 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-18 10:18 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-18 10:03 UTC';
+const VERSAO_APP = '2026-12-18 10:18 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -2295,9 +2295,16 @@ function emailProposta(o, para, link) {
       <p style="margin:18px 0 0;font-size:12px;color:#64748b">ARPURO &amp; REDEMÓVEL, LDA · NIF 503198749 · São João da Madeira<br>Para qualquer questão, responda a este email.</p>
     </div></div>`;
   const texto = `Arpuro Climatização — proposta ${numOrc(o)}\n\n${o.assunto || ''}\nValor: ${eurP(t.total)} (${notaIva(o)}), válida até ${fmtData(o.validade)}.\n\nVer a proposta e responder: ${link}\n\nPara qualquer questão, responda a este email.`;
-  return { tipo: 'orcamento', estado: 'Pendente', para, assunto: `Proposta ${numOrc(o)} — ${o.assunto || o.clienteNome} — Arpuro Climatização`, html, texto, assinaturaPng: '',
+  return { tipo: 'orcamento', estado: 'Pendente', para, assunto: assuntoEmail(`Proposta ${numOrc(o)} — `, o.assunto || o.clienteNome, ' — Arpuro Climatização'), html, texto, assinaturaPng: '',
     folhaId: '', orcamentoId: o.id, folhaNumero: numOrc(o), criadoPor: sessao.uid, criadoPorNome: sessao.nome || sessao.email, criadoEm: serverTimestamp() };
 }
+// assunto do email: no máximo 200 caracteres (regras); o projeto é cortado se for comprido
+function assuntoEmail(ini, meio, fim) {
+  const livre = 200 - ini.length - fim.length;
+  const m = String(meio || '').replace(/\s+/g, ' ').trim();
+  return ini + (m.length > livre ? m.slice(0, livre - 1).trimEnd() + '…' : m) + fim;
+}
+let ultimoEmail = null;
 function enviar() {
   const o = atual;
   const c = abrirModal((o.estado === 'Rascunho' ? 'Enviar ' : 'Reenviar ') + numOrc(o), `
@@ -2316,6 +2323,7 @@ function enviar() {
         const oo = { ...o, validade };
         const link = linkProposta(codigo);
         const em = emailProposta(oo, para, link);
+        ultimoEmail = em;
         // PDF da proposta em anexo (formato novo); se não der, segue só com o link
         if (oo.formato === 'arp') {
           try {
@@ -2334,7 +2342,16 @@ function enviar() {
         fecharModal();
         toast('Proposta a enviar para ' + para + '.', 'ok', 5000);
         abrirDetalhe(o.id);
-      } catch (e) { $('#eErro', c).textContent = erroFirebase(e); }
+      } catch (e) {
+        console.error('Enviar proposta', e, ultimoEmail && { assunto: ultimoEmail.assunto.length, html: ultimoEmail.html.length, texto: ultimoEmail.texto.length, anexo: ultimoEmail.anexos ? ultimoEmail.anexos[0].b64.length : 0 });
+        const m = [];
+        if (e.code === 'permission-denied' && ultimoEmail) {
+          if (ultimoEmail.assunto.length > 200) m.push('assunto com ' + ultimoEmail.assunto.length + ' caracteres');
+          if (ultimoEmail.html.length > 300000) m.push('email com ' + ultimoEmail.html.length + ' caracteres');
+          if (ultimoEmail.texto.length > 50000) m.push('texto com ' + ultimoEmail.texto.length + ' caracteres');
+        }
+        $('#eErro', c).textContent = erroFirebase(e) + (m.length ? ' (' + m.join('; ') + ')' : '');
+      }
     });
   };
 }
