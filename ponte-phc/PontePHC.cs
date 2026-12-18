@@ -3392,7 +3392,8 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                 "ISNULL(bo2.contacto, '') AS b2contacto, ISNULL(bo2.telefone, '') AS b2telefone, ISNULL(bo2.email, '') AS b2email, " +
                 "ISNULL(bo2.morada, '') AS b2morada, ISNULL(bo2.local, '') AS b2local, ISNULL(bo2.codpost, '') AS b2codpost, " + (ColunaExiste(cn, "bo2", "u_resnego") ? "ISNULL(CAST(bo2.u_resnego AS NVARCHAR(200)), '')" : "''") + " AS b2resnego, " +
                 "bo.ousrdata, bo.ousrinis, bo.usrdata, bo.usrhora, ISNULL(bo2.xpdhora, '') AS xpdhora, " +
-                "ISNULL(cl." + (colunas.Contains("telefone") ? "telefone" : "nome") + ", '') AS telefone, ISNULL(cl." + (colunas.Contains("tlmvl") ? "tlmvl" : "nome") + ", '') AS tlmvl " +
+                "ISNULL(cl." + (colunas.Contains("telefone") ? "telefone" : "nome") + ", '') AS telefone, ISNULL(cl." + (colunas.Contains("tlmvl") ? "tlmvl" : "nome") + ", '') AS tlmvl, " +
+                (colunas.Contains("c3tacto") ? "ISNULL(cl.c3tacto, '')" : "''") + " AS c3tacto, " + (colunas.Contains("c3tele") ? "ISNULL(cl.c3tele, '')" : "''") + " AS c3tele " +
                 "FROM bo WITH (NOLOCK) LEFT JOIN bo2 WITH (NOLOCK) ON bo2.bo2stamp = bo.bostamp " +
                 "LEFT JOIN cl WITH (NOLOCK) ON cl.no = bo.no AND cl.estab = 0 " +
                 "WHERE bo.ndos = @ndos" + (SoNumero > 0 ? " AND bo.obrano = " + SoNumero + " AND bo.boano = " + SoAno + " " :
@@ -3421,6 +3422,9 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                         x.TecResp = S(r, "tabela2");
                         x.Relatorio = S(r, "u_dinterve"); x.ObsInternas = S(r, "obstab2"); x.Encomenda = S(r, "obranome");
                         x.Situacao = S(r, "b2resnego"); x.EmailContacto = S(r, "b2email");
+                        // sem contacto próprio na FO: o «Contacto Climatização» da ficha do cliente, se preenchido, antes do telefone geral
+                        if (x.Contacto == "" && S(r, "c3tacto") != "") x.Contacto = S(r, "c3tacto");
+                        if (S(r, "c3tele") != "") x.Telefone = S(r, "c3tele");
                         if (S(r, "b2contacto") != "") x.Contacto = S(r, "b2contacto");
                         if (S(r, "b2telefone") != "") x.Telefone = S(r, "b2telefone");
                         // morada da obra (bo2) quando difere da do cliente
@@ -5232,7 +5236,13 @@ class Motor
             DadosCliente(d, f);
             Log.Info("Folha " + d.Id + ": cliente no PHC passou a " + f.ClienteNo + " " + f.Nome + " (era " + Firestore.Valor(atual, "clienteNome") + ")");
         }
-        else if (cliAnt == "") d.Texto("clientePHC", ChaveCliente(f));
+        else
+        {
+            if (cliAnt == "") d.Texto("clientePHC", ChaveCliente(f));
+            // contacto e telefone acompanham o PHC (a plataforma grava os seus no PHC, bo2)
+            if (Firestore.Valor(atual, "contacto") != (f.Contacto ?? "")) d.Texto("contacto", f.Contacto ?? "");
+            if (Firestore.Valor(atual, "telefone") != (f.Telefone ?? "")) d.Texto("telefone", f.Telefone ?? "");
+        }
         // Data agendada no PHC («Marcação Cliente» + hora). Só substitui a da plataforma quando a marcação muda no PHC;
         // um reagendamento feito na plataforma mantém-se até haver nova marcação no PHC.
         DateTime prev = Prevista(f);

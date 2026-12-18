@@ -158,3 +158,8 @@ FOLHAS FECHADAS (FATURADAS) NO PHC -> «FATURADA» (17/12/2026)
   fechadas (mesmo n.º e mesmo ano) e passa-as a «Faturada» (o material deixa de estar reservado na plataforma).
 - Para ver ja:  PontePHC.exe /fechadas      (so lista)
                 PontePHC.exe /fechadas aplicar
+
+CONTACTO DAS FOLHAS (18/12/2026)
+- FO sem contacto proprio (bo2) passa a usar o «Contacto Climatizacao» da ficha do cliente (nome e telefone) em vez do telefone geral.
+- O contacto e o telefone das folhas vindas do PHC passam a acompanhar o PHC quando a FO e alterada la.
+- Para acertar ja uma FO:  PontePHC.exe /fo 1814 2026 enviar
