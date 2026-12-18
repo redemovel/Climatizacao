@@ -137,6 +137,39 @@ function validarNIF(entrada) {
   return { ok: false, erro: 'NIF inválido. Estrangeiro: indicativo do país + número (ex.: ES B12345678).' };
 }
 
+// O que, numa folha, as regras do Firestore (folhaValida) não aceitam — para explicar um «sem permissão» ao gravar.
+function motivosRecusaFolha(d) {
+  const m = [];
+  const ts = (x) => x && (typeof x.toDate === 'function' || x instanceof Date);
+  for (const k of ['numero', 'clienteId', 'clienteNome', 'tipo', 'tecnicoUid', 'tecnicoNome', 'dataPrevista', 'estado', 'historico', 'criadoEm', 'criadoPor']) if (!(k in d)) m.push('falta o campo «' + k + '»');
+  if (typeof d.numero === 'string' && !/^FO-[0-9]{4}-[0-9]{4,}$/.test(d.numero)) m.push('n.º «' + d.numero + '» fora do formato FO-AAAA-NNNN');
+  if (!d.clienteNome) m.push('sem nome do cliente');
+  if (!['Instalação', 'Manutenção', 'AT'].includes(d.tipo)) m.push('tipo «' + d.tipo + '» inválido');
+  if (typeof d.tecnicoUid !== 'string') m.push('técnico inválido');
+  if (d.dataPrevista != null && !ts(d.dataPrevista)) m.push('data prevista inválida');
+  if (!['Por agendar', 'Anulada'].includes(d.estado) && (!d.tecnicoUid || !ts(d.dataPrevista))) m.push('sem técnico responsável ou sem data prevista (obrigatórios fora de «Por agendar»)');
+  if (d.estado === 'Pendente' && !(d.pendencia && ['Peças', 'Orçamento', 'Cliente', 'Outro'].includes(d.pendencia.motivo))) m.push('pendente sem motivo');
+  if (Array.isArray(d.historico) && d.historico.length > 500) m.push('histórico com mais de 500 registos');
+  const tam = [['observacoesTecnico', 5000], ['descricao', 5000], ['clienteEmail', 200], ['relatorio', 10000]];
+  for (const [k, n] of tam) if (k in d && (typeof d[k] !== 'string' || d[k].length > n)) m.push('«' + k + '» com ' + String(d[k] || '').length + ' caracteres (máx. ' + n + ')');
+  const lis = [['pesquisa', 400], ['maquinas', 100], ['tarefasExtra', 30], ['tempos', 200], ['materiais', 300]];
+  for (const [k, n] of lis) if (k in d && (!Array.isArray(d[k]) || d[k].length > n)) m.push('«' + k + '» com ' + (Array.isArray(d[k]) ? d[k].length : '?') + ' entradas (máx. ' + n + ')');
+  if ('duracaoPrevista' in d && !(typeof d.duracaoPrevista === 'number' && d.duracaoPrevista >= 0 && d.duracaoPrevista <= 200)) m.push('duração prevista ' + d.duracaoPrevista + ' (0 a 200 h)');
+  if ('contratoId' in d && !(typeof d.contratoId === 'string' && typeof d.contratoNumero === 'string')) m.push('contrato sem n.º');
+  if ('orcamentoId' in d && !(typeof d.orcamentoId === 'string' && typeof d.orcamentoNumero === 'string')) m.push('orçamento sem n.º');
+  if ('ne' in d && d.ne != null && !(typeof d.ne.numero === 'string' && d.ne.numero.length > 0 && d.ne.numero.length <= 60)) m.push('nota de encomenda sem n.º');
+  if ('tarefas' in d && (d.tarefas === null || typeof d.tarefas !== 'object' || Array.isArray(d.tarefas))) m.push('«tarefas» inválidas');
+  if ('assinatura' in d && d.assinatura != null && !(typeof d.assinatura.imagem === 'string' && d.assinatura.imagem.length <= 200000)) m.push('assinatura inválida');
+  return m;
+}
+// erro de gravação de uma folha: «sem permissão» com o motivo, quando se consegue saber
+function erroFolha(e, d) {
+  const base = erroFirebase(e);
+  if (!(e && e.code === 'permission-denied') || !d) return base;
+  const m = motivosRecusaFolha(d);
+  return m.length ? base + ' A folha tem: ' + m.join('; ') + '.' : base;
+}
+
 function erroFirebase(e) {
   const c = (e && e.code) || '';
   const mapa = {

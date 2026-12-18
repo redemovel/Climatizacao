@@ -493,7 +493,8 @@ async function mudarEstado(novo, btn) {
       toast('Estado alterado para «' + novo + '».' + (enviarPara ? ' Relatório a enviar para ' + enviarPara + '.' : '') + (avisoPara ? ' Aviso de agendamento a enviar para ' + avisoPara + '.' : ''), 'ok', enviarPara || avisoPara ? 6000 : 3000);
       renderDetalhe();
     } catch (e) {
-      toast(e.code === 'alterada' ? e.message : erroFirebase(e), 'erro', 5000);
+      console.error('Mudar estado', f.id, e, motivosRecusaFolha({ ...f, estado: novo, ...extra }));
+      toast(e.code === 'alterada' ? e.message : erroFolha(e, { ...f, estado: novo, ...extra }), 'erro', 12000);
     }
   };
   if (btn) await comBotao(btn, exec); else await exec();
@@ -673,7 +674,7 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
           history.replaceState({}, '', pagina('folhas'));
           irPara({ id });
         }
-      } catch (e) { erro(erroFirebase(e)); }
+      } catch (e) { erro(ed ? erroFolha(e, { ...folha, ...dados }) : erroFirebase(e)); }
     });
   };
 }

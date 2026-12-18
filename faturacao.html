@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-17 17:50 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-18 09:56 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -515,7 +515,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-17 17:50 UTC';
+const BUILD = '2026-12-18 09:56 UTC';
 const PAGINA = 'faturacao';
 
 const FIREBASE_CONFIG = {
@@ -637,6 +637,39 @@ function validarNIF(entrada) {
   const m = v.match(/^([A-Z]{2})([A-Z0-9]{2,13})$/);
   if (m && m[1] !== 'PT' && /\d/.test(m[2])) return { ok: true, nif: v, pais: m[1] };
   return { ok: false, erro: 'NIF inválido. Estrangeiro: indicativo do país + número (ex.: ES B12345678).' };
+}
+
+// O que, numa folha, as regras do Firestore (folhaValida) não aceitam — para explicar um «sem permissão» ao gravar.
+function motivosRecusaFolha(d) {
+  const m = [];
+  const ts = (x) => x && (typeof x.toDate === 'function' || x instanceof Date);
+  for (const k of ['numero', 'clienteId', 'clienteNome', 'tipo', 'tecnicoUid', 'tecnicoNome', 'dataPrevista', 'estado', 'historico', 'criadoEm', 'criadoPor']) if (!(k in d)) m.push('falta o campo «' + k + '»');
+  if (typeof d.numero === 'string' && !/^FO-[0-9]{4}-[0-9]{4,}$/.test(d.numero)) m.push('n.º «' + d.numero + '» fora do formato FO-AAAA-NNNN');
+  if (!d.clienteNome) m.push('sem nome do cliente');
+  if (!['Instalação', 'Manutenção', 'AT'].includes(d.tipo)) m.push('tipo «' + d.tipo + '» inválido');
+  if (typeof d.tecnicoUid !== 'string') m.push('técnico inválido');
+  if (d.dataPrevista != null && !ts(d.dataPrevista)) m.push('data prevista inválida');
+  if (!['Por agendar', 'Anulada'].includes(d.estado) && (!d.tecnicoUid || !ts(d.dataPrevista))) m.push('sem técnico responsável ou sem data prevista (obrigatórios fora de «Por agendar»)');
+  if (d.estado === 'Pendente' && !(d.pendencia && ['Peças', 'Orçamento', 'Cliente', 'Outro'].includes(d.pendencia.motivo))) m.push('pendente sem motivo');
+  if (Array.isArray(d.historico) && d.historico.length > 500) m.push('histórico com mais de 500 registos');
+  const tam = [['observacoesTecnico', 5000], ['descricao', 5000], ['clienteEmail', 200], ['relatorio', 10000]];
+  for (const [k, n] of tam) if (k in d && (typeof d[k] !== 'string' || d[k].length > n)) m.push('«' + k + '» com ' + String(d[k] || '').length + ' caracteres (máx. ' + n + ')');
+  const lis = [['pesquisa', 400], ['maquinas', 100], ['tarefasExtra', 30], ['tempos', 200], ['materiais', 300]];
+  for (const [k, n] of lis) if (k in d && (!Array.isArray(d[k]) || d[k].length > n)) m.push('«' + k + '» com ' + (Array.isArray(d[k]) ? d[k].length : '?') + ' entradas (máx. ' + n + ')');
+  if ('duracaoPrevista' in d && !(typeof d.duracaoPrevista === 'number' && d.duracaoPrevista >= 0 && d.duracaoPrevista <= 200)) m.push('duração prevista ' + d.duracaoPrevista + ' (0 a 200 h)');
+  if ('contratoId' in d && !(typeof d.contratoId === 'string' && typeof d.contratoNumero === 'string')) m.push('contrato sem n.º');
+  if ('orcamentoId' in d && !(typeof d.orcamentoId === 'string' && typeof d.orcamentoNumero === 'string')) m.push('orçamento sem n.º');
+  if ('ne' in d && d.ne != null && !(typeof d.ne.numero === 'string' && d.ne.numero.length > 0 && d.ne.numero.length <= 60)) m.push('nota de encomenda sem n.º');
+  if ('tarefas' in d && (d.tarefas === null || typeof d.tarefas !== 'object' || Array.isArray(d.tarefas))) m.push('«tarefas» inválidas');
+  if ('assinatura' in d && d.assinatura != null && !(typeof d.assinatura.imagem === 'string' && d.assinatura.imagem.length <= 200000)) m.push('assinatura inválida');
+  return m;
+}
+// erro de gravação de uma folha: «sem permissão» com o motivo, quando se consegue saber
+function erroFolha(e, d) {
+  const base = erroFirebase(e);
+  if (!(e && e.code === 'permission-denied') || !d) return base;
+  const m = motivosRecusaFolha(d);
+  return m.length ? base + ' A folha tem: ' + m.join('; ') + '.' : base;
 }
 
 function erroFirebase(e) {
@@ -1469,10 +1502,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-17 17:50 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-18 09:56 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-17 17:50 UTC';
+const VERSAO_APP = '2026-12-18 09:56 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
