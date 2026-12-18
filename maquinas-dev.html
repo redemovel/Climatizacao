@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-18 09:56 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-18 10:03 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -525,7 +525,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-18 09:56 UTC';
+const BUILD = '2026-12-18 10:03 UTC';
 const PAGINA = 'maquinas';
 
 const FIREBASE_CONFIG = {
@@ -659,7 +659,7 @@ function motivosRecusaFolha(d) {
   if (!['Instalação', 'Manutenção', 'AT'].includes(d.tipo)) m.push('tipo «' + d.tipo + '» inválido');
   if (typeof d.tecnicoUid !== 'string') m.push('técnico inválido');
   if (d.dataPrevista != null && !ts(d.dataPrevista)) m.push('data prevista inválida');
-  if (!['Por agendar', 'Anulada'].includes(d.estado) && (!d.tecnicoUid || !ts(d.dataPrevista))) m.push('sem técnico responsável ou sem data prevista (obrigatórios fora de «Por agendar»)');
+  if (!['Por agendar', 'Pendente', 'Anulada'].includes(d.estado) && (!d.tecnicoUid || !ts(d.dataPrevista))) m.push('sem técnico responsável ou sem data prevista (obrigatórios fora de «Por agendar» e «Pendente»)');
   if (d.estado === 'Pendente' && !(d.pendencia && ['Peças', 'Orçamento', 'Cliente', 'Outro'].includes(d.pendencia.motivo))) m.push('pendente sem motivo');
   if (Array.isArray(d.historico) && d.historico.length > 500) m.push('histórico com mais de 500 registos');
   const tam = [['observacoesTecnico', 5000], ['descricao', 5000], ['clienteEmail', 200], ['relatorio', 10000]];
@@ -1512,10 +1512,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-18 09:56 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-18 10:03 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-18 09:56 UTC';
+const VERSAO_APP = '2026-12-18 10:03 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-17 — compras: técnicos veem todas as compras (sem preços); o Master acerta os preços depois (porValorizar, precosPendentes)
+// Atualizado: 2026-12-18 — folhas «Pendente» podem estar sem técnico/data (ex.: pedido de orçamento de uma folha por agendar); compras: técnicos veem todas; preços depois
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -88,8 +88,8 @@ service cloud.firestore {
         && d.tecnicoUid is string
         && (d.dataPrevista == null || d.dataPrevista is timestamp)
         && d.estado in estados()
-        // só "Por agendar" e "Anulada" podem estar sem técnico ou sem data
-        && (d.estado in ['Por agendar', 'Anulada'] || (d.tecnicoUid.size() > 0 && d.dataPrevista is timestamp))
+        // "Por agendar", "Pendente" (à espera de orçamento, peças, cliente) e "Anulada" podem estar sem técnico ou sem data
+        && (d.estado in ['Por agendar', 'Pendente', 'Anulada'] || (d.tecnicoUid.size() > 0 && d.dataPrevista is timestamp))
         // "Pendente" exige motivo
         && (d.estado != 'Pendente' || (d.get('pendencia', null) != null && d.pendencia.motivo in ['Peças', 'Orçamento', 'Cliente', 'Outro']))
         && d.historico is list && d.historico.size() <= 500

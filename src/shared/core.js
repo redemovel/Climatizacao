@@ -147,7 +147,7 @@ function motivosRecusaFolha(d) {
   if (!['Instalação', 'Manutenção', 'AT'].includes(d.tipo)) m.push('tipo «' + d.tipo + '» inválido');
   if (typeof d.tecnicoUid !== 'string') m.push('técnico inválido');
   if (d.dataPrevista != null && !ts(d.dataPrevista)) m.push('data prevista inválida');
-  if (!['Por agendar', 'Anulada'].includes(d.estado) && (!d.tecnicoUid || !ts(d.dataPrevista))) m.push('sem técnico responsável ou sem data prevista (obrigatórios fora de «Por agendar»)');
+  if (!['Por agendar', 'Pendente', 'Anulada'].includes(d.estado) && (!d.tecnicoUid || !ts(d.dataPrevista))) m.push('sem técnico responsável ou sem data prevista (obrigatórios fora de «Por agendar» e «Pendente»)');
   if (d.estado === 'Pendente' && !(d.pendencia && ['Peças', 'Orçamento', 'Cliente', 'Outro'].includes(d.pendencia.motivo))) m.push('pendente sem motivo');
   if (Array.isArray(d.historico) && d.historico.length > 500) m.push('histórico com mais de 500 registos');
   const tam = [['observacoesTecnico', 5000], ['descricao', 5000], ['clienteEmail', 200], ['relatorio', 10000]];

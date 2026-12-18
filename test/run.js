@@ -1686,6 +1686,25 @@ teste('compras de material: técnico regista compra (artigo existente + referên
   semErros(page); await ctx.close();
 });
 
+teste('folha por agendar (sem técnico) fica pendente por orçamento e aparece nos pedidos de orçamento', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'master');
+  await fake(page, () => {
+    const id = Object.keys(window.__fake.db()).find((k) => /^folhas\/[^/]+$/.test(k) && window.__fake.db()[k].estado === 'Por agendar');
+    const f = window.__fake.db()[id];
+    window.__fake.set('folhas/fpa', { ...f, numero: 'FO-2026-1836', tecnicoUid: '', tecnicoNome: '', dataPrevista: null, orcamentoId: undefined });
+  });
+  await page.goto(BASE + '/folhas.html?id=fpa');
+  await page.selectOption('#selCorrigir', 'Pendente');
+  await page.check('input[name=motivo][value="Orçamento"]', { force: true });
+  await page.fill('#pNota', 'Orçamentar substituição do equipamento');
+  await page.click('#pOk');
+  await page.waitForFunction(() => window.__fake.doc('folhas/fpa').estado === 'Pendente');
+  await page.goto(BASE + '/orcamentos.html?s=pedidos');
+  await page.waitForSelector('[data-pedido="fpa"]');
+  semErros(page); await ctx.close();
+});
+
 teste('compras: total da linha calcula o preço unitário; linhas sem preço (guia não valorizada); Master acerta os preços depois', async () => {
   for (const vp of MOVEIS) {
     const { ctx, page } = await contexto({ viewport: vp });
