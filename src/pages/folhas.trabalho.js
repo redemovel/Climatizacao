@@ -81,6 +81,31 @@ function verificarSerieLivre(sr, info, permitirGuiaId = null) {
 }
 
 // ---------- HTML dos cartões (chamado por renderDetalhe) ----------
+// Tempos agrupados por dia e, dentro do dia, pelo mesmo horário: uma linha por horário com as pessoas lado a lado
+function htmlTemposCompacto(tempos, podeApagar) {
+  const dias = new Map();
+  for (const t of tempos) {
+    const d = paraData(t.data);
+    const kd = d ? isoLocal(d) : '';
+    if (!dias.has(kd)) dias.set(kd, { data: t.data, janelas: new Map(), h: 0 });
+    const dia = dias.get(kd);
+    const kj = (t.inicio || '') + '|' + (t.fim || '') + '|' + (Number(t.horas) || 0);
+    if (!dia.janelas.has(kj)) dia.janelas.set(kj, { inicio: t.inicio, fim: t.fim, horas: Number(t.horas) || 0, regs: [] });
+    dia.janelas.get(kj).regs.push(t);
+    dia.h += (Number(t.horas) || 0) * pessoasTempo(t);
+  }
+  const ord = [...dias.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  return `<div class="tempos-c">${ord.map(([, dia]) => `
+    <div class="tc-dia"><div class="tc-cab"><b>${esc(fmtData(dia.data, { weekday: 'short', day: '2-digit', month: '2-digit' }))}</b><span class="muted">${esc(fmtHoras(dia.h))}</span></div>
+      ${[...dia.janelas.values()].sort((a, b) => String(a.inicio).localeCompare(String(b.inicio))).map((j) => {
+        const n = j.regs.reduce((s, t) => s + pessoasTempo(t), 0);
+        return `<div class="tc-lin"><span class="tc-hor">${j.inicio ? esc(j.inicio + '–' + j.fim) : '—'}</span>
+          <span class="tc-pes">${j.regs.map((t) => `<span class="tc-p" data-tempo="${esc(t.id)}">${esc(equipaTexto(t))}${t.nota ? ` <span class="muted">· ${esc(t.nota)}</span>` : ''}${podeApagar(t) ? `<button class="lixo" data-apagar-tempo="${esc(t.id)}" aria-label="Apagar">✕</button>` : ''}</span>`).join('')}</span>
+          <b class="tc-h">${esc(fmtHoras(j.horas))}${n > 1 ? ` <span class="muted">× ${n}</span>` : ''}</b></div>`;
+      }).join('')}
+    </div>`).join('')}</div>`;
+}
+
 function htmlTrabalho(f) {
   const pode = podeRegistarTrabalho(f);
   const tempos = f.tempos || [];
@@ -92,11 +117,7 @@ function htmlTrabalho(f) {
   return `
     <div class="cartao" id="cartaoTempos">
       <div class="cab-cartao"><h3>Registo de tempos</h3>${pode ? '<button class="btn btn-peq btn-primario" id="btnTempo">+ Tempo</button>' : ''}</div>
-      ${tempos.length ? `<ul class="tempos">${tempos.map((t) => `
-        <li data-tempo="${esc(t.id)}"><div class="t-cab"><b>${esc(fmtData(t.data, { day: '2-digit', month: '2-digit' }))}</b>
-            <span>${t.inicio ? esc(t.inicio + '–' + t.fim) : ''}</span><b class="t-h">${esc(fmtHoras(t.horas))}</b>
-            ${podeApagar(t) ? `<button class="lixo" data-apagar-tempo="${esc(t.id)}" aria-label="Apagar">✕</button>` : ''}</div>
-          <div class="t-eq">${esc(equipaTexto(t))}${t.nota ? ` · <span class="muted">${esc(t.nota)}</span>` : ''}</div></li>`).join('')}</ul>
+      ${tempos.length ? htmlTemposCompacto(tempos, podeApagar) + `
         <p class="muted" style="margin:6px 0 0" id="totalHoras">Total: ${esc(fmtHoras(total))} (soma das horas de cada pessoa)</p>`
         : `<p class="muted" style="margin:0">${(f.temposPHC || []).length ? 'Sem tempos registados na plataforma.' : 'Sem tempos registados.'}</p>`}
       ${(f.temposPHC || []).length ? `<div id="temposPhcFolha" style="margin-top:10px">

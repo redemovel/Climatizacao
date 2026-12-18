@@ -2269,6 +2269,30 @@ teste('máquinas: só o Master apaga (com as intervenções, depois de avisar)',
   await b.ctx.close();
 });
 
+teste('registo de tempos condensado: por dia e horário, pessoas lado a lado, apagar cada uma', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'master');
+  await fake(page, () => {
+    const f = window.__fake.db()['folhas/fo006'];
+    const p = (id, dia, ini, fim, h, nome, uid) => ({ id, data: { __ts: Date.UTC(2026, 11, dia, 12) }, inicio: ini, fim, horas: h, equipa: [{ nome, funcao: 'Técnico', uid }], uid: 'u-master', nome: 'Ricardo' });
+    window.__fake.set('folhas/fo006', { ...f, estado: 'Em curso', tempos: [
+      p('t1', 16, '10:30', '12:30', 2, 'Paulo Duarte', 'a'), p('t2', 16, '08:00', '12:30', 4.5, 'Pascoal Rodrigues', 'b'), p('t3', 16, '13:30', '18:00', 4.5, 'Pascoal Rodrigues', 'b'),
+      p('t4', 16, '08:00', '12:30', 4.5, 'Ricardo Pereira', 'c'), p('t5', 16, '13:30', '18:00', 4.5, 'Ricardo Pereira', 'c'), p('t6', 17, '08:00', '12:30', 4.5, 'Pascoal Rodrigues', 'b')] });
+  });
+  await page.goto(BASE + '/folhas.html?id=fo006');
+  await page.waitForSelector('.tempos-c');
+  igual(await contar(page, '.tc-dia') + ' ' + await contar(page, '.tc-lin') + ' ' + await contar(page, '.tc-p'), '2 4 6', 'dias, horários, pessoas');
+  const l = await page.textContent('.tc-dia >> nth=0');
+  assert(/08:00–12:30\s*Pascoal Rodrigues.*Ricardo Pereira.*4,5 h\s*× 2/s.test(l) && l.includes('20 h'), l);
+  await semOverflow(page, 'tempos condensados');
+  await captura(page, 'folha-tempos-condensados-375');
+  page.on('dialog', (d) => d.accept());
+  await page.click('[data-apagar-tempo="t4"]');
+  if (await contar(page, '.modal [data-r="1"]')) await page.click('.modal [data-r="1"]');
+  await page.waitForFunction(() => window.__fake.doc('folhas/fo006').tempos.length === 5);
+  semErros(page); await ctx.close();
+});
+
 teste('máquinas: fluido R-22 na lista; intervenção fica fora da AIPOR; aviso na carga', async () => {
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'tecnico1');

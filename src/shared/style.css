@@ -228,6 +228,15 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outl
 .t-cab { display: flex; gap: 10px; align-items: center; }
 .t-cab .t-h { margin-left: auto; }
 .t-eq { font-size: .92rem; margin-top: 2px; }
+.tempos-c .tc-dia { border-bottom: 1px solid var(--linha); padding: 6px 0; }
+.tc-cab { display: flex; justify-content: space-between; font-size: .92rem; }
+.tc-lin { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; padding: 3px 0; font-size: .92rem; }
+.tc-hor { white-space: nowrap; min-width: 88px; color: var(--cinza, #555); font-variant-numeric: tabular-nums; }
+.tc-pes { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.tc-p { white-space: nowrap; }
+.tc-p .lixo { padding: 0 2px; margin-left: 2px; font-size: .8rem; }
+.tc-h { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .tc-p { white-space: normal; } }
 .desc-destaque dd { font-weight: 600; font-size: 1.05rem; background: #f0fdfa; border-left: 4px solid var(--azul); padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; }
 .series-campos { display: grid; gap: 6px; margin: 0 0 10px; }
 .serie-tag { display: inline-block; background: #eef2ff; color: #3730a3; border-radius: 6px; padding: 1px 6px; margin: 2px 4px 0 0; font-size: .85rem; font-family: monospace; }
