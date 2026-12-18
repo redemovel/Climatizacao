@@ -2179,6 +2179,24 @@ partial class EscritaTeste
                     { "telefone", S(x.F, "telefone") }, { "contacto", S(x.F, "contacto") }, { "email", S(x.F, "clienteEmail") },
                 };
                 if (x.Id.StartsWith("phc-")) foreach (string k in new[] { "telefone", "contacto", "email" }) if ((string)b2[k] == "") b2.Remove(k);
+                // o telefone geral do cliente (que a plataforma mostra quando a FO não tem contacto próprio) não passa a contacto da FO:
+                // com «Contacto Climatização» na ficha, vai esse; sem ele, fica vazio (o PHC continua a mostrar o geral)
+                if (b2.ContainsKey("telefone"))
+                {
+                    string[] cl = new string[4];
+                    using (SqlCommand c = new SqlCommand("SELECT TOP 1 ISNULL(cl.telefone,''), ISNULL(cl.tlmvl,''), ISNULL(cl.c3tacto,''), ISNULL(cl.c3tele,'') FROM bo JOIN cl ON cl.no = bo.no AND cl.estab = 0 WHERE bo.bostamp = @s", t, tx))
+                    {
+                        c.Parameters.AddWithValue("@s", bostamp);
+                        try { using (SqlDataReader r = c.ExecuteReader()) if (r.Read()) for (int i = 0; i < 4; i++) cl[i] = Convert.ToString(r[i]).Trim(); }
+                        catch (SqlException) { }   // sem c3tacto/c3tele nesta base
+                    }
+                    string tel = ((string)b2["telefone"]).Trim();
+                    if (cl[0] != null && tel != "" && (tel == cl[0] || tel == cl[1]))
+                    {
+                        b2["telefone"] = cl[3] ?? "";
+                        if (cl[3] != "" && cl[2] != "" && (S(x.F, "contacto") == "" || S(x.F, "contacto") == cl[2])) b2["contacto"] = cl[2];
+                    }
+                }
                 Atualizar(t, tx, "bo2", "bo2stamp", bostamp, b2, fora);
                 tx.Commit();
                 return obrano + "/" + boano;
@@ -5138,6 +5156,7 @@ class Motor
         bool daPonte = (f.CriadaPor ?? "").Trim().ToUpperInvariant() == "PONTE";
         o.Add("PHC: FO " + f.Numero + "/" + f.Ano + " · stamp " + f.Stamp + " · criada por «" + f.CriadaPor + "»" + (daPonte ? " (pela ponte: folha da plataforma)" : " (importada como phc-)"));
         o.Add("  cliente " + f.ClienteNo + " " + f.Nome + " · estado «" + f.Estado + "»" + (f.Fechada ? " · fechada" : "") + " · alterada " + f.AltData.ToString("dd-MM-yyyy") + " " + f.AltHora);
+        o.Add("  contacto «" + f.Contacto + "» · telefone «" + f.Telefone + "»");
         o.Add("  registo de tempos (U_NWRegistoTempos): " + f.Tempos.Count);
         foreach (TempoPHC t in f.Tempos) o.Add("    " + t.Data.ToString("dd-MM-yyyy") + " · " + t.Horas.ToString(CultureInfo.InvariantCulture) + " h · " + t.Funcionario);
         o.Add("  linhas (bi): " + f.Linhas.Count);
