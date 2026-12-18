@@ -2242,6 +2242,32 @@ teste('avisos no telemóvel: técnico liga os avisos (regista o telemóvel) e de
   semErros(page); await ctx.close();
 });
 
+teste('máquinas: só o Master apaga, e só máquinas sem intervenções', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'master');
+  await fake(page, () => {
+    window.__fake.set('maquinas/maqx', { ...window.__fake.db()['maquinas/maq2'], local: 'Engano' });
+    window.__fake.set('intervencoes/ix', { ...Object.values(window.__fake.db()).find((d) => d.maquinaId), maquinaId: 'maq1' });
+  });
+  await page.goto(BASE + '/maquinas.html?m=maq1');
+  await page.click('#btnApagar');
+  await page.waitForSelector('.toast:has-text("tem intervenções")');
+  igual(!!(await fake(page, () => window.__fake.doc('maquinas/maq1'))), true, 'com intervenções fica');
+  await page.goto(BASE + '/maquinas.html?m=maqx');
+  await page.click('#btnApagar');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForFunction(() => !window.__fake.doc('maquinas/maqx'));
+  semErros(page); await ctx.close();
+  const b = await contexto();
+  await entrar(b.page, 'backoffice');
+  await b.page.goto(BASE + '/maquinas.html?m=maq2');
+  await b.page.waitForSelector('#btnAtivo');
+  igual(await contar(b.page, '#btnApagar'), 0, 'backoffice não apaga');
+  const neg = await b.page.evaluate(async () => { const m = await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js'); try { await m.deleteDoc(m.doc({ type: 'firestore' }, 'maquinas', 'maq2')); return 'apagou'; } catch (e) { return e.code; } });
+  igual(neg, 'permission-denied', 'regras: backoffice não apaga');
+  await b.ctx.close();
+});
+
 teste('máquinas: fluido R-22 na lista; intervenção fica fora da AIPOR; aviso na carga', async () => {
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'tecnico1');

@@ -303,6 +303,7 @@ async function abrirMaquina(id, acao = '') {
       <button class="btn" id="btnEditar">Editar</button>
       ${staff && m.periodicidadeMeses ? `<button class="btn" id="btnRecalc">Recalcular a próxima verificação</button>` : ''}
       ${staff ? `<button class="btn" id="btnAtivo">${m.ativo ? 'Desinstalada (já não existe)' : 'Voltar a ativar'}</button>` : ''}
+      ${sessao.perfil === 'master' ? '<button class="btn btn-perigo" id="btnApagar">Apagar máquina</button>' : ''}
     </div>
     <div class="cartao"><h3 style="margin-top:0">Intervenções</h3><div id="historico"><p class="muted">A carregar…</p></div></div>`, textoVoltarLista(), null);
   if ($('#btnIntervencao')) $('#btnIntervencao').onclick = () => irPara({ m: m.id, intervencao: 1 });
@@ -320,6 +321,18 @@ async function abrirMaquina(id, acao = '') {
       const alt = await recalcularCalendario(m.id);
       toast('Próxima verificação: ' + (alt && alt.proximaVerificacao ? fmtData(alt.proximaVerificacao) : '—') + ' (sem contar as intervenções anuladas).', 'ok', 5000);
       abrirMaquina(m.id);
+    } catch (e) { toast(erroFirebase(e), 'erro'); }
+  });
+  // Master: apagar (só sem intervenções — as intervenções são o histórico dos gases fluorados)
+  if ($('#btnApagar')) $('#btnApagar').onclick = () => comBotao($('#btnApagar'), async () => {
+    try {
+      const i = await getDocs(query(collection(db, 'intervencoes'), where('maquinaId', '==', m.id), limit(1)));
+      if (!i.empty) { toast('Esta máquina tem intervenções registadas: não se apaga (é o histórico dos gases fluorados). Use «Desinstalada».', 'erro', 7000); return; }
+      if (!(await confirmar(`Apagar a máquina ${[m.codigoCliente, m.marca, m.modelo].filter(Boolean).join(' ')}${m.local ? ' (' + m.local + ')' : ''} de ${m.clienteNome}? Não se pode desfazer.`, { ok: 'Apagar', perigo: true }))) return;
+      await deleteDoc(doc(db, 'maquinas', m.id));
+      toast('Máquina apagada.', 'ok');
+      lista = [];
+      irPara(ctxParams());
     } catch (e) { toast(erroFirebase(e), 'erro'); }
   });
   if ($('#btnAtivo')) $('#btnAtivo').onclick = () => comBotao($('#btnAtivo'), async () => {

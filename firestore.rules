@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-18 — folhas «Pendente» podem estar sem técnico/data (ex.: pedido de orçamento de uma folha por agendar); compras: técnicos veem todas; preços depois
+// Atualizado: 2026-12-18 — máquinas: o Master pode apagar; folhas «Pendente» sem técnico/data; compras: técnicos veem todas; preços depois
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -430,7 +430,8 @@ service cloud.firestore {
       allow update: if equipaTecnica() && maquinaValida(request.resource.data)
         && !alterados().hasAny(['criadoEm', 'criadoPor', 'criadoPorNome']) && quemAlterouCerto()
         && (eStaff() || !alterados().hasAny(['ativo', 'clienteId']));
-      allow delete: if false;
+      // só o Master apaga (a app só deixa apagar máquinas sem intervenções registadas)
+      allow delete: if eMaster();
     }
 
     // ---------- Intervenções nas máquinas (fichas a lançar na AIPOR) ----------

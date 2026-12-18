@@ -297,7 +297,7 @@ function regraEscrever(dbRaw, path, antes, depois) {
   if (colecao === 'fornecedores') negar('fornecedores: só a PontePHC escreve');
   if (colecao === 'maquinas' || colecao === 'intervencoes') {
     if (!['master', 'backoffice', 'tecnico'].includes(s.perfil)) negar(colecao);
-    if (!depois) negar('apagar ' + colecao);
+    if (!depois) { if (colecao === 'maquinas' && s.perfil === 'master') return; negar('apagar ' + colecao); }
     const mud = antes ? Object.keys({ ...antes, ...depois }).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(depois[k])) : [];
     const staffW = STAFF.includes(s.perfil);
     if (colecao === 'maquinas') {
