@@ -1,5 +1,5 @@
 rules_version = '2';
-// Atualizado: 2026-12-18 — máquinas: o Master pode apagar; folhas «Pendente» sem técnico/data; compras: técnicos veem todas; preços depois
+// Atualizado: 2026-12-18 — máquinas: o Master pode apagar (com as suas intervenções); folhas «Pendente» sem técnico/data; compras: técnicos veem todas; preços depois
 //
 // Perfis (campo `perfil` em utilizadores/{uid}): master, backoffice, tecnico, comercial (futuro).
 // Só utilizadores com documento de perfil e `ativo == true` acedem a dados.
@@ -461,7 +461,8 @@ service cloud.firestore {
         && resource.data.aiporEstado == 'Por lançar'
         // lançar na AIPOR: qualquer técnico (não só quem registou); anular: só o staff
         && (eStaff() || (eTecnico() && request.resource.data.aiporEstado == 'Lançada'));
-      allow delete: if false;
+      // o Master apaga (com a máquina errada que se apaga)
+      allow delete: if eMaster();
     }
 
     // ---------- Emails a enviar (relatório ao cliente): a PontePHC envia pelo Exchange e marca o estado ----------

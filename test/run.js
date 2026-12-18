@@ -2242,7 +2242,7 @@ teste('avisos no telemóvel: técnico liga os avisos (regista o telemóvel) e de
   semErros(page); await ctx.close();
 });
 
-teste('máquinas: só o Master apaga, e só máquinas sem intervenções', async () => {
+teste('máquinas: só o Master apaga (com as intervenções, depois de avisar)', async () => {
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'master');
   await fake(page, () => {
@@ -2251,8 +2251,9 @@ teste('máquinas: só o Master apaga, e só máquinas sem intervenções', async
   });
   await page.goto(BASE + '/maquinas.html?m=maq1');
   await page.click('#btnApagar');
-  await page.waitForSelector('.toast:has-text("tem intervenções")');
-  igual(!!(await fake(page, () => window.__fake.doc('maquinas/maq1'))), true, 'com intervenções fica');
+  assert(/e as \d+ intervenções/.test(await page.textContent('.modal')), 'avisa das intervenções');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForFunction(() => !window.__fake.doc('maquinas/maq1') && !window.__fake.doc('intervencoes/ix'));
   await page.goto(BASE + '/maquinas.html?m=maqx');
   await page.click('#btnApagar');
   await page.click('.modal [data-r="1"]');

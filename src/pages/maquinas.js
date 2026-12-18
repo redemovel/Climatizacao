@@ -326,10 +326,16 @@ async function abrirMaquina(id, acao = '') {
   // Master: apagar (só sem intervenções — as intervenções são o histórico dos gases fluorados)
   if ($('#btnApagar')) $('#btnApagar').onclick = () => comBotao($('#btnApagar'), async () => {
     try {
-      const i = await getDocs(query(collection(db, 'intervencoes'), where('maquinaId', '==', m.id), limit(1)));
-      if (!i.empty) { toast('Esta máquina tem intervenções registadas: não se apaga (é o histórico dos gases fluorados). Use «Desinstalada».', 'erro', 7000); return; }
-      if (!(await confirmar(`Apagar a máquina ${[m.codigoCliente, m.marca, m.modelo].filter(Boolean).join(' ')}${m.local ? ' (' + m.local + ')' : ''} de ${m.clienteNome}? Não se pode desfazer.`, { ok: 'Apagar', perigo: true }))) return;
-      await deleteDoc(doc(db, 'maquinas', m.id));
+      const i = await getDocs(query(collection(db, 'intervencoes'), where('maquinaId', '==', m.id), limit(100)));
+      const nome = `${[m.codigoCliente, m.marca, m.modelo].filter(Boolean).join(' ')}${m.local ? ' (' + m.local + ')' : ''} de ${m.clienteNome}`;
+      const lanc = i.docs.filter((d) => d.data().aiporEstado === 'Lançada').length;
+      const txt = i.empty ? `Apagar a máquina ${nome}? Não se pode desfazer.`
+        : `Apagar a máquina ${nome} e as ${i.size} intervenções registadas nela? Não se pode desfazer.${lanc ? ` ${lanc} já ${lanc === 1 ? 'foi lançada' : 'foram lançadas'} na AIPOR: apague-${lanc === 1 ? 'a' : 'as'} também lá.` : ''} Se a máquina existe e só tem dados errados, use antes «Editar».`;
+      if (!(await confirmar(txt, { ok: i.empty ? 'Apagar' : 'Apagar tudo', perigo: true }))) return;
+      const b = writeBatch(db);
+      i.docs.forEach((d) => b.delete(d.ref));
+      b.delete(doc(db, 'maquinas', m.id));
+      await b.commit();
       toast('Máquina apagada.', 'ok');
       lista = [];
       irPara(ctxParams());
