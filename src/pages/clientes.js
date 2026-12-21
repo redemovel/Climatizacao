@@ -28,7 +28,7 @@ async function carregarLista(mais = false) {
 function renderLista(vazio) {
   $('#lista').innerHTML = lista.length ? lista.map((c) => `
     <a class="lista-item" href="${pagina('clientes', { id: c.id })}" data-id="${esc(c.id)}">
-      <div class="li-topo"><span class="li-titulo">${esc(c.nome)}</span><span class="muted">${esc(c.nif)}</span></div>
+      <div class="li-topo"><span class="li-titulo">${esc(c.nome)}${c.estab ? ` <span class="badge estab">Estab. ${esc(String(c.estab))}</span>` : ''}</span><span class="muted">${esc(c.nif)}</span></div>
       <div class="li-sub">${esc([c.localidade, c.telefone].filter(Boolean).join(' · '))}</div>
       ${c.origem === 'phc' || c.ativo === false ? `<div class="li-meta">${c.origem === 'phc' ? `<span class="badge">PHC ${esc(c.phcId)}</span>` : ''}${c.ativo === false ? '<span class="badge estado-pendente-material">Inativo</span>' : ''}</div>` : ''}
     </a>`).join('') : `<div class="vazio">${esc(vazio)}</div>`;
@@ -97,7 +97,7 @@ function renderFicha() {
   $('#vFicha').innerHTML = `
     <button class="voltar" id="btnVoltar">‹ Clientes</button>
     <div class="cartao">
-      <div class="det-cab"><div><h1 id="fichaNome">${esc(c.nome)}</h1><span class="muted">NIF ${esc(c.nif || '—')}${c.phcId ? ' · PHC ' + esc(c.phcId) : ''}</span>
+      <div class="det-cab"><div><h1 id="fichaNome">${esc(c.nome)}</h1><span class="muted">NIF ${esc(c.nif || '—')}${c.phcId ? ' · PHC ' + esc(c.phcId) + (c.estab ? ' · estabelecimento ' + esc(String(c.estab)) : '') : ''}</span>
           ${c.ativo === false ? ' <span class="badge estado-pendente-material">Inativo no PHC</span>' : ''}</div>
         ${phc ? '' : '<button class="btn btn-peq" id="btnEditar">Editar</button>'}</div>
       ${phc ? `<p class="muted" id="avisoPhc" style="margin:8px 0 0">Ficha gerida no PHC: as alterações fazem-se no PHC e chegam aqui automaticamente.${c.nifValido === false ? ' <b>O NIF no PHC não é válido.</b>' : ''}</p>` : ''}

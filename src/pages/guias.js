@@ -287,7 +287,7 @@ async function formNova(folhaId) {
     if ($('#gTrocar')) $('#gTrocar').onclick = () => { cliente = null; desenharCliente(); };
     if ($('#gCliBtn')) $('#gCliBtn').onclick = () => comBotao($('#gCliBtn'), async () => {
       const l = await pesquisarClientes($('#gCliProc').value, { soAtivos: true }).catch((e) => { toast(erroFirebase(e), 'erro'); return []; });
-      $('#gCliRes').innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-c="${i}"><b>${esc(x.nome)}</b> <span class="muted">${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
+      $('#gCliRes').innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-c="${i}"><b>${esc(x.nome)}</b>${etiquetaEstab(x)} <span class="muted">${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
       $$('[data-c]').forEach((b) => b.onclick = () => {
         const x = l[+b.dataset.c];
         cliente = { id: x.id, nome: x.nome, nif: x.nif || '', morada: x.morada || '', cp: x.codigoPostal || '', loc: x.localidade || '' };

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-18 19:46 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-21 10:44 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -252,6 +252,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outl
 .tc-pes { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .tc-p { white-space: nowrap; }
 .tc-p .lixo { padding: 0 2px; margin-left: 2px; font-size: .8rem; }
+.badge.estab { background: #eef2ff; color: #3730a3; }
 .tc-h { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .tc-p { white-space: normal; } }
 .desc-destaque dd { font-weight: 600; font-size: 1.05rem; background: #f0fdfa; border-left: 4px solid var(--azul); padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; }
@@ -515,7 +516,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'prod';          // 'prod' ou 'dev'
-const BUILD = '2026-12-18 19:46 UTC';
+const BUILD = '2026-12-21 10:44 UTC';
 const PAGINA = 'index';
 
 const FIREBASE_CONFIG = {
@@ -852,7 +853,13 @@ async function pesquisarClientes(texto, { soAtivos = false } = {}) {
   }
   return docs.map((d) => ({ id: d.id, ...d.data() }))
     .filter((c) => !soAtivos || c.ativo !== false)
-    .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt'));
+    .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt') || (a.estab || 0) - (b.estab || 0));
+}
+// Estabelecimentos do cliente no PHC (clientes/phc-<n.º>-<estab>): a morada é a do estabelecimento
+const clienteBase = (id) => String(id || '').replace(/^(phc-\d+)-\d+$/, '$1');
+function etiquetaEstab(c) {
+  if (!c || !c.estab) return '';
+  return ` <span class="badge estab">Estab. ${esc(String(c.estab))}</span>${c.morada ? ` <span class="muted">${esc(c.morada)}</span>` : ''}`;
 }
 function prefixosNome(t) {
   const base = normalizar(t).replace(/\s+/g, ' ').trim();
@@ -1502,10 +1509,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-18 19:46 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-21 10:44 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-18 19:46 UTC';
+const VERSAO_APP = '2026-12-21 10:44 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {

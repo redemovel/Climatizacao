@@ -227,7 +227,7 @@ async function abrirForm(ct, clienteIdInicial) {
     if ($('#cTrocar', c)) $('#cTrocar', c).onclick = () => { cliente = null; desenharCliente(); };
     if ($('#cCliBtn', c)) $('#cCliBtn', c).onclick = () => comBotao($('#cCliBtn', c), async () => {
       const l = await pesquisarClientes($('#cCliProc', c).value, { soAtivos: true }).catch((e) => { toast(erroFirebase(e), 'erro'); return []; });
-      $('#cCliRes', c).innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-c="${i}"><b>${esc(x.nome)}</b> <span class="muted">${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
+      $('#cCliRes', c).innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-c="${i}"><b>${esc(x.nome)}</b>${etiquetaEstab(x)} <span class="muted">${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
       $$('[data-c]', c).forEach((b) => b.onclick = () => {
         cliente = l[+b.dataset.c];
         if (!$('#cEmail', c).value) $('#cEmail', c).value = cliente.email || '';

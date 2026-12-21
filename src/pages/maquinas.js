@@ -430,7 +430,7 @@ function formMaquina(m) {
     $('#mCli').innerHTML = `<label class="campo"><span>Cliente *</span><div class="linha-proc"><input id="mCProc" placeholder="Nome ou NIF do cliente" autocomplete="off"><button class="btn" type="button" id="mCBtn">Procurar</button></div></label><div id="mCRes"></div>`;
     const procurar = () => comBotao($('#mCBtn'), async () => {
       const l = await pesquisarClientes($('#mCProc').value, { soAtivos: true }).catch((e) => { toast(erroFirebase(e), 'erro'); return []; });
-      $('#mCRes').innerHTML = l.map((c, k) => `<button type="button" class="artigo-op" data-c="${k}"><b>${esc(c.nome)}</b> <span class="muted">${esc(c.nif || '')} · ${esc(c.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente encontrado.</p>';
+      $('#mCRes').innerHTML = l.map((c, k) => `<button type="button" class="artigo-op" data-c="${k}"><b>${esc(c.nome)}</b>${etiquetaEstab(c)} <span class="muted">${esc(c.nif || '')} · ${esc(c.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente encontrado.</p>';
       $$('[data-c]').forEach((b) => b.onclick = () => { const c = l[+b.dataset.c]; cliente = { id: c.id, nome: c.nome, morada: c.morada, codigoPostal: c.codigoPostal, localidade: c.localidade }; preencherMorada(cliente); desenharCliente(); });
     });
     $('#mCBtn').onclick = procurar;

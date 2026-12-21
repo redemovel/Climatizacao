@@ -350,7 +350,13 @@ async function pesquisarClientes(texto, { soAtivos = false } = {}) {
   }
   return docs.map((d) => ({ id: d.id, ...d.data() }))
     .filter((c) => !soAtivos || c.ativo !== false)
-    .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt'));
+    .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt') || (a.estab || 0) - (b.estab || 0));
+}
+// Estabelecimentos do cliente no PHC (clientes/phc-<n.º>-<estab>): a morada é a do estabelecimento
+const clienteBase = (id) => String(id || '').replace(/^(phc-\d+)-\d+$/, '$1');
+function etiquetaEstab(c) {
+  if (!c || !c.estab) return '';
+  return ` <span class="badge estab">Estab. ${esc(String(c.estab))}</span>${c.morada ? ` <span class="muted">${esc(c.morada)}</span>` : ''}`;
 }
 function prefixosNome(t) {
   const base = normalizar(t).replace(/\s+/g, ' ').trim();

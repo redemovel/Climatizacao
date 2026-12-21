@@ -2184,7 +2184,7 @@ partial class EscritaTeste
                 if (b2.ContainsKey("telefone") || b2.ContainsKey("email"))
                 {
                     string[] cl = new string[6];
-                    using (SqlCommand c = new SqlCommand("SELECT TOP 1 ISNULL(cl.telefone,''), ISNULL(cl.tlmvl,''), ISNULL(cl.c3tacto,''), ISNULL(cl.c3tele,''), ISNULL(cl.email,''), ISNULL(CAST(cl.c3email AS NVARCHAR(500)),'') FROM bo JOIN cl ON cl.no = bo.no AND cl.estab = 0 WHERE bo.bostamp = @s", t, tx))
+                    using (SqlCommand c = new SqlCommand("SELECT TOP 1 ISNULL(cl.telefone,''), ISNULL(cl.tlmvl,''), ISNULL(cl.c3tacto,''), ISNULL(cl.c3tele,''), ISNULL(cl.email,''), ISNULL(CAST(cl.c3email AS NVARCHAR(500)),'') FROM bo JOIN cl ON cl.no = bo.no AND cl.estab = ISNULL(bo.estab, 0) WHERE bo.bostamp = @s", t, tx))
                     {
                         c.Parameters.AddWithValue("@s", bostamp);
                         try { using (SqlDataReader r = c.ExecuteReader()) if (r.Read()) for (int i = 0; i < 6; i++) cl[i] = Convert.ToString(r[i]).Trim(); }
@@ -3317,7 +3317,7 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
         using (SqlConnection cn = Abrir())
         {
             Colunas(cn);
-            using (SqlCommand c = new SqlCommand("SELECT COUNT(*) FROM cl WITH (NOLOCK) WHERE cl.estab = 0" + Filtro(), cn))
+            using (SqlCommand c = new SqlCommand("SELECT COUNT(*) FROM cl WITH (NOLOCK) WHERE 1 = 1" + Filtro(), cn))
                 return Convert.ToInt32(c.ExecuteScalar());
         }
     }
@@ -3330,6 +3330,22 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
             Opcional("contacto") + " AS contacto, " + Opcional("c3tacto") + " AS c3tacto, " + Opcional("c3tele") + " AS c3tele, " + Opcional("c3email") + " AS c3email, " +
             (colunas.Contains("inactivo") ? "cl.inactivo" : "0") + " AS inactivo, " +
             "cl.usrdata, cl.usrhora";
+    }
+
+    // estabelecimentos (estab > 0) ativos dos clientes que a plataforma recebe (para os enviar todos de uma vez)
+    public List<ClientePHC> Estabelecimentos()
+    {
+        List<ClientePHC> l = new List<ClientePHC>();
+        using (SqlConnection cn = Abrir())
+        {
+            Colunas(cn);
+            string sql = "SELECT " + Campos() + " FROM cl WITH (NOLOCK) WHERE cl.estab > 0 " +
+                         (colunas.Contains("inactivo") ? "AND cl.inactivo = 0 " : "") + Filtro() + " ORDER BY cl.no, cl.estab";
+            using (SqlCommand c = new SqlCommand(sql, cn))
+            using (SqlDataReader r = c.ExecuteReader())
+                while (r.Read()) l.Add(Ler(r));
+        }
+        return l;
     }
 
     public List<ClientePHC> ComDocumentosRecentes(DateTime desde, HashSet<long> jaEnviados, int max)
@@ -3405,7 +3421,7 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
             DateTime desde;
             string filtroData = DateTime.TryParseExact(cfg.Get("FolhasDesde", ""), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out desde)
                 ? " AND bo.dataobra >= '" + desde.ToString("yyyyMMdd") + "'" : "";
-            string sql = "SELECT TOP (@max) bo.bostamp, bo.obrano, bo.boano, bo.dataobra, bo.no, bo.nome, bo.ncont, bo.morada, bo.local, bo.codpost, " +
+            string sql = "SELECT TOP (@max) bo.bostamp, bo.obrano, bo.boano, bo.dataobra, bo.no, ISNULL(bo.estab, 0) AS estab, bo.nome, bo.ncont, bo.morada, bo.local, bo.codpost, " +
                 Bo(cn, "tecnnm") + " AS tecnnm, " + Bo(cn, "trab1") + " AS trab1, " + Bo(cn, "trab5") + " AS trab5, " + Bo(cn, "tabela1") + " AS tabela1, " +
                 Bo(cn, "u_davaria") + " AS u_davaria, " + (colunasBo.Contains("dataopen") ? "bo.dataopen" : "bo.dataobra") + " AS dataopen, " + (colunasBo.Contains("fechada") ? "bo.fechada" : "0") + " AS fechada, " +
                 Bo(cn, "tabela2") + " AS tabela2, " + (colunasBo.Contains("etotaldeb") ? "bo.etotaldeb" : "0") + " AS etotaldeb, " +
@@ -3417,7 +3433,7 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                 (colunas.Contains("c3tacto") ? "ISNULL(cl.c3tacto, '')" : "''") + " AS c3tacto, " + (colunas.Contains("c3tele") ? "ISNULL(cl.c3tele, '')" : "''") + " AS c3tele, " +
                 (colunas.Contains("email") ? "ISNULL(cl.email, '')" : "''") + " AS clemail, " + (colunas.Contains("c3email") ? "ISNULL(CAST(cl.c3email AS NVARCHAR(500)), '')" : "''") + " AS c3email " +
                 "FROM bo WITH (NOLOCK) LEFT JOIN bo2 WITH (NOLOCK) ON bo2.bo2stamp = bo.bostamp " +
-                "LEFT JOIN cl WITH (NOLOCK) ON cl.no = bo.no AND cl.estab = 0 " +
+                "LEFT JOIN cl WITH (NOLOCK) ON cl.no = bo.no AND cl.estab = ISNULL(bo.estab, 0) " +
                 "WHERE bo.ndos = @ndos" + (SoNumero > 0 ? " AND bo.obrano = " + SoNumero + " AND bo.boano = " + SoAno + " " :
                 filtroData + " AND (bo.usrdata > @d OR (bo.usrdata = @d AND bo.usrhora > @h) " +
                 "OR (bo.usrdata = @d AND bo.usrhora = @h AND (bo.boano * 10000000 + bo.obrano) > @no)) ") +
@@ -3435,7 +3451,7 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                         FolhaPHC x = new FolhaPHC();
                         x.Stamp = S(r, "bostamp"); x.Numero = Convert.ToInt64(r["obrano"]); x.Ano = Convert.ToInt32(r["boano"]);
                         x.Data = r["dataobra"] == DBNull.Value ? new DateTime(1900, 1, 1) : Convert.ToDateTime(r["dataobra"]).Date;
-                        x.Hora = S(r, "xpdhora"); x.ClienteNo = Convert.ToInt64(r["no"]);
+                        x.Hora = S(r, "xpdhora"); x.ClienteNo = Convert.ToInt64(r["no"]); x.ClienteEstab = Convert.ToInt32(r["estab"]);
                         if (r["dataopen"] != DBNull.Value) x.Marcacao = Convert.ToDateTime(r["dataopen"]).Date;
                         x.Nome = S(r, "nome"); x.Ncont = S(r, "ncont"); x.Morada = S(r, "morada"); x.Local = S(r, "local"); x.CodPost = S(r, "codpost");
                         x.Telefone = S(r, "telefone"); if (x.Telefone == "" || x.Telefone == x.Nome) x.Telefone = S(r, "tlmvl"); if (x.Telefone == x.Nome) x.Telefone = "";
@@ -4244,9 +4260,10 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
             Colunas(cn);
             string sql =
                 "SELECT TOP (@max) " + Campos() + " FROM cl WITH (NOLOCK) " +
-                "WHERE cl.estab = 0 AND (cl.usrdata > @d OR (cl.usrdata = @d AND cl.usrhora > @h) " +
-                "OR (cl.usrdata = @d AND cl.usrhora = @h AND cl.no > @no))" + Filtro() +
-                "ORDER BY cl.usrdata, cl.usrhora, cl.no";
+                // também os estabelecimentos (estab > 0: outra morada); cursor = n.º × 1000 + estab
+                "WHERE (cl.usrdata > @d OR (cl.usrdata = @d AND cl.usrhora > @h) " +
+                "OR (cl.usrdata = @d AND cl.usrhora = @h AND (cl.no * 1000 + cl.estab) > @no))" + Filtro() +
+                "ORDER BY cl.usrdata, cl.usrhora, cl.no, cl.estab";
             using (SqlCommand c = new SqlCommand(sql, cn))
             {
                 c.Parameters.AddWithValue("@max", max);
@@ -4394,6 +4411,8 @@ class FolhaPHC
     public DateTime Marcacao = new DateTime(1900, 1, 1); // bo.dataopen = «Marcação Cliente» (data agendada)
     public string Hora = "";
     public long ClienteNo;
+    public int ClienteEstab;   // estabelecimento do cliente (0 = principal)
+    public string IdCliente { get { return "phc-" + ClienteNo + (ClienteEstab != 0 ? "-" + ClienteEstab : ""); } }
     public string Nome = "", Ncont = "", Morada = "", Local = "", CodPost = "", Telefone = "";
     public string Tecnico = "", Contacto = "", Tipo = "", Estado = "", Descricao = "";
     public bool Fechada;
@@ -5234,11 +5253,11 @@ class Motor
 
     // Folha que ja existe na plataforma: so dados do PHC; se foi faturada no PHC, passa a Faturada.
     // Cliente da FO (n.º, nome, NIF, morada da obra, contacto). clientePHC guarda «n.º|nome» do PHC para saber quando muda.
-    static string ChaveCliente(FolhaPHC f) { return f.ClienteNo + "|" + (f.Nome ?? "").Trim(); }
+    static string ChaveCliente(FolhaPHC f) { return f.ClienteNo + (f.ClienteEstab != 0 ? "/" + f.ClienteEstab : "") + "|" + (f.Nome ?? "").Trim(); }
     static void DadosCliente(Documento d, FolhaPHC f)
     {
         string pais; bool ok;
-        d.Texto("clienteId", "phc-" + f.ClienteNo);
+        d.Texto("clienteId", f.IdCliente);
         d.Texto("clienteNome", f.Nome != "" ? f.Nome : "(sem nome)");
         d.Texto("clienteNif", Regras.Nif(f.Ncont, out pais, out ok));
         d.Texto("morada", (f.Morada ?? "").Replace("|", ", ").Trim());
@@ -5258,7 +5277,7 @@ class Motor
         string cliAnt = Firestore.Valor(atual, "clientePHC");
         bool mudouCliente = cliAnt != ""
             ? cliAnt != ChaveCliente(f)
-            : Firestore.Valor(atual, "clienteId") != "phc-" + f.ClienteNo || Firestore.Valor(atual, "clienteNome") != (f.Nome != "" ? f.Nome : "(sem nome)");
+            : Firestore.Valor(atual, "clienteId") != f.IdCliente || Firestore.Valor(atual, "clienteNome") != (f.Nome != "" ? f.Nome : "(sem nome)");
         if (mudouCliente)
         {
             DadosCliente(d, f);
@@ -6717,6 +6736,21 @@ class Motor
     }
 
     // Envia um lote; devolve o numero de documentos enviados.
+    public List<string> EnviarEstabelecimentos(bool enviar)
+    {
+        List<string> o = new List<string>();
+        PhcSql sql = fonte as PhcSql;
+        if (sql == null) { o.Add("So funciona com o SQL do PHC."); return o; }
+        List<ClientePHC> l = sql.Estabelecimentos();
+        o.Add(l.Count + " estabelecimentos ativos (estab > 0).");
+        for (int i = 0; i < Math.Min(10, l.Count); i++) o.Add("  " + l[i].No + "/" + l[i].Estab + "  " + l[i].Nome + "  " + l[i].Morada + "  " + l[i].Local);
+        if (!enviar) { o.Add("Nada foi enviado. Para enviar: PontePHC.exe /estabelecimentos enviar"); return o; }
+        int n = 0;
+        for (int i = 0; i < l.Count; i += 200) n += Enviar(l.GetRange(i, Math.Min(200, l.Count - i)));
+        o.Add(n + " enviados para a plataforma (clientes/phc-<n.º>-<estab>).");
+        return o;
+    }
+
     int Enviar(List<ClientePHC> l)
     {
         List<Documento> docs = new List<Documento>();
@@ -6755,6 +6789,7 @@ class Motor
         d.Bool("ativo", !c.Inativo);
         d.Texto("origem", "phc");
         d.Texto("phcId", c.No.ToString());
+        d.Inteiro("estab", c.Estab);
         return d;
     }
 
@@ -6781,7 +6816,7 @@ class Motor
                 if (l.Count == 0) break;
                 int n = Enviar(l);
                 ClientePHC u = l[l.Count - 1];
-                m.Data = u.Data; m.Hora = u.Hora; m.No = u.No;
+                m.Data = u.Data; m.Hora = u.Hora; m.No = u.No * 1000 + u.Estab;
                 if (!cfg.Simular) m.Gravar(fMarca);
                 enviados += n;
                 if (l.Count < Math.Min(lote, livres)) break;
@@ -6994,7 +7029,7 @@ static class Programa
             {
                 PhcSql sql = m.Fonte as PhcSql;
                 if (sql != null) Console.WriteLine("Colunas da tabela cl: " + string.Join(", ", sql.ListaColunas().ToArray()));
-                Console.WriteLine("Clientes a enviar (estab 0" + (cfg.GetBool("IgnorarInativos", true) ? ", sem inativos" : "") +
+                Console.WriteLine("Clientes a enviar (com estabelecimentos" + (cfg.GetBool("IgnorarInativos", true) ? ", sem inativos" : "") +
                                   (cfg.Get("ClientesFiltro", "") != "" ? ", com o filtro " + cfg.Get("ClientesFiltro", "") : "") + "): " + m.Fonte.Total());
                 List<ClientePHC> l = m.Fonte.Seguintes(new Marca(), 5);
                 foreach (ClientePHC c in l)
@@ -7048,6 +7083,11 @@ static class Programa
                 if (sql == null) { Console.WriteLine("So funciona com o SQL do PHC."); return 1; }
                 foreach (string v in sql.VerDossier(int.Parse(args[1]), args.Length >= 3 ? long.Parse(args[2]) : 0)) Console.WriteLine(v);
                 Console.WriteLine("Nada foi enviado.");
+                return 0;
+            }
+            if (cmd == "/estabelecimentos")
+            {
+                foreach (string v in m.EnviarEstabelecimentos(args.Length >= 2 && args[1].ToLowerInvariant() == "enviar")) Console.WriteLine(v);
                 return 0;
             }
             if (cmd == "/cliente" && args.Length >= 2)

@@ -163,3 +163,12 @@ CONTACTO DAS FOLHAS (18/12/2026)
 - FO sem contacto proprio (bo2) passa a usar o «Contacto Climatizacao» da ficha do cliente (nome e telefone) em vez do telefone geral.
 - O contacto e o telefone das folhas vindas do PHC passam a acompanhar o PHC quando a FO e alterada la.
 - Para acertar ja uma FO:  PontePHC.exe /fo 1814 2026 enviar
+
+ESTABELECIMENTOS DOS CLIENTES (21/12/2026)
+- A ponte passa a enviar tambem os estabelecimentos dos clientes (cl.estab > 0) como clientes/phc-<n.º>-<estab>,
+  com a morada, contactos e o n.º do estabelecimento. Na plataforma aparecem com «Estab. N» e a morada na escolha
+  do cliente (folhas, guias, contratos, orcamentos, maquinas). As FO e guias criadas assim vao para o PHC com esse estab.
+- As FO do PHC feitas para um estabelecimento passam a ficar ligadas a ele (cliente e contactos do estabelecimento).
+- Os estabelecimentos ja existentes so seguem quando forem alterados no PHC. Para enviar ja todos:
+     PontePHC.exe /estabelecimentos           (so conta e mostra os primeiros)
+     PontePHC.exe /estabelecimentos enviar

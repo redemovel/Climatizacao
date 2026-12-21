@@ -331,7 +331,14 @@ const fichasCliente = {};
 async function preencherQuadroNE(f) {
   const box = $('#quadroNE');
   if (!(f.clienteId in fichasCliente)) {
-    try { const s = await getDoc(doc(db, 'clientes', f.clienteId)); fichasCliente[f.clienteId] = s.exists() ? s.data() : {}; } catch (e) { fichasCliente[f.clienteId] = {}; }
+    try {
+      const s = await getDoc(doc(db, 'clientes', f.clienteId)); fichasCliente[f.clienteId] = s.exists() ? s.data() : {};
+      // estabelecimento: «Exige NE» vem também da ficha principal
+      if (clienteBase(f.clienteId) !== f.clienteId && !fichasCliente[f.clienteId].exigeNE) {
+        const b = await getDoc(doc(db, 'clientes', clienteBase(f.clienteId)));
+        if (b.exists() && b.data().exigeNE) fichasCliente[f.clienteId] = { ...fichasCliente[f.clienteId], exigeNE: true };
+      }
+    } catch (e) { fichasCliente[f.clienteId] = {}; }
   }
   if (!box.isConnected || atual.id !== f.id) return;
   const cli = fichasCliente[f.clienteId];
@@ -587,7 +594,7 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
       try {
         const res = await pesquisarClientes(q, { soAtivos: true });
         $('#cliRes', corpo).innerHTML = res.length
-          ? `<div class="resultados">${res.map((c, i) => `<button type="button" data-i="${i}"><b>${esc(c.nome)}</b><br><span class="muted">${esc(c.nif)} · ${esc(c.localidade || '')}</span></button>`).join('')}</div>`
+          ? `<div class="resultados">${res.map((c, i) => `<button type="button" data-i="${i}"><b>${esc(c.nome)}</b>${etiquetaEstab(c)}<br><span class="muted">${esc(c.nif)} · ${esc(c.localidade || '')}</span></button>`).join('')}</div>`
           : `<p class="muted">Nenhum cliente encontrado.${staff ? ` <a href="${pagina('clientes', { novo: 1 })}">Criar cliente</a>` : ' Peça ao escritório para criar o cliente.'}</p>`;
         $$('#cliRes [data-i]', corpo).forEach((b) => b.onclick = () => { cliente = res[+b.dataset.i]; preencherDoCliente(cliente, ed); renderCliente(); });
       } catch (e) { $('#cliRes', corpo).innerHTML = `<p class="msg-erro">${esc(erroFirebase(e))}</p>`; }

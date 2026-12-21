@@ -2293,6 +2293,25 @@ teste('registo de tempos condensado: por dia e horário, pessoas lado a lado, ap
   semErros(page); await ctx.close();
 });
 
+teste('estabelecimentos do cliente: aparecem na escolha do cliente e trazem a morada deles', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'master');
+  await fake(page, () => {
+    const c = window.__fake.db()['clientes/phc-1234'];
+    window.__fake.set('clientes/phc-1234-2', { ...c, estab: 2, morada: 'Av. do Armazém 99', codigoPostal: '4520-111', localidade: 'Lourosa', exigeNE: false });
+  });
+  await page.goto(BASE + '/folhas.html?nova=1');
+  await page.fill('#cliQ', 'santa clara');
+  await page.click('#cliProcurar');
+  await page.waitForSelector('#cliRes .estab');
+  const bs = await page.$$eval('#cliRes [data-i]', (l) => l.map((b) => b.textContent.replace(/\s+/g, ' ').trim()));
+  assert(bs.length === 2 && /Estab\. 2/.test(bs[1]) && bs[1].includes('Av. do Armazém 99'), bs.join(' | '));
+  await page.click('#cliRes [data-i="1"]');
+  igual(await page.inputValue('#ffMorada'), 'Av. do Armazém 99', 'morada do estabelecimento');
+  await semOverflow(page, 'estabelecimentos');
+  semErros(page); await ctx.close();
+});
+
 teste('máquinas: fluido R-22 na lista; intervenção fica fora da AIPOR; aviso na carga', async () => {
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'tecnico1');

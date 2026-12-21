@@ -42,7 +42,7 @@ async function carregar() {
 
 // ficha de cada cliente (só para saber se exige NE): uma leitura por cliente
 async function lerClientes(extra = []) {
-  const ids = [...new Set([...folhas.revista, ...folhas.aguarda, ...folhas.rever, ...extra].map((f) => f.clienteId).filter((id) => id && !(id in clientes)))];
+  const ids = [...new Set([...folhas.revista, ...folhas.aguarda, ...folhas.rever, ...extra].flatMap((f) => [f.clienteId, clienteBase(f.clienteId)]).filter((id) => id && !(id in clientes)))];
   await Promise.all(ids.map(async (id) => {
     try { const s = await getDoc(doc(db, 'clientes', id)); clientes[id] = s.exists() ? s.data() : {}; } catch (e) { clientes[id] = {}; }
   }));
@@ -63,7 +63,7 @@ const ehAntiga = (f) => {
   const h = (f.historico || [])[(f.historico || []).length - 1];
   return !h || h.uid === 'phc';
 };
-const exige = (f) => !!(clientes[f.clienteId] || {}).exigeNE;
+const exige = (f) => !!((clientes[f.clienteId] || {}).exigeNE || (clientes[clienteBase(f.clienteId)] || {}).exigeNE);
 function grupos(todas = false) {
   const v = (l) => (todas || antigas ? l : l.filter((f) => !ehAntiga(f)));
   const rev = v(folhas.revista), agu = v(folhas.aguarda);

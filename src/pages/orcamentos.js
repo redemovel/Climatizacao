@@ -440,7 +440,7 @@ async function abrirEditor(o, folhaPedido = null) {
     };
     if ($('#oCliBtn', c)) $('#oCliBtn', c).onclick = () => comBotao($('#oCliBtn', c), async () => {
       const l = await pesquisarClientes($('#oCliQ', c).value, { soAtivos: true }).catch(() => []);
-      $('#oCliRes', c).innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-c="${i}"><b>${esc(x.nome)}</b> <span class="muted">${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
+      $('#oCliRes', c).innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-c="${i}"><b>${esc(x.nome)}</b>${etiquetaEstab(x)} <span class="muted">${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
       $$('[data-c]', c).forEach((b) => b.onclick = () => { cliente = l[+b.dataset.c]; desenharCliente(); });
     });
   };
@@ -862,7 +862,7 @@ function fichaParaOrcamento(o, depois) {
   };
   $('#fBtn', c).onclick = () => comBotao($('#fBtn', c), async () => {
     const l = await pesquisarClientes($('#fQ', c).value, { soAtivos: true }).catch(() => []);
-    $('#fRes', c).innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-f="${i}"><b>${esc(x.nome)}</b> <span class="muted">${esc(x.nif || '')} ${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
+    $('#fRes', c).innerHTML = l.map((x, i) => `<button type="button" class="artigo-op" data-f="${i}"><b>${esc(x.nome)}</b>${etiquetaEstab(x)} <span class="muted">${esc(x.nif || '')} ${esc(x.localidade || '')}</span></button>`).join('') || '<p class="muted">Nenhum cliente.</p>';
     $$('[data-f]', c).forEach((b) => b.onclick = () => comBotao(b, async () => { try { await ligar(l[+b.dataset.f]); } catch (e) { $('#fErro', c).textContent = erroFirebase(e); } }));
   });
   $('#fCriar', c).onclick = () => {
