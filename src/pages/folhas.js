@@ -269,7 +269,7 @@ function renderDetalhe() {
       ${f.estado === 'Faturada' && f.numeroFatura ? `<p class="muted" style="margin-top:0">Fatura ${esc(f.numeroFatura)}</p>` : ''}
       ${f.phc && ehStaff(sessao.perfil) ? htmlPHC(f.phc, 'FO') : ''}
       ${f.phcTeste && sessao.perfil === 'master' ? `<p class="muted" style="margin-top:0" id="detPhcTeste">${f.phcTeste.erro ? `<span style="color:var(--vermelho,#b42318)">PHC (base de testes): erro — ${esc(f.phcTeste.erro)}</span>` : `PHC (base de testes): FO n.º ${esc(String(f.phcTeste.obrano || ''))}/${esc(String(f.phcTeste.ano || ''))}`} · ${esc(fmtDataHora(f.phcTeste.em))}${f.phcTeste.avisos ? ` · <span title="${esc(f.phcTeste.avisos)}">avisos</span>` : ''}</p>` : ''}
-      ${f.orcamentoId && sessao.perfil === 'master' ? `<p class="muted" style="margin-top:0">Orçamento <a href="${pagina('orcamentos', { id: f.orcamentoId })}" id="detOrc">${esc(f.orcamentoNumero || '')}</a></p>` : ''}
+      ${sessao.perfil === 'master' ? `<div id="orcsFolha" class="orcs-folha">${f.orcamentoId ? `<p class="muted" style="margin-top:0">Orçamento <a href="${pagina('orcamentos', { id: f.orcamentoId })}" id="detOrc">${esc(f.orcamentoNumero || '')}</a></p>` : ''}</div>` : ''}
       ${f.ne ? `<p class="muted" style="margin-top:0" id="detNE">Nota de encomenda ${esc(f.ne.numero)}${f.ne.data ? ' de ' + esc(fmtData(f.ne.data)) : ''}</p>` : ''}
       ${['Agendada', 'Em curso', 'Pendente'].includes(f.estado) && (f.avisoEnviado || f.avisoAgendamento) ? `<p class="muted" style="margin-top:0" id="estadoAviso">${f.avisoEnviado
         ? (f.avisoEnviado.estado === 'Enviado' ? `Aviso de agendamento enviado para ${esc(f.avisoEnviado.para)} em ${esc(fmtDataHora(f.avisoEnviado.em))}` : `Aviso de agendamento não enviado (${esc(f.avisoEnviado.erro || 'erro')})`)
@@ -320,6 +320,7 @@ function renderDetalhe() {
   ligarRelatorioCliente();
   $$('[data-estado]').forEach((b) => b.onclick = () => mudarEstado(b.dataset.estado, b));
   if ($('#quadroNE')) preencherQuadroNE(f);
+  if ($('#orcsFolha')) preencherOrcamentosFolha(f);
   if ($('#selCorrigir')) $('#selCorrigir').onchange = (ev) => { const e = ev.target.value; ev.target.value = ''; if (e) mudarEstado(e, null); };
   if ($('#btnObs')) $('#btnObs').onclick = () => comBotao($('#btnObs'), guardarObs);
   if ($('#btnEditar')) $('#btnEditar').onclick = () => abrirForm(atual);
@@ -328,6 +329,23 @@ function renderDetalhe() {
 
 // ---------- Nota de encomenda (Revista / Aguarda NE): o que falta fazer, em vez de botões de estado ----------
 const fichasCliente = {};
+// Master: orçamentos associados a esta folha (orcamentos.folhaId) e «+ Orçamento» a partir dela
+async function preencherOrcamentosFolha(f) {
+  const box = $('#orcsFolha');
+  let l = [];
+  try {
+    const s = await getDocs(query(collection(db, 'orcamentos'), where('folhaId', '==', f.id), limit(20)));
+    l = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) { /* sem acesso: fica o que já está */ }
+  if (f.orcamentoId && !l.some((o) => o.id === f.orcamentoId)) l.unshift({ id: f.orcamentoId, referencia: f.orcamentoNumero, estado: '' });
+  l.sort((a, b) => (paraData(b.criadoEm) || 0) - (paraData(a.criadoEm) || 0));
+  if (!box.isConnected || atual.id !== f.id) return;
+  const ref = (o) => o.referencia || o.numero || '';
+  box.innerHTML = `<div class="orcs-cab"><span class="muted">Orçamentos${l.length ? '' : ': nenhum'}</span>
+      <a class="btn btn-peq" id="novoOrcFolha" href="${pagina('orcamentos', { folha: f.id })}">+ Orçamento</a></div>
+    ${l.map((o) => `<a class="orc-lig" href="${pagina('orcamentos', { id: o.id })}" data-orc="${esc(o.id)}"><b>${esc(ref(o))}</b>${o.estado ? ` <span class="badge">${esc(o.estado)}</span>` : ''}${o.assunto ? ` <span class="muted">${esc(o.assunto.slice(0, 60))}</span>` : ''}</a>`).join('')}`;
+}
+
 async function preencherQuadroNE(f) {
   const box = $('#quadroNE');
   if (!(f.clienteId in fichasCliente)) {

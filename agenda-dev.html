@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-21 10:44 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-21 19:57 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -252,6 +252,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outl
 .tc-pes { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .tc-p { white-space: nowrap; }
 .tc-p .lixo { padding: 0 2px; margin-left: 2px; font-size: .8rem; }
+.orcs-folha { margin: 0 0 8px; }
+.orcs-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.orc-lig { display: block; padding: 4px 0; text-decoration: none; color: inherit; border-top: 1px solid var(--linha); }
+.orc-lig b { color: var(--primaria, #008689); }
 .badge.estab { background: #eef2ff; color: #3730a3; }
 .tc-h { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .tc-p { white-space: normal; } }
@@ -531,7 +535,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-21 10:44 UTC';
+const BUILD = '2026-12-21 19:57 UTC';
 const PAGINA = 'agenda';
 
 const FIREBASE_CONFIG = {
@@ -1524,10 +1528,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-21 10:44 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-21 19:57 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-21 10:44 UTC';
+const VERSAO_APP = '2026-12-21 19:57 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {

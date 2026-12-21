@@ -213,6 +213,14 @@ function rota() {
   const p = new URLSearchParams(location.search);
   fecharModal();
   if (p.get('id')) { abrirDetalhe(p.get('id')); return; }
+  // novo orçamento a partir de uma folha de obra (botão «+ Orçamento» na folha)
+  if (p.get('folha')) {
+    getDoc(doc(db, 'folhas', p.get('folha'))).then((s) => {
+      if (!s.exists()) { toast('Folha não encontrada.', 'erro'); irPara({}); return; }
+      abrirEditor(null, { id: s.id, ...s.data() });
+    }).catch((e) => toast(erroFirebase(e), 'erro'));
+    return;
+  }
   $('#vDetalhe').classList.add('oculto');
   $('#vLista').classList.remove('oculto');
   carregarLista();
@@ -268,7 +276,7 @@ function renderDetalhe() {
         ${o.formato === 'arp' && (o.linhas || []).length ? '<button class="btn" id="btnPdf">Descarregar PDF</button>' : ''}
         ${(o.linhas || []).length || !o.importado ? '<button class="btn" id="btnImprimir">Imprimir</button>' : ''}
         ${o.estado === 'Enviado' ? '<button class="btn" id="btnAceiteManual">Aceite (por telefone/email)</button><button class="btn" id="btnRejeitadoManual">Não aceite</button>' : ''}
-        ${o.estado === 'Aceite' && !o.folhaId ? '<button class="btn btn-primario" id="btnCriarFolha">Criar folha de obra</button>' : ''}
+        ${!o.folhaId && !['Anulado', 'Rejeitado'].includes(o.estado) ? `<button class="btn ${o.estado === 'Aceite' ? 'btn-primario' : ''}" id="btnCriarFolha">Criar folha de obra</button><button class="btn" id="btnAssociarFolha">Associar a uma FO</button>` : ''}
         ${o.estado === 'Aceite' && o.folhaId ? '<button class="btn btn-primario" id="btnRetomar">Retomar a folha</button>' : ''}
         ${!o.importado || (o.linhas || []).length ? '<button class="btn" id="btnDuplicar">Duplicar</button>' : ''}
         ${['Rascunho', 'Enviado'].includes(o.estado) ? '<button class="btn btn-perigo" id="btnAnular">Anular</button>' : ''}
@@ -285,6 +293,7 @@ function renderDetalhe() {
   on('btnAceiteManual', () => respostaManual(true));
   on('btnRejeitadoManual', () => respostaManual(false));
   on('btnCriarFolha', () => criarFolhaDoOrcamento());
+  on('btnAssociarFolha', () => associarFolha());
   on('btnRetomar', (b) => retomarFolha(b));
   on('btnImprimir', () => imprimir());
   on('btnPdf', (b) => descarregarPdf(b));
@@ -910,6 +919,53 @@ function criarFolhaDoOrcamento() {
     } catch (e) { $('#cErro', c).textContent = erroFirebase(e); }
   });
 }
+// associar o orçamento a uma folha de obra que já existe (do mesmo cliente, ou pelo n.º)
+async function associarFolha() {
+  const o = atual;
+  const c = abrirModal('Associar ' + numOrc(o) + ' a uma folha de obra', `
+    <div class="barra" style="margin:0"><input id="aNum" inputmode="numeric" placeholder="N.º da FO (ex.: 1836)" autocomplete="off"><button class="btn" id="aProcurar">Procurar</button></div>
+    <div id="aLista"><div class="vazio">A carregar…</div></div>
+    <div class="msg-erro" id="aErro"></div>
+    <div class="acoes"><button class="btn" data-fechar>Cancelar</button></div>`);
+  const linha = (f) => `<button type="button" class="res-cli" data-f="${esc(f.id)}"><b>${esc(nFO(f.numero))}</b> <span class="badge">${esc(f.estado)}</span><br><span class="muted">${esc((f.descricao || '').split('\n')[0].slice(0, 70))}</span></button>`;
+  let lista = [];
+  const mostrar = () => {
+    $('#aLista', c).innerHTML = lista.length ? lista.map(linha).join('') : '<p class="muted">Sem folhas deste cliente. Procure pelo n.º.</p>';
+    $$('#aLista [data-f]', c).forEach((b) => b.onclick = () => comBotao(b, () => ligar(lista.find((f) => f.id === b.dataset.f))));
+  };
+  const ligar = async (f) => {
+    try {
+      const b = writeBatch(db);
+      b.update(doc(db, 'orcamentos', o.id), { folhaId: f.id, folhaNumero: f.numero, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      if (!f.orcamentoId) b.update(doc(db, 'folhas', f.id), { orcamentoId: o.id, orcamentoNumero: numOrc(o), atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+      await b.commit();
+      fecharModal();
+      toast(`${numOrc(o)} associado à ${nFO(f.numero)}.`, 'ok');
+      abrirDetalhe(o.id);
+    } catch (e) { $('#aErro', c).textContent = erroFirebase(e); }
+  };
+  try {
+    if (o.clienteId) {
+      const ids = [...new Set([o.clienteId, clienteBase(o.clienteId)])];
+      const s = await getDocs(query(collection(db, 'folhas'), where('clienteId', 'in', ids), limit(60)));
+      lista = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((f) => f.estado !== 'Anulada')
+        .sort((a, b) => (paraData(b.criadoEm) || 0) - (paraData(a.criadoEm) || 0)).slice(0, 30);
+    }
+  } catch (e) { $('#aErro', c).textContent = erroFirebase(e); }
+  mostrar();
+  $('#aProcurar', c).onclick = () => comBotao($('#aProcurar', c), async () => {
+    const n = $('#aNum', c).value.replace(/\D/g, '');
+    if (!n) return;
+    try {
+      const anos = [new Date().getFullYear(), new Date().getFullYear() - 1, new Date().getFullYear() - 2];
+      const s = await getDocs(query(collection(db, 'folhas'), where('numero', 'in', anos.map((a) => `FO-${a}-${n.padStart(4, '0')}`)), limit(5)));
+      lista = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+      mostrar();
+      if (!lista.length) $('#aLista', c).innerHTML = '<p class="muted">Não encontrei a FO ' + esc(n) + '.</p>';
+    } catch (e) { $('#aErro', c).textContent = erroFirebase(e); }
+  });
+}
+
 // orçamento aceite de uma folha parada «Pendente — Orçamento»: passa a «Pendente — Peças» (encomendar) ou retoma «Em curso»
 async function retomarFolha(btn) {
   const ref = doc(db, 'folhas', atual.folhaId);

@@ -2312,6 +2312,33 @@ teste('estabelecimentos do cliente: aparecem na escolha do cliente e trazem a mo
   semErros(page); await ctx.close();
 });
 
+teste('orçamento → folha de obra (criar ou associar) e orçamentos na folha', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'master');
+  // orçamento em rascunho: associar a uma FO existente do mesmo cliente
+  const ids = await fake(page, () => {
+    const db = window.__fake.db();
+    const base = Object.keys(db).find((k) => /^orcamentos\/[^/]+$/.test(k));
+    window.__fake.set('orcamentos/oassoc', { ...db[base], clienteId: 'phc-1234', clienteNome: 'Lar de Idosos Santa Clara', estado: 'Rascunho', folhaId: '', folhaNumero: '', codigo: '' });
+    const oid = 'orcamentos/oassoc'; const o = window.__fake.db()[oid];
+    const fid = Object.keys(db).find((k) => /^folhas\/[^/]+$/.test(k) && db[k].clienteId === o.clienteId && db[k].estado !== 'Anulada' && !db[k].orcamentoId);
+    if (!fid) { const f0 = db['folhas/fo006']; window.__fake.set('folhas/fassoc', { ...f0, clienteId: o.clienteId, clienteNome: o.clienteNome, orcamentoId: undefined }); }
+    return { o: oid.split('/')[1], f: (fid || 'folhas/fassoc').split('/')[1] };
+  });
+  await page.goto(BASE + '/orcamentos.html?id=' + ids.o);
+  await page.click('#btnAssociarFolha');
+  await page.click(`#aLista [data-f="${ids.f}"]`);
+  await page.waitForSelector('#detFolha');
+  igual((await fake(page, (id) => window.__fake.doc('orcamentos/' + id), ids.o)).folhaId, ids.f, 'orçamento ligado');
+  // na folha: lista de orçamentos e «+ Orçamento»
+  await page.goto(BASE + '/folhas.html?id=' + ids.f);
+  await page.waitForSelector(`#orcsFolha [data-orc="${ids.o}"]`);
+  await page.click('#novoOrcFolha');
+  await page.waitForSelector('#oAssunto');
+  assert((await page.inputValue('#oAssunto')).startsWith('FO '), 'projeto com a FO: ' + await page.inputValue('#oAssunto'));
+  semErros(page); await ctx.close();
+});
+
 teste('máquinas: fluido R-22 na lista; intervenção fica fora da AIPOR; aviso na carga', async () => {
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'tecnico1');

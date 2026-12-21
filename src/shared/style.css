@@ -235,6 +235,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outl
 .tc-pes { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .tc-p { white-space: nowrap; }
 .tc-p .lixo { padding: 0 2px; margin-left: 2px; font-size: .8rem; }
+.orcs-folha { margin: 0 0 8px; }
+.orcs-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.orc-lig { display: block; padding: 4px 0; text-decoration: none; color: inherit; border-top: 1px solid var(--linha); }
+.orc-lig b { color: var(--primaria, #008689); }
 .badge.estab { background: #eef2ff; color: #3730a3; }
 .tc-h { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .tc-p { white-space: normal; } }
