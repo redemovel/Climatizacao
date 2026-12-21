@@ -6741,12 +6741,16 @@ class Motor
         List<string> o = new List<string>();
         PhcSql sql = fonte as PhcSql;
         if (sql == null) { o.Add("So funciona com o SQL do PHC."); return o; }
-        List<ClientePHC> l = sql.Estabelecimentos();
+        List<ClientePHC> l;
+        try { l = sql.Estabelecimentos(); }
+        catch (Exception e) { o.Add("Erro a ler os estabelecimentos no PHC: " + e.GetType().Name + ": " + e.Message); return o; }
         o.Add(l.Count + " estabelecimentos ativos (estab > 0).");
         for (int i = 0; i < Math.Min(10, l.Count); i++) o.Add("  " + l[i].No + "/" + l[i].Estab + "  " + l[i].Nome + "  " + l[i].Morada + "  " + l[i].Local);
         if (!enviar) { o.Add("Nada foi enviado. Para enviar: PontePHC.exe /estabelecimentos enviar"); return o; }
+        if (fs == null) fs = new Firestore(cfg);
         int n = 0;
-        for (int i = 0; i < l.Count; i += 200) n += Enviar(l.GetRange(i, Math.Min(200, l.Count - i)));
+        try { for (int i = 0; i < l.Count; i += 200) n += Enviar(l.GetRange(i, Math.Min(200, l.Count - i))); }
+        catch (Exception e) { o.Add("Erro ao enviar (ja enviados " + n + "): " + e.GetType().Name + ": " + e.Message); return o; }
         o.Add(n + " enviados para a plataforma (clientes/phc-<n.º>-<estab>).");
         return o;
     }
