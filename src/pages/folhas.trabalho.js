@@ -683,14 +683,15 @@ function temposRelatorio(f) {
   const ms = (d) => (d && d.toMillis ? d.toMillis() : d ? new Date(d).getTime() : 0);
   return [...(f.temposPHC || []).map((t) => ({ ...t, phc: true })), ...(f.tempos || [])].sort((a, b) => ms(a.data) - ms(b.data));
 }
-// Material para o relatório: o da app e o que está nas linhas da FO no PHC (sem preços; sem as linhas de mão de obra
-// nem as de texto). Uma referência que já está no material da app não se repete (a ponte grava-o também no PHC).
+// Material para o relatório: o da app e o que está nas linhas da FO no PHC (sem preços; sem as linhas de mão de obra;
+// as linhas sem referência também vão). Uma referência que já está no material da app não se repete (a ponte grava-o também no PHC).
 function materiaisRelatorio(f) {
   const app = f.materiais || [];
   const refs = new Set(app.map((m) => String(m.ref || '').trim().toUpperCase()).filter(Boolean));
   const phc = (f.linhasPHC || []).filter((l) => {
     const ref = String(l.ref || '').trim().toUpperCase();
-    return ref && !refs.has(ref) && !/^h/i.test(l.unidade || '') && !/^ST(\d|FDS|DESL)?$/.test(ref) && Number(l.qtd) > 0;
+    if (!ref) return !!String(l.descricao || '').trim();   // linhas sem referência (texto) também vão
+    return !refs.has(ref) && !/^h/i.test(l.unidade || '') && !/^ST(\d|FDS|DESL)?$/.test(ref) && Number(l.qtd) > 0;
   }).map((l) => ({ ref: l.ref, descricao: l.descricao, qtd: l.qtd, unidade: l.unidade }));
   return [...app, ...phc];
 }

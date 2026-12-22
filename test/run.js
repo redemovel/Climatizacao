@@ -888,7 +888,7 @@ teste('relatório ao cliente: ver/imprimir e reenviar por email (staff)', async 
   const txt = await page.textContent('#vRelatorio');
   assert(txt.includes('Relatório de intervenção') && txt.includes('Documento informativo, para conferência'), 'abre o relatório com o aviso de conferência');
   assert(txt.includes('Paulo Duarte') && txt.includes('registo anterior'), 'ver/imprimir também com as horas do PHC');
-  assert(txt.includes('Resistência de cárter 40W') && !txt.includes('Serviço Técnico (Equipa)') && !txt.includes('Fichas de intervenção'), 'material do PHC sem mão de obra nem texto');
+  assert(txt.includes('Resistência de cárter 40W') && !txt.includes('Serviço Técnico (Equipa)') && txt.includes('Fichas de intervenção 1; 2'), 'material do PHC (com as linhas sem referência), sem mão de obra');
   await semOverflow(page, 'relatório no telemóvel');
   await captura(page, 'relatorio-cliente-375');
   await page.click('#relFechar');
