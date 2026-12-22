@@ -683,6 +683,17 @@ function temposRelatorio(f) {
   const ms = (d) => (d && d.toMillis ? d.toMillis() : d ? new Date(d).getTime() : 0);
   return [...(f.temposPHC || []).map((t) => ({ ...t, phc: true })), ...(f.tempos || [])].sort((a, b) => ms(a.data) - ms(b.data));
 }
+// Material para o relatório: o da app e o que está nas linhas da FO no PHC (sem preços; sem as linhas de mão de obra
+// nem as de texto). Uma referência que já está no material da app não se repete (a ponte grava-o também no PHC).
+function materiaisRelatorio(f) {
+  const app = f.materiais || [];
+  const refs = new Set(app.map((m) => String(m.ref || '').trim().toUpperCase()).filter(Boolean));
+  const phc = (f.linhasPHC || []).filter((l) => {
+    const ref = String(l.ref || '').trim().toUpperCase();
+    return ref && !refs.has(ref) && !/^h/i.test(l.unidade || '') && !/^ST(\d|FDS|DESL)?$/.test(ref) && Number(l.qtd) > 0;
+  }).map((l) => ({ ref: l.ref, descricao: l.descricao, qtd: l.qtd, unidade: l.unidade }));
+  return [...app, ...phc];
+}
 function relatorioHtml(f, assinaturaSrc) {
   const e = esc;
   const linha = (rot, val) => val ? `<tr><td style="${'"+F+"'}padding:4px 8px 4px 0;color:#64748b;vertical-align:top;white-space:nowrap">${e(rot)}</td><td style="${'"+F+"'}padding:4px 0">${val}</td></tr>` : '';
@@ -690,7 +701,7 @@ function relatorioHtml(f, assinaturaSrc) {
   const tarefas = tarefasPadrao(f).filter((t) => (f.tarefas || {})[t]);
   // tempos da app + horas registadas diretamente no PHC (antes da app ou na NetWorker), por data
   const tempos = temposRelatorio(f);
-  const mats = f.materiais || [];
+  const mats = materiaisRelatorio(f);
   const ass = f.assinatura;
   const th = 'style="font-family:Arial,Helvetica,sans-serif;text-align:left;padding:6px 4px;border-bottom:1px solid #cbd5e1;font-size:13px;color:#475569"';
   const td = 'style="font-family:Arial,Helvetica,sans-serif;padding:6px 4px;border-bottom:1px solid #e2e8f0;font-size:14px;vertical-align:top"';
@@ -726,7 +737,7 @@ function relatorioTexto(f) {
   if (f.descricao) l.push('Trabalho solicitado:', f.descricao, '');
   l.push('Trabalho realizado:', f.relatorio || '—', '');
   for (const t of temposRelatorio(f)) l.push(t.phc ? `Tempo: ${fmtData(t.data)} (registo anterior) · ${t.funcionario || ''} · ${fmtHoras(t.horas)}` : `Tempo: ${fmtData(t.data)} ${t.inicio || ''}–${t.fim || ''} · ${equipaTexto(t)} · ${fmtHoras(t.horas)}`);
-  for (const m of f.materiais || []) l.push(`Material: ${fmtQtd(m.qtd)} ${m.unidade || ''} ${m.descricao}${m.ref ? ' (' + m.ref + ')' : ''}${(m.series || []).length ? ' — n.º série ' + m.series.join(', ') : ''}`);
+  for (const m of materiaisRelatorio(f)) l.push(`Material: ${fmtQtd(m.qtd)} ${m.unidade || ''} ${m.descricao}${m.ref ? ' (' + m.ref + ')' : ''}${(m.series || []).length ? ' — n.º série ' + m.series.join(', ') : ''}`);
   l.push('', 'Documento informativo, para conferência: tempos e materiais provisórios, podem ser ajustados antes da faturação.');
   l.push('', 'ARPURO & REDEMÓVEL, LDA · NIF 503198749');
   return l.join('\n');

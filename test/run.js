@@ -879,7 +879,8 @@ teste('relatório ao cliente: ver/imprimir e reenviar por email (staff)', async 
   const { ctx, page } = await contexto();
   await entrar(page, 'backoffice');
   // horas registadas antes no PHC também vão no relatório
-  await fake(page, () => window.__fake.set('folhas/fo010', { ...window.__fake.doc('folhas/fo010'), temposPHC: [{ data: new Date('2026-06-22T00:00:00Z'), horas: 6, funcionario: 'Paulo Duarte' }] }));
+  await fake(page, () => window.__fake.set('folhas/fo010', { ...window.__fake.doc('folhas/fo010'), temposPHC: [{ data: new Date('2026-06-22T00:00:00Z'), horas: 6, funcionario: 'Paulo Duarte' }],
+    linhasPHC: [{ ref: 'RESCARTER', descricao: 'Resistência de cárter 40W', qtd: 1, unidade: 'UN' }, { ref: 'ST2', descricao: 'Serviço Técnico (Equipa)', qtd: 4, unidade: 'h' }, { ref: '', descricao: 'Fichas de intervenção 1; 2', qtd: 2, unidade: '' }] }));
   await page.goto(BASE + '/folhas.html?id=fo010');
   await page.waitForSelector('#cartaoRelCliente');
   await page.click('#btnVerRelatorio');
@@ -887,6 +888,7 @@ teste('relatório ao cliente: ver/imprimir e reenviar por email (staff)', async 
   const txt = await page.textContent('#vRelatorio');
   assert(txt.includes('Relatório de intervenção') && txt.includes('Documento informativo, para conferência'), 'abre o relatório com o aviso de conferência');
   assert(txt.includes('Paulo Duarte') && txt.includes('registo anterior'), 'ver/imprimir também com as horas do PHC');
+  assert(txt.includes('Resistência de cárter 40W') && !txt.includes('Serviço Técnico (Equipa)') && !txt.includes('Fichas de intervenção'), 'material do PHC sem mão de obra nem texto');
   await semOverflow(page, 'relatório no telemóvel');
   await captura(page, 'relatorio-cliente-375');
   await page.click('#relFechar');
