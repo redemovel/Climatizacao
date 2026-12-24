@@ -2347,7 +2347,9 @@ teste('importar da guia: com muitas guias do cliente aparecem todas, a mais rece
   await fake(page, () => {
     const g0 = window.__fake.db()['guias/g1'];
     const f = window.__fake.db()['folhas/fo003'];
-    for (let i = 1; i <= 12; i++) window.__fake.set('guias/gm' + i, { ...g0, clienteId: f.clienteId, estado: 'Comunicada', numero: (390 + i) + '/2026', dataSaida: { __ts: Date.UTC(2026, 11, i, 9) },
+    window.__fake.set('folhas/fo003', { ...f, clienteId: 'phc-1234' });
+    // a mais recente foi feita para um estabelecimento do mesmo cliente
+    for (let i = 1; i <= 12; i++) window.__fake.set('guias/gm' + i, { ...g0, clienteId: i === 12 ? 'phc-1234-2' : 'phc-1234', estado: 'Comunicada', numero: (390 + i) + '/2026', dataSaida: { __ts: Date.UTC(2026, 11, i, 9) },
       linhas: [{ ...g0.linhas[0], id: 'l1', consumido: 0, devolvido: 0, consumos: [], series: [], seriesUsadas: [] }] });
   });
   await page.goto(BASE + '/folhas.html?id=fo003');

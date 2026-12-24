@@ -406,17 +406,17 @@ function formMaterial() {
 function seriesPorUsar(l) { return (l.series || []).filter((x) => !(l.seriesUsadas || []).includes(x)); }
 async function importarDaGuia() {
   const f = atual;
-  // guias comunicadas do cliente (e do estabelecimento / ficha principal); sem ordenar no Firestore (não precisa de índice):
-  // lê até 100 e mostra primeiro as feitas para esta folha e depois as mais recentes
-  const ids = [...new Set([f.clienteId, clienteBase(f.clienteId)])];
-  const c0 = [where('clienteId', 'in', ids), where('estado', '==', 'Comunicada')];
+  // guias comunicadas (as abertas são poucas): lê até 300 e mostra primeiro as feitas para esta folha e depois as mais recentes
+  // o cliente pode ter estabelecimentos (phc-<n.º>-<estab>): conta qualquer guia do mesmo cliente PHC
+  const base = clienteBase(f.clienteId);
+  const c0 = [where('estado', '==', 'Comunicada')];
   if (tecnico) c0.unshift(where('tecnicoUid', '==', sessao.uid));
   let guias;
   try {
-    const snap = await getDocs(query(collection(db, 'guias'), ...c0, limit(100)));
+    const snap = await getDocs(query(collection(db, 'guias'), ...c0, limit(300)));
     const ms = (d) => (paraData(d) || new Date(0)).getTime();
     guias = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-      .filter((g) => (g.linhas || []).some((l) => saldoLinha(l) > 0.0005))
+      .filter((g) => clienteBase(g.clienteId) === base && (g.linhas || []).some((l) => saldoLinha(l) > 0.0005))
       .sort((a, b) => ((b.folhaId === f.id) - (a.folhaId === f.id)) || ms(b.dataSaida) - ms(a.dataSaida));
   } catch (e) { toast(erroFirebase(e), 'erro'); return; }
   if (!guias.length) { toast('Não há guias comunicadas à AT com material por gastar para este cliente.', 'erro', 6000); return; }
