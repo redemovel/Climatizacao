@@ -1160,7 +1160,7 @@ teste('fase 3: importar da guia só o gasto (10 de 50); apagar devolve à guia',
   for (const vp of MOVEIS) { await page.setViewportSize(vp); await semOverflow(page, 'importar ' + vp.width); await captura(page, 'importar-guia-' + vp.width); }
   await page.fill('input[type=number][data-g=g1]', '60');
   await page.click('#iOk');
-  await page.waitForSelector('.toast-erro >> text=só há 50');
+  await page.waitForSelector('#iErro >> text=só há 50');
   await page.fill('input[type=number][data-g=g1]', '10');
   await page.click('#iOk');
   await page.waitForSelector('.toast-ok >> text=Material importado da guia.');

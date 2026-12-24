@@ -72,7 +72,7 @@ async function alterarTrabalho(fn, msgOk, { guiaId = null, series = [], onErro =
     return true;
   } catch (e) {
     const m = ['stock', 'artigo', 'guia', 'serie'].includes(e.code) ? e.message : (e.code === 'permission-denied' ? erroFolha(e, atual) : erroFirebase(e));
-    console.error('alterarTrabalho', e);
+    console.warn('alterarTrabalho', e);
     if (onErro) onErro(m); else toast(m, 'erro', 8000);
     return false;
   }
