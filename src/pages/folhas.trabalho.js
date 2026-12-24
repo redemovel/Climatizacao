@@ -30,7 +30,7 @@ function novoIdItem() { return Date.now().toString(36) + Math.random().toString(
 // Altera a folha numa transação (vários técnicos/backoffice podem estar a escrever ao mesmo tempo).
 // fn(d, guia) devolve as alterações da folha, ou { alt, mov, exige, guiaId, guiaAlt } quando mexe em stock/guias.
 // series: n.º de série a ler na mesma transação (fn recebe { idSerie: dados|null }); r.seriesSet / r.seriesDel gravam/apagam.
-async function alterarTrabalho(fn, msgOk, { guiaId = null, series = [] } = {}) {
+async function alterarTrabalho(fn, msgOk, { guiaId = null, series = [], onErro = null } = {}) {
   const ref = doc(db, 'folhas', atual.id);
   try {
     const res = await runTransaction(db, async (tx) => {
@@ -70,7 +70,12 @@ async function alterarTrabalho(fn, msgOk, { guiaId = null, series = [] } = {}) {
     if (msgOk) toast(msgOk, 'ok');
     renderDetalhe();
     return true;
-  } catch (e) { toast(['stock', 'artigo', 'guia', 'serie'].includes(e.code) ? e.message : erroFirebase(e), 'erro', 6000); return false; }
+  } catch (e) {
+    const m = ['stock', 'artigo', 'guia', 'serie'].includes(e.code) ? e.message : (e.code === 'permission-denied' ? erroFolha(e, atual) : erroFirebase(e));
+    console.error('alterarTrabalho', e);
+    if (onErro) onErro(m); else toast(m, 'erro', 8000);
+    return false;
+  }
 }
 const erroSerie = (m) => Object.assign(new Error(m), { code: 'serie' });
 // Um n.º de série só pode estar numa guia aberta ou aplicado numa folha.
@@ -459,7 +464,7 @@ async function importarDaGuia() {
               consumos: [...(l.consumos || []), ...ms.map((m) => ({ folhaId: atual.id, numero: d.numero, materialId: m.id, qtd: m.qtd }))] };
           });
           return { alt: { materiais: [...(d.materiais || []), ...novos] }, mov, guiaAlt: { linhas }, seriesSet };
-        }, null, { guiaId: gid, series: seriesDaGuia });
+        }, null, { guiaId: gid, series: seriesDaGuia, onErro: (m) => { $('#iErro', c).textContent = m; } });
       }
       if (ok) { fecharModal(); toast('Material importado da guia.', 'ok'); }
     });
