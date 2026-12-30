@@ -137,8 +137,32 @@ async function abrirDetalhe(id) {
     linhas = ls.docs.map((d) => ({ id: d.id, ...d.data() }));
     filtro = cont.estado === 'Em contagem' ? (linhas.some((l) => l.recontar) ? 'recontar' : 'porcontar') : (staff ? 'dif' : 'todas');
     procura = '';
+    dispAtual = new Map();
     desenhar();
+    if (verEsperado()) carregarDispAtual();
   } catch (e) { v.innerHTML = `<div class="vazio">${esc(erroFirebase(e))}</div>`; }
+}
+// escritório: nos artigos ainda por contar, o que devia estar agora no armazém (lido do artigo; os contados têm o valor
+// fotografado no momento da contagem)
+let dispAtual = new Map();
+async function carregarDispAtual() {
+  const por = linhas.filter((l) => l.contado == null && l.artigoId && !dispAtual.has(l.id));
+  for (let i = 0; i < por.length; i += 25) {
+    const parte = por.slice(i, i + 25);
+    const ds = await Promise.all(parte.map((l) => getDoc(doc(db, 'artigos', l.artigoId)).catch(() => null)));
+    parte.forEach((l, k) => {
+      const d = ds[k];
+      dispAtual.set(l.id, d && d.exists() ? { disp: disponivel(d.data()), stock: d.data().stock || 0, servico: d.data().servico === true } : null);
+      const e = document.querySelector(`[data-dev="${CSS.escape(l.id)}"]`);
+      if (e) e.innerHTML = textoDevAtual(l.id);
+    });
+  }
+}
+function textoDevAtual(id) {
+  const x = dispAtual.get(id);
+  if (x === undefined) return '';
+  if (x === null) return 'artigo já não existe';
+  return `${x.servico ? 'serviço · ' : ''}devia: ${esc(fmtQtd(x.disp))}${Math.abs(x.stock - x.disp) > 0.0005 ? ` <span title="stock no PHC">(stock ${esc(fmtQtd(x.stock))})</span>` : ''}`;
 }
 const souContador = () => (cont.contadores || []).includes(sessao.uid);
 const podeContar = () => cont.estado === 'Em contagem' && (souContador() || staff);
@@ -167,6 +191,7 @@ function htmlLinha(l) {
     ${contar ? `<div class="cont-qtd"><input type="text" inputmode="decimal" data-qtd="${esc(l.id)}" value="${l.contado != null ? esc(String(l.contado).replace('.', ',')) : ''}" placeholder="qtd" aria-label="Quantidade de ${esc(l.ref)}"><span class="muted">${esc(l.unidade)}</span>
         <button class="btn btn-peq" type="button" data-mais="${esc(l.id)}" title="Não encontrei / nota / n.º de série">⋯</button></div>`
       : `<div class="cont-res"><b>${l.contado != null ? esc(fmtQtd(l.contado)) : '—'}</b> <span class="muted">${esc(l.unidade)}</span>
+        ${verEsperado() && l.contado == null ? `<span class="muted" style="font-size:.78rem" data-dev="${esc(l.id)}">${textoDevAtual(l.id)}</span>` : ''}
         ${verEsperado() && l.contado != null ? `<span class="muted" style="font-size:.78rem">devia: ${esc(fmtQtd(l.esperado))}</span>${dif !== null ? `<b class="${dif === 0 ? 'ind-bom' : 'ind-mau'}">${dif > 0 ? '+' : ''}${esc(fmtQtd(dif))}</b>` : ''}` : ''}
         ${staff && cont.estado === 'Para aprovar' ? `<label class="cont-sel"><input type="checkbox" data-sel="${esc(l.id)}"> recontar</label>` : ''}</div>`}
   </div>`;

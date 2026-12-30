@@ -1404,6 +1404,10 @@ teste('contagens: só artigos com disponível no armazém; tirar os sem disponí
   await page.click('.modal [data-r="1"]');
   await page.waitForFunction((id) => !window.__fake.doc('contagens/' + id + '/linhas/TC38'), cid);
   igual((await fake(page, (id) => window.__fake.doc('contagens/' + id), cid)).nLinhas, 1, 'n.º de linhas acertado');
+  // para aprovar: nos por contar, o escritório vê o que devia estar agora
+  await fake(page, (id) => window.__fake.set('contagens/' + id, { ...window.__fake.doc('contagens/' + id), estado: 'Para aprovar' }), cid);
+  await page.reload();
+  await page.waitForSelector('[data-dev="TC14"]:has-text("devia")');
   semErros(page); await ctx.close();
 });
 
