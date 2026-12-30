@@ -177,3 +177,8 @@ ARTIGOS DE SERVICO (30/12/2026)
 - Os artigos marcados como servico no PHC (st.stns: contratos de manutencao, mao de obra...) passam a ir para a plataforma
   com «servico». As contagens de stock deixam-nos de fora.
 - Para marcar ja os que existem:  PontePHC.exe /reenviar-artigos
+
+RESERVAS EM FO/GUIAS DE OUTRO ARMAZEM (30/12/2026)
+- O «reservado» (FO abertas) e o «em guias» passam a contar tambem as linhas noutro armazem que nao tem stock dessa
+  referencia (ex.: FO antigas com a linha no armazem 4). O disponivel do armazem 99 fica igual ao que o PHC mostra.
+- Para recalcular ja:  PontePHC.exe /reenviar-artigos

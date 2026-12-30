@@ -3853,10 +3853,12 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                     c.Parameters.AddWithValue("@dg", DateTime.Today.AddDays(-cfg.GetInt("GuiasDiasAbertas", 30)));
                     c.CommandText = "SELECT st.ref, st.design, st.unidade, st.faminome, st.inactivo, st.epcusto, st.epv1, ISNULL(st.stns, 0) AS stns, " + (StTemNoserie(cn) ? "st.noserie" : "0") + " AS noserie, ISNULL(sa.stock, 0) AS stock, " +
                         "ISNULL((SELECT SUM(bi.qtt) FROM bi WITH (NOLOCK) JOIN bo WITH (NOLOCK) ON bo.bostamp = bi.bostamp " +
-                        "  WHERE bi.ref = st.ref AND bo.ndos = 114 AND bo.fechada = 0 AND bi.armazem = @a AND bi.ousrinis <> 'PONTE'), 0) AS reservado, " +
+                        "  WHERE bi.ref = st.ref AND bo.ndos = 114 AND bo.fechada = 0 AND (bi.armazem = @a OR ISNULL((SELECT SUM(s2.stock) FROM sa s2 WITH (NOLOCK) WHERE s2.ref = bi.ref AND s2.armazem = bi.armazem), 0) <= 0) AND bi.ousrinis <> 'PONTE'), 0) AS reservado, " +
+                        // FO e guias: linhas do armazem AC (99) e tambem as de outro armazem que nao tem stock desta referencia
+                        // (ex.: FO antigas com a linha no armazem 4: o material saiu do 99)
                         // em guias abertas: o que levou (qtt) menos o que ja passou para FO (qtt2), so das guias dos ultimos GuiasDiasAbertas dias
                         "ISNULL((SELECT SUM(CASE WHEN bi.qtt > ISNULL(bi.qtt2, 0) THEN bi.qtt - ISNULL(bi.qtt2, 0) ELSE 0 END) FROM bi WITH (NOLOCK) JOIN bo WITH (NOLOCK) ON bo.bostamp = bi.bostamp " +
-                        "  WHERE bi.ref = st.ref AND bo.ndos = 111 AND bo.fechada = 0 AND bi.armazem = @a AND bo.dataobra >= @dg AND bi.ousrinis <> 'PONTE'), 0) AS emguias " +
+                        "  WHERE bi.ref = st.ref AND bo.ndos = 111 AND bo.fechada = 0 AND (bi.armazem = @a OR ISNULL((SELECT SUM(s2.stock) FROM sa s2 WITH (NOLOCK) WHERE s2.ref = bi.ref AND s2.armazem = bi.armazem), 0) <= 0) AND bo.dataobra >= @dg AND bi.ousrinis <> 'PONTE'), 0) AS emguias " +
                         "FROM st WITH (NOLOCK) LEFT JOIN sa WITH (NOLOCK) ON sa.ref = st.ref AND sa.armazem = @a WHERE st.ref IN (" + ps + ")";
                     using (SqlDataReader r = c.ExecuteReader())
                         while (r.Read())
