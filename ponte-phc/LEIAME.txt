@@ -172,3 +172,8 @@ ESTABELECIMENTOS DOS CLIENTES (21/12/2026)
 - Os estabelecimentos ja existentes so seguem quando forem alterados no PHC. Para enviar ja todos:
      PontePHC.exe /estabelecimentos           (so conta e mostra os primeiros)
      PontePHC.exe /estabelecimentos enviar
+
+ARTIGOS DE SERVICO (30/12/2026)
+- Os artigos marcados como servico no PHC (st.stns: contratos de manutencao, mao de obra...) passam a ir para a plataforma
+  com «servico». As contagens de stock deixam-nos de fora.
+- Para marcar ja os que existem:  PontePHC.exe /reenviar-artigos

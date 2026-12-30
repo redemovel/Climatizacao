@@ -3851,7 +3851,7 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                     for (int k = 0; k < parte.Count; k++) { if (k > 0) ps.Append(','); ps.Append("@r" + k); c.Parameters.AddWithValue("@r" + k, parte[k]); }
                     c.Parameters.AddWithValue("@a", ArmazemAC);
                     c.Parameters.AddWithValue("@dg", DateTime.Today.AddDays(-cfg.GetInt("GuiasDiasAbertas", 30)));
-                    c.CommandText = "SELECT st.ref, st.design, st.unidade, st.faminome, st.inactivo, st.epcusto, st.epv1, " + (StTemNoserie(cn) ? "st.noserie" : "0") + " AS noserie, ISNULL(sa.stock, 0) AS stock, " +
+                    c.CommandText = "SELECT st.ref, st.design, st.unidade, st.faminome, st.inactivo, st.epcusto, st.epv1, ISNULL(st.stns, 0) AS stns, " + (StTemNoserie(cn) ? "st.noserie" : "0") + " AS noserie, ISNULL(sa.stock, 0) AS stock, " +
                         "ISNULL((SELECT SUM(bi.qtt) FROM bi WITH (NOLOCK) JOIN bo WITH (NOLOCK) ON bo.bostamp = bi.bostamp " +
                         "  WHERE bi.ref = st.ref AND bo.ndos = 114 AND bo.fechada = 0 AND bi.armazem = @a AND bi.ousrinis <> 'PONTE'), 0) AS reservado, " +
                         // em guias abertas: o que levou (qtt) menos o que ja passou para FO (qtt2), so das guias dos ultimos GuiasDiasAbertas dias
@@ -3866,6 +3866,7 @@ class PhcSql : IFonteClientes, IFonteFolhas, IFonteArtigos
                             a.Inativo = Valor(r["inactivo"]) == "1" || Valor(r["inactivo"]).ToLower() == "true";
                             a.Stock = Dec(r["stock"]); a.Reservado = Dec(r["reservado"]); a.EmGuias = Dec(r["emguias"]); a.Custo = Dec(r["epcusto"]); a.Pvp = Dec(r["epv1"]);
                             a.ComSerie = Valor(r["noserie"]) == "1" || Valor(r["noserie"]).ToLower() == "true";
+                            a.Servico = Valor(r["stns"]) == "1" || Valor(r["stns"]).ToLower() == "true";
                             l.Add(a);
                         }
                 }
@@ -4445,14 +4446,15 @@ class DuracaoPHC { public string Stamp = "", Trab5 = ""; public long ClienteNo; 
 class ArtigoPHC
 {
     public string Ref = "", Design = "", Unidade = "", Familia = "";
-    public bool Inativo, ComSerie;
+    public bool Inativo, ComSerie, Servico;   // Servico: st.stns (não se conta no armazém)
     public decimal Stock, Reservado, EmGuias, Custo, Pvp;
     // Identifica o estado enviado (para so reenviar quando muda).
     public string Assinatura()
     {
         return string.Join("|", new string[] { Design, Unidade, Familia, Inativo ? "1" : "0", ComSerie ? "S" : "",
             Stock.ToString(CultureInfo.InvariantCulture), Reservado.ToString(CultureInfo.InvariantCulture),
-            EmGuias.ToString(CultureInfo.InvariantCulture), Custo.ToString(CultureInfo.InvariantCulture), Pvp.ToString(CultureInfo.InvariantCulture) });
+            EmGuias.ToString(CultureInfo.InvariantCulture), Custo.ToString(CultureInfo.InvariantCulture), Pvp.ToString(CultureInfo.InvariantCulture) })
+            + (Servico ? "|SV" : "");   // só os serviços mudam de assinatura (os outros não são reenviados)
     }
 }
 
@@ -5594,6 +5596,7 @@ class Motor
                     d.Texto("ref", a.Ref); d.Texto("design", a.Design); d.Texto("unidade", a.Unidade); d.Texto("familia", a.Familia);
                     d.Bool("ativo", !a.Inativo);
                     d.Bool("comSerie", a.ComSerie);
+                    d.Bool("servico", a.Servico);
                     d.Decimal("stock", a.Stock); d.Decimal("reservadoPHC", a.Reservado); d.Decimal("emGuiasPHC", a.EmGuias);
                     d.Lista("pesquisa", Regras.Tokens(a.Ref, a.Design));
                     d.Texto("origem", "phc");

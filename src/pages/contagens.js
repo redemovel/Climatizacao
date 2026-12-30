@@ -89,7 +89,7 @@ async function formNova() {
     try {
       const s = await getDocs(query(collection(db, 'artigos'), where('stock', '>', 0), limit(2000)));
       // só o que deve estar fisicamente no armazém: stock − FO por faturar − guias (carrinhas) > 0
-      let arts = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => a.ativo !== false && disponivel(a) > 0.0005);
+      let arts = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => a.ativo !== false && a.servico !== true && disponivel(a) > 0.0005);
       if (ambito === 'texto') arts = arts.filter((a) => normalizar(a.ref + ' ' + a.design).includes(texto));
       if (!arts.length) return erro('Nenhum artigo com stock disponível no armazém para contar.');
       arts.sort((a, b) => String(a.ref).localeCompare(String(b.ref), 'pt'));
@@ -167,7 +167,7 @@ function htmlLinha(l) {
     ${contar ? `<div class="cont-qtd"><input type="text" inputmode="decimal" data-qtd="${esc(l.id)}" value="${l.contado != null ? esc(String(l.contado).replace('.', ',')) : ''}" placeholder="qtd" aria-label="Quantidade de ${esc(l.ref)}"><span class="muted">${esc(l.unidade)}</span>
         <button class="btn btn-peq" type="button" data-mais="${esc(l.id)}" title="Não encontrei / nota / n.º de série">⋯</button></div>`
       : `<div class="cont-res"><b>${l.contado != null ? esc(fmtQtd(l.contado)) : '—'}</b> <span class="muted">${esc(l.unidade)}</span>
-        ${verEsperado() ? `<span class="muted" style="font-size:.78rem">devia: ${esc(fmtQtd(l.esperado))}</span>${dif !== null ? `<b class="${dif === 0 ? 'ind-bom' : 'ind-mau'}">${dif > 0 ? '+' : ''}${esc(fmtQtd(dif))}</b>` : ''}` : ''}
+        ${verEsperado() && l.contado != null ? `<span class="muted" style="font-size:.78rem">devia: ${esc(fmtQtd(l.esperado))}</span>${dif !== null ? `<b class="${dif === 0 ? 'ind-bom' : 'ind-mau'}">${dif > 0 ? '+' : ''}${esc(fmtQtd(dif))}</b>` : ''}` : ''}
         ${staff && cont.estado === 'Para aprovar' ? `<label class="cont-sel"><input type="checkbox" data-sel="${esc(l.id)}"> recontar</label>` : ''}</div>`}
   </div>`;
 }
@@ -356,7 +356,8 @@ async function limparSemDisponivel() {
     for (let i = 0; i < cand.length; i += 30) {
       const parte = cand.slice(i, i + 30);
       const docs = await Promise.all(parte.map((l) => getDoc(doc(db, 'artigos', l.artigoId))));
-      const disp = new Map(docs.map((d) => [d.id, d.exists() ? disponivel(d.data()) : 0]));
+      // serviços (contratos, mão de obra) também saem: não se contam
+      const disp = new Map(docs.map((d) => [d.id, d.exists() && d.data().servico !== true ? disponivel(d.data()) : 0]));
       for (const l of parte) if (!((disp.get(l.artigoId) || 0) > 0.0005)) tirar.push(l);
     }
     if (!tirar.length) { toast('Todos os artigos por contar têm disponível no armazém.', 'ok'); return; }
