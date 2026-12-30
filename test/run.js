@@ -1382,6 +1382,31 @@ teste('indicadores: Master vê equipa, por faturar e valores; backoffice sem val
     semErros(page); await ctx.close(); }
 });
 
+teste('contagens: só artigos com disponível no armazém; tirar os sem disponível de uma contagem já criada', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'backoffice');
+  // TC38: todo o stock reservado (em FO por faturar e nas carrinhas) -> nada para contar no armazém
+  await fake(page, () => { const a = window.__fake.db()['artigos/TC38']; window.__fake.set('artigos/TC38', { ...a, reservadoPHC: a.stock, emGuiasPHC: 0, resFolhas: 0, resGuias: 0 }); });
+  await page.goto(BASE + '/contagens.html');
+  await page.click('#btnNova');
+  await page.selectOption('#nAmbito', 'texto');
+  await page.fill('#nTexto', 'tubo');
+  await page.check('#nTecs input[value="u-tec1"]');
+  await page.click('#nCriar');
+  await page.waitForSelector('.cont-linha');
+  igual(await contar(page, '[data-qtd="TC38"]') + ' ' + await contar(page, '[data-qtd="TC14"]'), '0 1', 'sem disponível fica de fora');
+  // contagem antiga (com todos os que têm stock): tirar
+  const cid = new URL(page.url()).searchParams.get('id');
+  await fake(page, (id) => window.__fake.set('contagens/' + id + '/linhas/TC38', { artigoId: 'TC38', ref: 'TC38', design: 'Tubo', unidade: 'm', comSerie: false, contado: null, naoEncontrado: false, series: [], nota: '', extra: false, recontar: false }), cid);
+  await page.reload();
+  await page.click('#cLimpar');
+  assert(/Tirar da contagem 1 artigo/.test(await page.textContent('.modal')), 'pergunta');
+  await page.click('.modal [data-r="1"]');
+  await page.waitForFunction((id) => !window.__fake.doc('contagens/' + id + '/linhas/TC38'), cid);
+  igual((await fake(page, (id) => window.__fake.doc('contagens/' + id), cid)).nLinhas, 1, 'n.º de linhas acertado');
+  semErros(page); await ctx.close();
+});
+
 teste('contagens: escritório cria; técnico conta às cegas e entrega; recontagem; Master aprova; outro técnico não vê', async () => {
   const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
   await entrar(page, 'backoffice');

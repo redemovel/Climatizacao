@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-30 09:59 UTC -->
+<!-- GERADO por build.js a partir de src/ — não editar este ficheiro diretamente. Build 2026-12-30 21:38 UTC -->
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
@@ -525,7 +525,7 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteOb
 import { getMessaging, getToken, onMessage, isSupported as fcmSuportado } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js';
 
 const ENV = 'dev';          // 'prod' ou 'dev'
-const BUILD = '2026-12-30 09:59 UTC';
+const BUILD = '2026-12-30 21:38 UTC';
 const PAGINA = 'contagens';
 
 const FIREBASE_CONFIG = {
@@ -1537,10 +1537,10 @@ async function verificarFechoDia(forcar = false) {
 
 
 // ===================== Atualização automática =====================
-// Cada página sabe com que versão foi gerada (2026-12-30 09:59 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
+// Cada página sabe com que versão foi gerada (2026-12-30 21:38 UTC). De 10 em 10 minutos e sempre que volta a ficar visível,
 // compara com versao.json; se mudou (nova publicação) ou se está aberta há mais de 20 horas, recarrega —
 // mas só quando ninguém está a escrever nem tem uma janela aberta, para não perder trabalho.
-const VERSAO_APP = '2026-12-30 09:59 UTC';
+const VERSAO_APP = '2026-12-30 21:38 UTC';
 const ABERTA_EM = Date.now();
 let _recarregar = null;
 function ocupado() {
@@ -1661,14 +1661,15 @@ async function formNova() {
     if (ambito === 'texto' && texto.length < 2) return erro('Escreva o texto.');
     try {
       const s = await getDocs(query(collection(db, 'artigos'), where('stock', '>', 0), limit(2000)));
-      let arts = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => a.ativo !== false);
+      // só o que deve estar fisicamente no armazém: stock − FO por faturar − guias (carrinhas) > 0
+      let arts = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => a.ativo !== false && disponivel(a) > 0.0005);
       if (ambito === 'texto') arts = arts.filter((a) => normalizar(a.ref + ' ' + a.design).includes(texto));
-      if (!arts.length) return erro('Nenhum artigo com stock para contar.');
+      if (!arts.length) return erro('Nenhum artigo com stock disponível no armazém para contar.');
       arts.sort((a, b) => String(a.ref).localeCompare(String(b.ref), 'pt'));
       const ref = doc(collection(db, 'contagens'));
       const cab = {
         titulo: $('#nTitulo', c).value.trim() || 'Contagem', estado: 'Em contagem', armazem: 99,
-        ambito: ambito === 'texto' ? 'Texto: ' + $('#nTexto', c).value.trim() : 'Todos com stock',
+        ambito: ambito === 'texto' ? 'Texto: ' + $('#nTexto', c).value.trim() : 'Todos com disponível no armazém',
         contadores: contadores.map((x) => x.uid), contadoresNomes: contadores.map((x) => x.nome),
         nLinhas: arts.length, nContadas: 0,
         historico: [{ estado: 'Em contagem', uid: sessao.uid, nome: sessao.nome || sessao.email, em: Timestamp.now() }],
@@ -1774,6 +1775,7 @@ function desenhar() {
       ${podeContar() ? `<button class="btn" id="cExtra">+ Artigo não listado</button>` : ''}
       ${podeContar() && souContador() ? `<button class="btn btn-primario" id="cEntregar">Entregar contagem</button>` : ''}
       ${podeContar() && staff && !souContador() ? `<button class="btn btn-primario" id="cEntregar">Fechar contagem (passar a «Para aprovar»)</button>` : ''}
+      ${staff && ['Em contagem', 'Para aprovar'].includes(c.estado) && linhas.some((l) => l.contado == null && !l.extra) ? `<button class="btn" id="cLimpar">Tirar os artigos por contar sem disponível no armazém</button>` : ''}
       ${staff && c.estado === 'Para aprovar' ? `<button class="btn" id="cRecontar">Pedir recontagem dos marcados</button><button class="btn btn-primario" id="cAprovar">Aprovar contagem</button>` : ''}
       ${staff && c.estado !== 'Em contagem' ? `<button class="btn" id="cCSV">Descarregar lista de acertos (CSV)</button>` : ''}
       ${staff && ['Em contagem', 'Para aprovar'].includes(c.estado) ? `<button class="btn btn-perigo" id="cAnular">Anular contagem</button>` : ''}
@@ -1786,6 +1788,7 @@ function desenhar() {
   if ($('#cExtra')) $('#cExtra').onclick = formExtra;
   if ($('#cEntregar')) $('#cEntregar').onclick = () => entregar();
   if ($('#cRecontar')) $('#cRecontar').onclick = () => pedirRecontagem();
+  if ($('#cLimpar')) $('#cLimpar').onclick = () => comBotao($('#cLimpar'), limparSemDisponivel);
   if ($('#cAprovar')) $('#cAprovar').onclick = () => aprovar();
   if ($('#cCSV')) $('#cCSV').onclick = descarregarCSV;
   if ($('#cAnular')) $('#cAnular').onclick = () => mudarEstado('Anulada', 'Anular esta contagem?', true);
@@ -1914,6 +1917,34 @@ async function pedirRecontagem() {
     filtro = 'recontar';
     await mudarEstado('Em contagem', '', false, {}, `Recontagem de ${ids.length} artigo(s)`);
     toast('Recontagem pedida.', 'ok');
+  } catch (e) { toast(erroFirebase(e), 'erro'); }
+}
+
+// Contagem já criada com «todos com stock»: tira as linhas ainda por contar cujo artigo não tem nada disponível no armazém
+// (o stock está todo em FO por faturar ou nas carrinhas). As já contadas ficam.
+async function limparSemDisponivel() {
+  const cand = linhas.filter((l) => l.contado == null && !l.extra && l.artigoId);
+  const tirar = [];
+  try {
+    for (let i = 0; i < cand.length; i += 30) {
+      const parte = cand.slice(i, i + 30);
+      const docs = await Promise.all(parte.map((l) => getDoc(doc(db, 'artigos', l.artigoId))));
+      const disp = new Map(docs.map((d) => [d.id, d.exists() ? disponivel(d.data()) : 0]));
+      for (const l of parte) if (!((disp.get(l.artigoId) || 0) > 0.0005)) tirar.push(l);
+    }
+    if (!tirar.length) { toast('Todos os artigos por contar têm disponível no armazém.', 'ok'); return; }
+    if (!(await confirmar(`Tirar da contagem ${tirar.length} artigo(s) por contar que não têm nada disponível no armazém (o stock está em FO por faturar ou nas carrinhas)? Ficam ${linhas.length - tirar.length}.`, { ok: 'Tirar' }))) return;
+    for (let i = 0; i < tirar.length; i += 400) {
+      const b = writeBatch(db);
+      for (const l of tirar.slice(i, i + 400)) b.delete(doc(db, 'contagens', cont.id, 'linhas', l.id));
+      await b.commit();
+    }
+    const ids = new Set(tirar.map((l) => l.id));
+    linhas = linhas.filter((l) => !ids.has(l.id));
+    await updateDoc(doc(db, 'contagens', cont.id), { nLinhas: linhas.length, nContadas: linhas.filter((l) => l.contado != null).length, atualizadoEm: serverTimestamp(), atualizadoPor: sessao.uid });
+    cont = { ...cont, nLinhas: linhas.length };
+    toast(`${tirar.length} artigo(s) tirados da contagem.`, 'ok');
+    desenhar();
   } catch (e) { toast(erroFirebase(e), 'erro'); }
 }
 
