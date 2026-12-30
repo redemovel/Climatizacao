@@ -749,6 +749,10 @@ teste('folhas técnico: cria folha para si (já Agendada, começa logo) ou por a
     await page.waitForSelector('.toast-ok >> text=Folha criada.');
     const id2 = new URL(page.url()).searchParams.get('id');
     igual((await fake(page, (i) => window.__fake.doc('folhas/' + i), id2)).estado, 'Por agendar', 'por atribuir fica Por agendar');
+    // aviso no telemóvel: para si próprio não; por atribuir vai para o escritório
+    await page.waitForFunction((i) => Object.values(window.__fake.db()).some((d) => d && d.folhaId === i && Array.isArray(d.uids) && d.titulo), id2);
+    const av = await fake(page, (ids) => Object.values(window.__fake.db()).filter((d) => d && Array.isArray(d.uids) && d.titulo && ids.includes(d.folhaId)), [id, id2]);
+    igual(av.length + ' ' + av[0].uids.join(',') + ' ' + /por agendar/.test(av[0].titulo), '1 u-bo,u-master true', 'aviso ao escritório, não ao próprio');
     // não pode criar folhas para outro técnico
     const r = await page.evaluate(async () => {
       const fs = await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js');
@@ -2357,6 +2361,28 @@ teste('importar da guia: com muitas guias do cliente aparecem todas, a mais rece
   await page.waitForSelector('.guia-imp');
   const t = await page.$$eval('.guia-imp h3', (l) => l.map((h) => h.textContent));
   assert(t.length >= 12 && t.findIndex((x) => x.startsWith('402/2026')) < t.findIndex((x) => x.startsWith('391/2026')), t.slice(0, 3).join(' | '));
+  semErros(page); await ctx.close();
+});
+
+teste('aviso no telemóvel: folha nova atribuída ao técnico; por agendar → agendada avisa o técnico', async () => {
+  const { ctx, page } = await contexto({ viewport: MOVEIS[0] });
+  await entrar(page, 'backoffice');
+  await page.goto(BASE + '/folhas.html');
+  await page.click('#btnNova');
+  await page.fill('#cliQ', 'meli');
+  await page.click('#cliProcurar');
+  await page.click('#cliRes [data-i="0"]');
+  await page.selectOption('#ffTec', 'u-tec1');
+  await page.fill('#ffData', '2027-01-05');
+  await page.fill('#ffDesc', 'Manutenção preventiva.');
+  await page.click('#ffGuardar');
+  await page.waitForSelector('.toast-ok >> text=Folha criada.');
+  await page.waitForFunction(() => /[?&]id=/.test(location.search));
+  const id = new URL(page.url()).searchParams.get('id');
+  await page.waitForFunction((i) => Object.values(window.__fake.db()).some((d) => d && d.folhaId === i && Array.isArray(d.uids) && d.titulo), id);
+  const av = await fake(page, (i) => Object.values(window.__fake.db()).filter((d) => d && d.folhaId === i && Array.isArray(d.uids) && d.titulo), id);
+  igual(av[0].uids.join(',') + ' | ' + av[0].titulo.startsWith('Nova folha para si'), 'u-tec1 | true', 'aviso ao técnico');
+  assert(av[0].texto.includes('ter.') || av[0].texto.includes('05/01'), av[0].texto);
   semErros(page); await ctx.close();
 });
 

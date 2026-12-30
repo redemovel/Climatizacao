@@ -745,10 +745,12 @@ async function atualizarEscritorio() {
     const ativos = sn.docs.filter((d) => d.data().ativo === true);
     const uids = ativos.map((d) => d.id).sort();
     const emailsAviso = ativos.filter((d) => d.data().perfil === 'master').map((d) => d.data().email).filter(Boolean).sort();
+    const staffUids = ativos.filter((d) => ['master', 'backoffice'].includes(d.data().perfil)).map((d) => d.id).sort();
     const atual = await getDoc(doc(db, 'listas', 'equipa'));
     const a = atual.exists() ? atual.data() : {};
-    if (JSON.stringify((a.uids || []).slice().sort()) !== JSON.stringify(uids) || JSON.stringify((a.emailsAviso || []).slice().sort()) !== JSON.stringify(emailsAviso)) {
-      await setDoc(doc(db, 'listas', 'equipa'), { uids, emailsAviso, atualizadoEm: serverTimestamp() });
+    if (JSON.stringify((a.uids || []).slice().sort()) !== JSON.stringify(uids) || JSON.stringify((a.emailsAviso || []).slice().sort()) !== JSON.stringify(emailsAviso)
+      || JSON.stringify((a.staffUids || []).slice().sort()) !== JSON.stringify(staffUids)) {
+      await setDoc(doc(db, 'listas', 'equipa'), { uids, emailsAviso, staffUids, atualizadoEm: serverTimestamp() });
     }
     sessionStorage.setItem('equipaOk', SESSAO.uid);
   } catch (e) { console.warn('equipa:', e.message); }
@@ -758,9 +760,26 @@ async function listaEquipa() {
   if (_equipa) return _equipa;
   try {
     const s = await getDoc(doc(db, 'listas', 'equipa'));
-    _equipa = s.exists() ? { uids: s.data().uids || [], emailsAviso: s.data().emailsAviso || [] } : { uids: [], emailsAviso: [] };
-  } catch (e) { _equipa = { uids: [], emailsAviso: [] }; }
+    _equipa = s.exists() ? { uids: s.data().uids || [], emailsAviso: s.data().emailsAviso || [], staffUids: s.data().staffUids || [] } : { uids: [], emailsAviso: [], staffUids: [] };
+  } catch (e) { _equipa = { uids: [], emailsAviso: [], staffUids: [] }; }
   return _equipa;
+}
+// Aviso no telemóvel sobre uma folha (nova, atribuída, reagendada). Nunca para quem fez a alteração. Falhar não impede nada.
+// para: lista de uids, ou 'escritorio' (Master e backoffice)
+async function avisoFolha(f, para, titulo, texto) {
+  try {
+    let uids = para === 'escritorio' ? (await listaEquipa()).staffUids : para;
+    uids = [...new Set((uids || []).filter((u) => u && u !== SESSAO.uid))].slice(0, 30);
+    if (!uids.length) return false;
+    await setDoc(doc(collection(db, 'avisos')), { uids, titulo: String(titulo).slice(0, 120), texto: String(texto).slice(0, 200),
+      link: urlAbsoluto('folhas', { id: f.id }), folhaId: f.id, estado: 'Pendente', criadoPor: SESSAO.uid, criadoEm: serverTimestamp() });
+    tocarCampainha();
+    return true;
+  } catch (e) { console.warn('aviso:', e.message); return false; }
+}
+function textoAvisoFolha(f) {
+  const quando = f.dataPrevista ? fmtData(f.dataPrevista, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'por agendar';
+  return [f.clienteNome, f.localidade, quando, (f.descricao || '').split('\n')[0]].filter(Boolean).join(' · ');
 }
 // endereço absoluto de uma página (para emails e avisos no telemóvel)
 function urlAbsoluto(nome, params) { return new URL(pagina(nome, params), location.href).href; }

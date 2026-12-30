@@ -215,7 +215,7 @@ function gerar() {
     stock: 3, reservadoPHC: 0, emGuiasPHC: 0, resGuias: 1, origem: 'phc', pesquisa: ['ft', 'ftx', 'ftxp', 'ftxp3', 'ftxp35', 'ar', 'co', 'con', 'cond', 'da', 'dai', 'daik', 'daiki', 'daikin'] };
   db['series/K123456'] = { serie: 'K123456', artigoId: 'FTXP35', ref: 'FTXP35', estado: 'guia', guiaId: 'g1', guiaNumero: '353/' + ano, folhaId: '', folhaNumero: '', uid: 'u-bo' };
   db['listas/viaturas'] = { itens: ['AV-78-ER', 'BB-86-IN'] };
-  db['listas/equipa'] = { uids: ['u-bo', 'u-master', 'u-tec1', 'u-tec2'], emailsAviso: ['rbastos@redemovel.pt'] };
+  db['listas/equipa'] = { uids: ['u-bo', 'u-master', 'u-tec1', 'u-tec2'], emailsAviso: ['rbastos@redemovel.pt'], staffUids: ['u-bo', 'u-master'] };
   // indicadores (calculados pela PontePHC às 3h)
   {
     const mes = (k) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };

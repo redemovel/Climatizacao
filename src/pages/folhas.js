@@ -513,6 +513,7 @@ async function mudarEstado(novo, btn) {
       });
       atual = { id: f.id, ...resultado };
       if (avisoPara || enviarPara) tocarCampainha();
+      if (novo === 'Agendada' && atual.tecnicoUid) avisoFolha(atual, [atual.tecnicoUid], `Folha agendada para si: ${nFO(atual.numero)}`, textoAvisoFolha(atual));
       const i = lista.findIndex((x) => x.id === f.id);
       if (i >= 0) lista[i] = atual;
       toast('Estado alterado para «' + novo + '».' + (enviarPara ? ' Relatório a enviar para ' + enviarPara + '.' : '') + (avisoPara ? ' Aviso de agendamento a enviar para ' + avisoPara + '.' : ''), 'ok', enviarPara || avisoPara ? 6000 : 3000);
@@ -678,6 +679,10 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
           await updateDoc(doc(db, 'folhas', folha.id), dados);
           atual = { ...atual, ...dados, atualizadoEm: Timestamp.now() };
           const reagendada = atual.estado === 'Agendada' && (antes.tec !== atual.tecnicoUid || antes.data !== (atual.dataPrevista ? paraData(atual.dataPrevista).getTime() : 0));
+          if (reagendada && atual.tecnicoUid) {
+            const titulo = antes.tec !== atual.tecnicoUid ? `Folha atribuída a si: ${nFO(atual.numero)}` : `Folha reagendada: ${nFO(atual.numero)}`;
+            avisoFolha(atual, [atual.tecnicoUid], titulo, textoAvisoFolha(atual));
+          }
           const i = lista.findIndex((x) => x.id === folha.id);
           if (i >= 0) lista[i] = atual;
           fecharModal();
@@ -695,6 +700,12 @@ async function abrirForm(folha, clienteIdInicial, { agendarDepois = false } = {}
           const id = await criarFolha(cliente, dados);
           fecharModal();
           toast('Folha criada.', 'ok');
+          // aviso no telemóvel (em segundo plano): ao técnico a quem foi atribuída; sem técnico, ao escritório
+          getDoc(doc(db, 'folhas', id)).then((x) => {
+            const nf = { id, ...x.data() };
+            if (nf.tecnicoUid) avisoFolha(nf, [nf.tecnicoUid], `Nova folha para si: ${nFO(nf.numero)}`, textoAvisoFolha(nf));
+            else avisoFolha(nf, 'escritorio', `Nova folha por agendar: ${nFO(nf.numero)}`, textoAvisoFolha(nf));
+          }).catch(() => { /* o aviso não é essencial */ });
           listaCarregada = false;
           history.replaceState({}, '', pagina('folhas'));
           irPara({ id });
